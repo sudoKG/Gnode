@@ -58,14 +58,15 @@ function getChatId(peerPub) {
 /**
  * Send an encrypted DM.
  */
-export async function sendDirectMessage(recipientPub, text) {
+export async function sendDirectMessage(recipientPub, text, image) {
     const user = getUserNode();
     if (!user || !user.is) throw new Error('Not logged in');
 
     const secret = await getSharedSecret(recipientPub);
     if (!secret) throw new Error('Could not establish shared secret (peer keys missing?)');
 
-    const encrypted = await Gun.SEA.encrypt(text, secret);
+    const msgContent = JSON.stringify({ text, image: image || null });
+    const encrypted = await Gun.SEA.encrypt(msgContent, secret);
     const chatId = getChatId(recipientPub);
     const messageId = Date.now().toString(36) + Math.random().toString(36).substr(2);
     const timestamp = Date.now();
@@ -179,13 +180,42 @@ export async function onDMMessages(peerPub, callback) {
         try {
             const decrypted = await Gun.SEA.decrypt(data.msg, secret);
             if (decrypted) {
+                console.log('[DMs] Decrypted raw:', typeof decrypted, decrypted);
+
+                // Parse payload
+                // Gun.SEA.decrypt might return the object directly if it acted on a JSON string internally?
+                // Or if we need to parse it. 
+
+                let text = '';
+                let image = null;
+
+                if (typeof decrypted === 'object' && decrypted !== null) {
+                    // It's already an object
+                    text = decrypted.text || '';
+                    image = decrypted.image || null;
+                } else if (typeof decrypted === 'string') {
+                    // It's a string, try to parse as JSON
+                    try {
+                        if (decrypted.startsWith('{') && decrypted.endsWith('}')) {
+                            const parsed = JSON.parse(decrypted);
+                            text = parsed.text || '';
+                            image = parsed.image || null;
+                        } else {
+                            text = decrypted;
+                        }
+                    } catch (e) {
+                        text = decrypted;
+                    }
+                }
+
                 // Fetch sender profile
                 const profile = await getUserProfile(data.sender);
                 if (!active) return; // specific check after async
 
                 callback({
                     id,
-                    text: decrypted,
+                    text: text,
+                    image: image,
                     sender: data.sender,
                     author: profile.nickname || 'Unknown',
                     authorAvatar: profile.avatar || '',
