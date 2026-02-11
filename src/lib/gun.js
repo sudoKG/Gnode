@@ -11,7 +11,11 @@ import 'gun/sea.js';
 // 2. Public relay (Gun Manhattan) — for cross-network sync
 const peers = [
     `${window.location.origin}/gun`,
-    'https://gun-manhattan.herokuapp.com/gun'
+    'https://gun-manhattan.herokuapp.com/gun',
+    'https://gun-us.herokuapp.com/gun',
+    'https://gun-eu.herokuapp.com/gun',
+    'https://peer.wallie.io/gun',
+    'https://plato.run/gun'
 ];
 
 console.log('[Gun] Connecting to relays:', peers);

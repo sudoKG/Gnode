@@ -7,16 +7,22 @@ import { getPeerId, getNickname, getAvatar } from './identity.js';
 /**
  * Send a text message to a channel
  */
-export function sendMessage(serverId, channelId, text) {
+export function sendMessage(serverId, channelId, text, image = null) {
     const messageId = Date.now().toString(36) + Math.random().toString(36).substring(2, 8);
 
-    gun.get('messages').get(serverId).get(channelId).get(messageId).put({
+    const payload = {
         text,
         author: getNickname(),
         authorId: getPeerId(),
         authorAvatar: getAvatar() || '',
         timestamp: Date.now(),
-    });
+    };
+
+    if (image) {
+        payload.image = image;
+    }
+
+    gun.get('messages').get(serverId).get(channelId).get(messageId).put(payload);
 }
 
 /**
@@ -30,10 +36,11 @@ export function onMessages(serverId, channelId, callback) {
 
     const handler = gun.get('messages').get(serverId).get(channelId).map().on((data, id) => {
         if (!active) return;
-        if (data && data.text) {
+        if (data && (data.text || data.image)) {
             messages.set(id, {
                 id,
-                text: data.text,
+                text: data.text || '',
+                image: data.image || null,
                 author: data.author || 'Anonymous',
                 authorId: data.authorId || '',
                 authorAvatar: data.authorAvatar || '',

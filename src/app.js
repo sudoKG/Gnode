@@ -21,6 +21,7 @@ import {
     getServer,
     getMembers,
     updateMemberProfile,
+    updateServer,
 } from './lib/servers.js';
 import { sendMessage, onMessages } from './lib/messages.js';
 import {
@@ -60,12 +61,18 @@ const $ = (id) => document.getElementById(id);
 // Initialization
 // ===========================
 async function init() {
+    console.log('[App] Initializing...');
     try {
         // Check if there's an existing session
+        console.log('[App] Checking session...');
         const hasSession = await checkSession();
+        console.log('[App] Session check result:', hasSession);
+
         if (hasSession) {
+            console.log('[App] Starting app...');
             startApp();
         } else {
+            console.log('[App] No session, showing auth modal');
             showAuthModal();
         }
     } catch (err) {
@@ -74,127 +81,24 @@ async function init() {
     }
 }
 
-// ===========================
-// Auth Modal
-// ===========================
-function showAuthModal() {
-    $('auth-modal').style.display = 'flex';
-    $('main-app').style.display = 'none';
-
-    const tabLogin = $('tab-login');
-    const tabRegister = $('tab-register');
-    const loginForm = $('login-form');
-    const registerForm = $('register-form');
-
-    // Tab switching
-    tabLogin.addEventListener('click', () => {
-        tabLogin.classList.add('active');
-        tabRegister.classList.remove('active');
-        loginForm.style.display = 'block';
-        registerForm.style.display = 'none';
-        $('auth-loading').style.display = 'none';
-    });
-
-    tabRegister.addEventListener('click', () => {
-        tabRegister.classList.add('active');
-        tabLogin.classList.remove('active');
-        registerForm.style.display = 'block';
-        loginForm.style.display = 'none';
-        $('auth-loading').style.display = 'none';
-    });
-
-    // --- Login ---
-    const loginEmail = $('login-email');
-    const loginPassword = $('login-password');
-    const loginBtn = $('login-submit');
-    const loginError = $('login-error');
-
-    function validateLogin() {
-        loginBtn.disabled = !(loginEmail.value.trim() && loginPassword.value.length >= 1);
-    }
-    loginEmail.addEventListener('input', validateLogin);
-    loginPassword.addEventListener('input', validateLogin);
-
-    loginBtn.addEventListener('click', async () => {
-        loginError.style.display = 'none';
-        loginForm.style.display = 'none';
-        $('auth-loading').style.display = 'flex';
-
-        const result = await login(loginEmail.value.trim(), loginPassword.value);
-        if (result.ok) {
-            $('auth-modal').style.display = 'none';
-            startApp();
-        } else {
-            $('auth-loading').style.display = 'none';
-            loginForm.style.display = 'block';
-            loginError.textContent = result.error || 'Login failed. Check your email and password.';
-            loginError.style.display = 'block';
-        }
-    });
-
-    loginPassword.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !loginBtn.disabled) loginBtn.click();
-    });
-
-    // --- Register ---
-    const regNickname = $('register-nickname');
-    const regEmail = $('register-email');
-    const regPassword = $('register-password');
-    const regBtn = $('register-submit');
-    const regError = $('register-error');
-
-    function validateRegister() {
-        regBtn.disabled = !(
-            regNickname.value.trim().length >= 2 &&
-            regEmail.value.trim() &&
-            regPassword.value.length >= 6
-        );
-    }
-    regNickname.addEventListener('input', validateRegister);
-    regEmail.addEventListener('input', validateRegister);
-    regPassword.addEventListener('input', validateRegister);
-
-    regBtn.addEventListener('click', async () => {
-        regError.style.display = 'none';
-        registerForm.style.display = 'none';
-        $('auth-loading').style.display = 'flex';
-
-        const result = await register(
-            regEmail.value.trim(),
-            regPassword.value,
-            regNickname.value.trim()
-        );
-
-        if (result.ok) {
-            $('auth-modal').style.display = 'none';
-            startApp();
-        } else {
-            $('auth-loading').style.display = 'none';
-            registerForm.style.display = 'block';
-            regError.textContent = result.error || 'Registration failed. Try a different email.';
-            regError.style.display = 'block';
-        }
-    });
-
-    regPassword.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !regBtn.disabled) regBtn.click();
-    });
-
-    setTimeout(() => loginEmail.focus(), 100);
-}
+// ... existing code ...
 
 async function startApp() {
+    console.log('[App] startApp called');
     $('main-app').style.display = 'flex';
 
     // Display user info
     updateUserBar();
 
     // Load servers
+    console.log('[App] Refreshing servers...');
     await refreshServers();
+    console.log('[App] Servers refreshed');
 
     // Set up event listeners
     setupEventListeners();
     setupVoiceCallbacks();
+    console.log('[App] App started successfully');
 }
 
 function updateUserBar() {
@@ -228,7 +132,15 @@ function renderServerList() {
         const btn = document.createElement('button');
         btn.className = 'server-icon' + (server.serverId === currentServerId ? ' active' : '');
         btn.title = server.name;
-        btn.innerHTML = `<span>${getInitials(server.name)}</span>`;
+
+        if (server.icon) {
+            console.log('[App] Rendering server icon for:', server.name);
+            btn.innerHTML = `<img src="${server.icon}" alt="${server.name}" style="width:100%;height:100%;border-radius:inherit;object-fit:cover;position:relative;z-index:5;">`;
+            btn.style.background = 'none';
+        } else {
+            btn.innerHTML = `<span>${getInitials(server.name)}</span>`;
+            btn.style.background = '';
+        }
 
         btn.addEventListener('click', () => selectServer(server.serverId));
         list.appendChild(btn);
@@ -258,6 +170,10 @@ async function selectServer(serverId) {
         $('server-name-display').textContent = server.name;
         currentInviteCode = server.inviteCode;
         $('invite-btn').style.display = 'flex';
+
+        // Show settings button if owner
+        const isOwner = server.ownerId === getPeerId();
+        $('server-settings-btn').style.display = isOwner ? 'flex' : 'none';
     }
 
     // Show welcome until channel is selected
@@ -664,6 +580,7 @@ function renderMembers(serverId) {
 // Message Rendering
 // ===========================
 let lastRenderedCount = 0;
+let _pendingImage = null;
 
 function renderMessages(messages) {
     const container = $('chat-messages');
@@ -678,6 +595,11 @@ function renderMessages(messages) {
             div.className = 'message';
             const time = formatTime(msg.timestamp);
 
+            let imageHtml = '';
+            if (msg.image) {
+                imageHtml = `<div class="message-image-container"><img src="${msg.image}" class="message-image" alt="attachment" loading="lazy" /></div>`;
+            }
+
             div.innerHTML = `
         <div class="message-avatar">${avatarHtml(msg.authorAvatar, msg.author)}</div>
         <div class="message-body">
@@ -686,6 +608,7 @@ function renderMessages(messages) {
             <span class="message-time">${time}</span>
           </div>
           <div class="message-text">${escapeHtml(msg.text)}</div>
+          ${imageHtml}
         </div>
       `;
             container.appendChild(div);
@@ -835,6 +758,68 @@ function setupEventListeners() {
         if (e.key === 'Enter') handleSendMessage();
     });
 
+    // File Attachment
+    const fileInput = $('chat-file-input');
+    $('chat-attach-btn').addEventListener('click', () => {
+        fileInput.click();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        if (file.size > 5 * 1024 * 1024) {
+            alert('Image too large (max 5MB)');
+            fileInput.value = '';
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                // Resize/Compress
+                const canvas = document.createElement('canvas');
+                const MAX_WIDTH = 800;
+                const MAX_HEIGHT = 800;
+                let width = img.width;
+                let height = img.height;
+
+                if (width > height) {
+                    if (width > MAX_WIDTH) {
+                        height *= MAX_WIDTH / width;
+                        width = MAX_WIDTH;
+                    }
+                } else {
+                    if (height > MAX_HEIGHT) {
+                        width *= MAX_HEIGHT / height;
+                        height = MAX_HEIGHT;
+                    }
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+
+                const dataUri = canvas.toDataURL('image/jpeg', 0.8);
+                _pendingImage = dataUri;
+
+                // Show preview
+                const previewContainer = $('chat-upload-preview');
+                $('preview-img').src = dataUri;
+                previewContainer.style.display = 'flex';
+                $('chat-input').focus();
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
+
+    $('preview-remove-btn').addEventListener('click', () => {
+        clearPendingUpload();
+    });
+
     // Add server popup
     $('add-server-btn').addEventListener('click', (e) => {
         e.stopPropagation();
@@ -868,6 +853,14 @@ function setupEventListeners() {
     $('invite-btn').addEventListener('click', () => {
         if (currentInviteCode) {
             showInviteModal(currentInviteCode);
+        }
+    });
+
+    // Server settings button
+    $('server-settings-btn').addEventListener('click', async () => {
+        const server = await getServer(currentServerId);
+        if (server && server.ownerId === getPeerId()) {
+            openServerSettings(server);
         }
     });
 
@@ -1149,16 +1142,123 @@ function renderAvatarPreview(el, nickname, avatarUrl) {
 }
 
 // ===========================
+// Server Settings
+// ===========================
+let _pendingServerIcon = null;
+
+function openServerSettings(server) {
+    const modal = $('server-settings-modal');
+    const nameInput = $('server-settings-name');
+    const preview = $('server-icon-preview');
+    const removeBtn = $('server-icon-remove-btn');
+
+    nameInput.value = server.name || '';
+    _pendingServerIcon = server.icon || null;
+
+    renderAvatarPreview(preview, server.name, _pendingServerIcon);
+    removeBtn.style.display = _pendingServerIcon ? 'inline-block' : 'none';
+
+    // Icon upload
+    const fileInput = $('server-icon-upload');
+    fileInput.value = '';
+    fileInput.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 128;
+                canvas.height = 128;
+                const ctx = canvas.getContext('2d');
+
+                const size = Math.min(img.width, img.height);
+                const sx = (img.width - size) / 2;
+                const sy = (img.height - size) / 2;
+                ctx.drawImage(img, sx, sy, size, size, 0, 0, 128, 128);
+
+                const dataUri = canvas.toDataURL('image/jpeg', 0.8);
+                _pendingServerIcon = dataUri;
+
+                preview.innerHTML = `<img src="${dataUri}" alt="" />`;
+                preview.style.background = 'none';
+                removeBtn.style.display = 'inline-block';
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    };
+
+    // Remove icon
+    removeBtn.onclick = () => {
+        _pendingServerIcon = null;
+        renderAvatarPreview(preview, nameInput.value, '');
+        removeBtn.style.display = 'none';
+    };
+
+    // Update preview on name change
+    nameInput.oninput = () => {
+        if (!_pendingServerIcon) {
+            const initial = nameInput.value.trim().charAt(0).toUpperCase() || 'S';
+            preview.textContent = initial;
+        }
+    };
+
+    // Save
+    const saveBtn = $('server-settings-save');
+    saveBtn.onclick = () => {
+        const newName = nameInput.value.trim();
+        if (!newName) return;
+
+        updateServer(currentServerId, {
+            name: newName,
+            icon: _pendingServerIcon || '',
+        });
+
+        // Update local UI immediately
+        $('server-name-display').textContent = newName;
+        // Refresh list to show new icon/name
+        setTimeout(refreshServers, 500);
+
+        modal.style.display = 'none';
+    };
+
+    // Cancel
+    const cancelBtn = $('server-settings-cancel');
+    cancelBtn.onclick = () => {
+        modal.style.display = 'none';
+    };
+
+    modal.onclick = (e) => {
+        if (e.target === modal) modal.style.display = 'none';
+    };
+
+    modal.style.display = 'flex';
+}
+
+// ===========================
 // Actions
 // ===========================
 function handleSendMessage() {
     const input = $('chat-input');
     const text = input.value.trim();
-    if (!text || !currentServerId || !currentChannelId) return;
 
-    sendMessage(currentServerId, currentChannelId, text);
+    // Allow sending if there's text OR an image
+    if ((!text && !_pendingImage) || !currentServerId || !currentChannelId) return;
+
+    sendMessage(currentServerId, currentChannelId, text, _pendingImage);
     input.value = '';
+    clearPendingUpload();
     input.focus();
+}
+
+function clearPendingUpload() {
+    _pendingImage = null;
+    $('chat-upload-preview').style.display = 'none';
+    $('preview-img').src = '';
+    $('chat-file-input').value = '';
 }
 
 function showCreateServerModal() {

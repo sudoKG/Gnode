@@ -73,6 +73,15 @@ export function createServer(name) {
 }
 
 /**
+ * Update server details (name, icon)
+ */
+export function updateServer(serverId, { name, icon }) {
+    const serverNode = gun.get('servers').get(serverId);
+    if (name) serverNode.get('name').put(name);
+    if (icon !== undefined) serverNode.get('icon').put(icon);
+}
+
+/**
  * Join a server by invite code.
  * Uses .on() with a timeout to wait for Gun.js data to sync from relay.
  * Returns a promise that resolves with { serverId, serverName } or null.
@@ -153,7 +162,7 @@ export function getServer(serverId) {
             if (!data || !data.name) return;
             resolved = true;
             clearTimeout(timeout);
-            resolve(data);
+            resolve({ ...data, id: serverId });
         });
     });
 }
@@ -307,7 +316,12 @@ export async function getMyServers() {
     for (const serverId of allIds) {
         const data = await getServer(serverId);
         if (data && data.name) {
-            servers.push({ serverId, name: data.name, inviteCode: data.inviteCode });
+            servers.push({
+                serverId,
+                name: data.name,
+                inviteCode: data.inviteCode,
+                icon: data.icon
+            });
         }
     }
     return servers;
