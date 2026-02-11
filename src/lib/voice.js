@@ -344,6 +344,7 @@ export function leaveVoiceChannel() {
 export function toggleMute() {
     _isMuted = !_isMuted;
     if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = !_isMuted);
+    writePresence(); // Broadcast state
     if (_onSelfMuteChanged) _onSelfMuteChanged({ muted: _isMuted, deafened: _isDeafened });
     return _isMuted;
 }
@@ -355,6 +356,7 @@ export function toggleDeafen() {
         _isMuted = true;
         if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = false);
     }
+    writePresence(); // Broadcast state
     if (_onSelfMuteChanged) _onSelfMuteChanged({ muted: _isMuted, deafened: _isDeafened });
     return _isDeafened;
 }
@@ -407,6 +409,8 @@ function writePresence() {
         peerId: pid,
         joinedAt: Date.now(),
         lastSeen: Date.now(),
+        muted: _isMuted,
+        deafened: _isDeafened
     });
 }
 

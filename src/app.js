@@ -280,7 +280,10 @@ function loadChannels(serverId) {
                         diffChildList(usersDiv, members, 'voice-channel-user', (m) => {
                             return `
                                 <div class="voice-channel-user-avatar">${avatarHtml(m.avatar, m.nickname)}</div>
-                                <div class="voice-channel-user-name">${escapeHtml(m.nickname)}</div>
+                                <div class="voice-channel-user-name">
+                                    ${escapeHtml(m.nickname)}
+                                    ${m.muted ? (m.deafened ? ' <span class="status-icon" title="Deafened">🔇</span>' : ' <span class="status-icon" title="Muted">🎤</span>') : ''}
+                                </div>
                             `;
                         });
                     }
@@ -350,7 +353,10 @@ function showVoiceChannel(serverId, channelId, name) {
                 const isMe = m.peerId === getPeerId();
                 return `
                     <div class="voice-peer-avatar">${avatarHtml(m.avatar, m.nickname)}</div>
-                    <div class="voice-peer-name">${escapeHtml(m.nickname)}${isMe ? ' (You)' : ''}</div>
+                    <div class="voice-peer-name">
+                        ${escapeHtml(m.nickname)}${isMe ? ' (You)' : ''}
+                        ${m.muted ? (m.deafened ? ' <span class="status-icon-large" title="Deafened">🔇</span>' : ' <span class="status-icon-large" title="Muted">🎤</span>') : ''}
+                    </div>
                 `;
             });
             // Re-attach any active video streams after diff
