@@ -1035,6 +1035,117 @@ body {
 }
 
 /* ===========================
+   Image Uploads
+   =========================== */
+.chat-input-wrapper {
+  /* Ensure wrapper can hold button + input */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-light);
+  /* Match input bg */
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+}
+
+.chat-input {
+  /* Remove background/border from input as wrapper handles it */
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.chat-input:focus {
+  background: transparent;
+  box-shadow: none;
+}
+
+.btn-icon-secondary {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  flex-shrink: 0;
+}
+
+.btn-icon-secondary:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+
+/* Upload Preview */
+.chat-upload-preview {
+  padding: 10px 20px;
+  background: var(--bg-medium);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+}
+
+.preview-image-container {
+  position: relative;
+  display: inline-block;
+  background: var(--bg-darkest);
+  padding: 8px;
+  border-radius: var(--radius-md);
+}
+
+.preview-image-container img {
+  max-height: 200px;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  display: block;
+}
+
+.preview-remove-btn {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: white;
+  border: 2px solid var(--bg-medium);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  transition: transform 0.15s;
+}
+
+.preview-remove-btn:hover {
+  transform: scale(1.1);
+}
+
+/* Message Images */
+.message-image-container {
+  margin-top: 6px;
+  margin-bottom: 2px;
+}
+
+.message-image {
+  max-width: 100%;
+  max-height: 350px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: box-shadow 0.2s;
+}
+
+.message-image:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* ===========================
    Modals
    =========================== */
 .modal-overlay {

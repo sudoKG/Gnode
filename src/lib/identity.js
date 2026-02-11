@@ -109,7 +109,30 @@ export function checkSession() {
         setTimeout(() => {
             if (user.is) {
                 // Session exists, load profile
+                let resolved = false;
+
+                // Fallback timeout in case .once() hangs
+                const timer = setTimeout(() => {
+                    if (!resolved) {
+                        resolved = true;
+                        // If we timed out loading profile, just assume empty/default but logged in
+                        console.warn('[DecentCord] Profile load timed out, using defaults');
+                        _cachedProfile = {
+                            nickname: 'User',
+                            email: '',
+                            avatar: '',
+                            createdAt: Date.now(),
+                            peerId: user.is.pub,
+                        };
+                        resolve(true);
+                    }
+                }, 2000);
+
                 user.get('profile').once((data) => {
+                    if (resolved) return;
+                    resolved = true;
+                    clearTimeout(timer);
+
                     if (data) {
                         _cachedProfile = {
                             nickname: data.nickname || 'User',
