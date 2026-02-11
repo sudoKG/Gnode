@@ -1,24 +1,28 @@
 /**
  * Gun.js instance — shared across the app.
- * Connects to the relay node on port 3001 for data sync.
+ * Connects to the local relay (same origin) and public Gun peers for
+ * cross-network data sync. Every user running the app IS a relay node.
  */
 import Gun from 'gun';
 import 'gun/sea.js';
 
-// Gun relay runs on port 3001 (separate from signaling on 3000)
-const relayUrl = window.location.hostname === 'localhost'
-    ? 'http://localhost:3001/gun'
-    : `${window.location.origin}/gun`;
+// Connect to:
+// 1. Local relay (same origin) — for fast local network sync
+// 2. Public relay (Gun Manhattan) — for cross-network sync
+const peers = [
+    `${window.location.origin}/gun`,
+    'https://gun-manhattan.herokuapp.com/gun'
+];
 
-console.log('[Gun] Connecting to relay:', relayUrl);
+console.log('[Gun] Connecting to relays:', peers);
 
 const gun = Gun({
-    peers: [relayUrl],
+    peers: peers,
     localStorage: true,
 });
 
 gun.on('hi', (peer) => {
-    console.log('[Gun] Connected to relay peer');
+    console.log('[Gun] Connected to relay peer:', peer.url || peer);
 });
 
 export default gun;

@@ -4,10 +4,10 @@
   "description": "A fully decentralized Discord clone using Gun.js and WebRTC",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently \"node server.js\" \"vite\"",
     "build": "vite build",
-    "start": "node server.js",
-    "dev:full": "concurrently \"node server.js\" \"vite\""
+    "start": "vite build && node server.js",
+    "share": "concurrently \"npm start\" \"npx localtunnel --port 3000\""
   },
   "dependencies": {
     "buffer": "^6.0.3",

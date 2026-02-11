@@ -1,141 +1,85 @@
 import express from 'express';
 import http from 'http';
-import { WebSocketServer } from 'ws';
 import Gun from 'gun';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { execSync } from 'child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // ---------------------
-// Gun.js Relay — its own HTTP server on port 3001
-// This avoids WebSocket conflicts with the signaling server.
-// ---------------------
-const gunApp = express();
-const gunServer = http.createServer(gunApp);
-
-const gun = Gun({
-    web: gunServer,
-    file: 'gun-data',
-});
-
-gunApp.get('/', (req, res) => {
-    res.json({ ok: true, msg: 'Gun relay active' });
-});
-
-const GUN_PORT = 3001;
-gunServer.listen(GUN_PORT, () => {
-    console.log(`   Gun relay: http://localhost:${GUN_PORT}/gun`);
-});
-
-// ---------------------
-// Main server — signaling + static files on port 3000
-// ---------------------
-const app = express();
-const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/signal' });
-
-// Track connected peers: peerId -> ws
-const peers = new Map();
-
-wss.on('connection', (ws) => {
-    let peerId = null;
-
-    ws.on('message', (raw) => {
-        try {
-            const msg = JSON.parse(raw);
-
-            switch (msg.type) {
-                case 'register': {
-                    peerId = msg.peerId;
-                    peers.set(peerId, ws);
-                    console.log(`[Signal] Peer registered: ${peerId}`);
-                    break;
-                }
-
-                case 'signal': {
-                    const target = peers.get(msg.targetPeerId);
-                    if (target && target.readyState === 1) {
-                        target.send(JSON.stringify({
-                            type: 'signal',
-                            fromPeerId: peerId,
-                            signal: msg.signal,
-                            channelKey: msg.channelKey,
-                        }));
-                    }
-                    break;
-                }
-
-                case 'voice-join': {
-                    for (const [id, socket] of peers) {
-                        if (id !== peerId && socket.readyState === 1) {
-                            socket.send(JSON.stringify({
-                                type: 'voice-join',
-                                peerId: peerId,
-                                channelKey: msg.channelKey,
-                                nickname: msg.nickname,
-                            }));
-                        }
-                    }
-                    break;
-                }
-
-                case 'voice-leave': {
-                    for (const [id, socket] of peers) {
-                        if (id !== peerId && socket.readyState === 1) {
-                            socket.send(JSON.stringify({
-                                type: 'voice-leave',
-                                peerId: peerId,
-                                channelKey: msg.channelKey,
-                            }));
-                        }
-                    }
-                    break;
-                }
-
-                default:
-                    break;
-            }
-        } catch (e) {
-            console.error('[Signal] Bad message:', e);
-        }
-    });
-
-    ws.on('close', () => {
-        if (peerId) {
-            peers.delete(peerId);
-            for (const [id, socket] of peers) {
-                if (socket.readyState === 1) {
-                    socket.send(JSON.stringify({
-                        type: 'peer-disconnect',
-                        peerId: peerId,
-                    }));
-                }
-            }
-            console.log(`[Signal] Peer disconnected: ${peerId}`);
-        }
-    });
-});
-
-// ---------------------
-// Serve static files (production build only)
+// Auto-build frontend if dist/ doesn't exist
 // ---------------------
 const distPath = path.join(__dirname, 'dist');
-if (fs.existsSync(distPath)) {
-    app.use(express.static(distPath));
-
-    app.get('*', (req, res) => {
-        res.sendFile(path.join(distPath, 'index.html'));
-    });
+if (!fs.existsSync(distPath)) {
+    console.log('📦 Building frontend (first run)...');
+    execSync('npx vite build', { cwd: __dirname, stdio: 'inherit' });
+    console.log('✅ Build complete.\n');
 }
 
 // ---------------------
-// Start main server
+// Single unified server — Gun relay + signaling + static files
+// Every user running this IS a Gun relay node.
+// ---------------------
+const app = express();
+const server = http.createServer(app);
+
+// Serve static frontend
+app.use(express.static(distPath));
+
+// Gun relay — attaches to the same HTTP server
+const gun = Gun({
+    web: server,
+    file: 'gun-data',
+});
+
+// ---------------------
+// WebSocket signaling for WebRTC voice/video
+// REMOVED: Signaling is now decentralized via Gun.js
+// ---------------------
+
+// Upgrade handling — route to Gun
+server.on('upgrade', (req, socket, head) => {
+    // Gun handles its own upgrade via the 'web' option — just let it flow?
+    // Gun attaches to 'server' directly. We don't need manual upgrade handling for Gun unless proxying.
+    // Express doesn't handle upgrades. 'http.createServer(app)' does.
+    // Gun attaches to the http server instance. It handles upgrades automatically.
+});
+
+// SPA fallback — serve index.html for all non-API routes
+app.get('*', (req, res) => {
+    res.sendFile(path.join(distPath, 'index.html'));
+});
+
+// ---------------------
+// Start
 // ---------------------
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-    console.log(`\n🚀 Decentralized Discord relay running`);
-    console.log(`   Signaling: ws://localhost:${PORT}/signal`);
+
+// Get local network IP for display
+import os from 'os';
+function getLocalIP() {
+    const nets = os.networkInterfaces();
+    for (const name of Object.keys(nets)) {
+        for (const net of nets[name]) {
+            if (net.family === 'IPv4' && !net.internal) {
+                return net.address;
+            }
+        }
+    }
+    return 'localhost';
+}
+
+server.listen(PORT, '0.0.0.0', () => {
+    const localIP = getLocalIP();
+
+    console.log(`\n🚀 DecentCord is running!`);
+    console.log(`   Local:   http://localhost:${PORT}`);
+    console.log(`   Network: http://${localIP}:${PORT}`);
+    console.log(`\n   🔗 Gun relay:   http://localhost:${PORT}/gun`);
+    console.log(`\n   🔗 Gun relay:   http://localhost:${PORT}/gun`);
+    console.log(`\n   Every user running this app is a Gun relay node.`);
+    console.log(`   Share your network URL with friends to connect!\n`);
 });
