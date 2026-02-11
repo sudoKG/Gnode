@@ -1,16 +1,16 @@
 /**
- * Voice chat — WebRTC mesh via simple-peer + WebSocket signaling.
+ * Voice chat — WebRTC mesh via simple-peer + Gun.js signaling.
  * Each peer in a voice channel connects directly to every other peer.
- * simple-peer is loaded dynamically to avoid blocking app startup.
+ * simple-peer is loaded dynamically.
  * 
- * Presence is heartbeat-based: each user writes lastSeen every 10s.
- * watchers ignore users whose lastSeen is older than 30s.
+ * Signaling is now fully decentralized via Gun.js:
+ * - Presence: 'voicePresence/channelKey/peerId'
+ * - Signals: 'voiceSignals/targetPeerId/uniqueSignalId' -> { sender, signal, ts }
  */
 import { getPeerId, getNickname, getAvatar } from './identity.js';
 import gun from './gun.js';
 
 let SimplePeer = null;
-let signalingSocket = null;
 let currentChannelKey = null;
 let localStream = null;
 let localVideoStream = null;
@@ -22,24 +22,28 @@ const remoteAudioElements = new Map(); // peerId -> HTMLAudioElement
 let _onPeersChanged = null;
 let _onSelfMuteChanged = null;
 let _onSpeakingChanged = null;
-let _onVideoStream = null; // (peerId, stream|null) callback for video
+let _onVideoStream = null;
 let _isMuted = false;
 let _isDeafened = false;
 
 // Speaking detection
 let _audioContext = null;
-const _speakingState = new Map(); // peerId -> boolean
-const _analysers = new Map(); // peerId -> { analyser, dataArray, interval }
-const SPEAKING_THRESHOLD = 15; // audio level threshold (0-255)
+const _speakingState = new Map();
+const _analysers = new Map();
+const SPEAKING_THRESHOLD = 50;
 
-// Heartbeat
+// Heartbeat & subscriptions
 let _heartbeatInterval = null;
-const HEARTBEAT_MS = 10000; // 10 seconds
-const PRESENCE_STALE_MS = 30000; // 30 seconds
+const HEARTBEAT_MS = 6000;
+const PRESENCE_STALE_MS = 20000;
+let _presenceUnsub = null;
+let _signalUnsub = null;
 
-// ===========================
-// Cleanup on page unload / tab close
-// ===========================
+// Signaling state
+const processedSignals = new Set();
+let joinTime = 0;
+
+// Clean up on unload
 if (typeof window !== 'undefined') {
     window.addEventListener('beforeunload', () => {
         cleanupPresence();
@@ -47,12 +51,12 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Remove our presence from Gun (called on leave, unload, logout)
+ * Remove our presence from Gun
  */
 function cleanupPresence() {
     if (currentChannelKey) {
         const pid = getPeerId();
-        if (pid && pid !== 'anonymous') {
+        if (pid) {
             gun.get('voicePresence').get(currentChannelKey).get(pid).put(null);
         }
     }
@@ -62,192 +66,164 @@ function cleanupPresence() {
     }
 }
 
-/**
- * Explicitly clean up all voice state (for logout)
- */
 export function cleanupVoiceOnLogout() {
     cleanupPresence();
     leaveVoiceChannel();
 }
 
 /**
- * Start monitoring audio levels for a stream (speaking detection)
+ * Join a voice channel
  */
-function startSpeakingDetection(peerId, stream) {
-    stopSpeakingDetection(peerId); // clean up previous
+export async function joinVoiceChannel(serverId, channelId, onStatus) {
+    if (onStatus) onStatus('Loading required libraries...');
+    const SP = await loadSimplePeer();
+    if (!SP) throw new Error('Failed to load WebRTC library (simple-peer)');
 
-    if (!stream || stream.getAudioTracks().length === 0) return;
+    if (currentChannelKey) {
+        leaveVoiceChannel();
+    }
 
+    currentChannelKey = `${serverId}/${channelId}`;
+    joinTime = Date.now();
+    processedSignals.clear();
+
+    console.log(`[Voice] Joining voice channel: ${currentChannelKey}`);
+
+    // Get microphone
+    if (onStatus) onStatus('Requesting microphone access...');
     try {
-        if (!_audioContext) {
-            _audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        if (onStatus) onStatus('Microphone access granted');
+    } catch (err) {
+        console.error('[Voice] Cannot access microphone:', err);
+        localStream = null;
+        throw new Error('Microphone access denied or unavailable');
+    }
+
+    // Check if we were cancelled/timed out while waiting for mic or modules
+    if (currentChannelKey !== `${serverId}/${channelId}`) {
+        console.warn('[Voice] Join cancelled or timed out');
+        if (localStream) localStream.getTracks().forEach(t => t.stop());
+        return;
+    }
+
+    if (_isMuted && localStream) {
+        localStream.getAudioTracks().forEach((t) => (t.enabled = false));
+    }
+
+    // 1. Start listening for incoming signals (mailbox)
+    subscribeToSignals();
+
+    // 2. Start heartbeat (announce presence)
+    startHeartbeat();
+
+    // 3. Watch for other peers in the channel
+    subscribeToPresence();
+
+    // 4. Start local speaking detection
+    if (localStream) {
+        startSpeakingDetection(getPeerId(), localStream);
+    }
+
+    notifyPeersChanged();
+}
+
+/**
+ * Subscribe to presence changes in the current channel
+ */
+function subscribeToPresence() {
+    if (_presenceUnsub && typeof _presenceUnsub === 'function') _presenceUnsub();
+
+    const myPid = getPeerId();
+
+    gun.get('voicePresence').get(currentChannelKey).map().on((data, remotePid) => {
+        // self or invalid
+        if (remotePid === myPid || !data || !data.lastSeen) return;
+
+        // Check staleness
+        if (Date.now() - data.lastSeen > PRESENCE_STALE_MS) return;
+
+        // If we are already connected or connecting, skip
+        if (peerConnections.has(remotePid)) return;
+
+        // Deterministic initiation
+        // We need a stable comparison. IDs are UUIDs or random strings.
+        if (myPid > remotePid) {
+            console.log(`[Voice] Creating initiator peer for ${remotePid}`);
+            createPeerConnection(remotePid, true);
+        } else {
+            // We wait for them to initiate.
+            // Pre-creating non-initiator peer is optional but can speed up setup.
+            // We'll create it when we get the offer (lazy creation).
+        }
+    });
+}
+
+/**
+ * Subscribe to incoming signals for me
+ */
+function subscribeToSignals() {
+    const myPid = getPeerId();
+    gun.get('voiceSignals').get(myPid).map().on((data, key) => {
+        if (!data || !currentChannelKey) return;
+
+        // Ignore processed signals
+        if (processedSignals.has(key)) return;
+        processedSignals.add(key);
+
+        // Ignore signals older than our join time (plus buffer for clock skew)
+        // Relaxing constraint: JoinTime - 2 minutes
+        if (data.ts < joinTime - 120000) {
+            console.warn(`[Voice] Ignored stale signal from ${senderPid} (diff: ${data.ts - joinTime}ms)`);
+            return;
         }
 
-        const source = _audioContext.createMediaStreamSource(stream);
-        const analyser = _audioContext.createAnalyser();
-        analyser.fftSize = 512;
-        analyser.smoothingTimeConstant = 0.4;
-        source.connect(analyser);
+        // Handle null (deleted signal)
+        if (!data.signal) return;
 
-        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        const senderPid = data.sender;
+        let signal = data.signal;
 
-        const interval = setInterval(() => {
-            analyser.getByteFrequencyData(dataArray);
-            // Average of frequency data
-            let sum = 0;
-            for (let i = 0; i < dataArray.length; i++) {
-                sum += dataArray[i];
-            }
-            const avg = sum / dataArray.length;
-            const isSpeaking = avg > SPEAKING_THRESHOLD;
-            const wasSpeaking = _speakingState.get(peerId) || false;
-
-            if (isSpeaking !== wasSpeaking) {
-                _speakingState.set(peerId, isSpeaking);
-                if (_onSpeakingChanged) {
-                    _onSpeakingChanged(peerId, isSpeaking);
-                }
-            }
-        }, 100); // Check every 100ms
-
-        _analysers.set(peerId, { analyser, source, interval });
-    } catch (err) {
-        console.warn('[Voice] Could not start speaking detection:', err);
-    }
-}
-
-/**
- * Stop speaking detection for a peer
- */
-function stopSpeakingDetection(peerId) {
-    const entry = _analysers.get(peerId);
-    if (entry) {
-        clearInterval(entry.interval);
-        try { entry.source.disconnect(); } catch (e) { /* ignore */ }
-        _analysers.delete(peerId);
-    }
-    _speakingState.delete(peerId);
-    if (_onSpeakingChanged) {
-        _onSpeakingChanged(peerId, false);
-    }
-}
-
-/**
- * Dynamically load simple-peer (avoids blocking app init if Buffer polyfill is missing)
- */
-async function loadSimplePeer() {
-    if (SimplePeer) return SimplePeer;
-    try {
-        const mod = await import('simple-peer');
-        SimplePeer = mod.default || mod;
-        console.log('[Voice] simple-peer loaded successfully');
-        return SimplePeer;
-    } catch (err) {
-        console.error('[Voice] Failed to load simple-peer:', err);
-        return null;
-    }
-}
-
-/**
- * Connect to signaling server
- */
-function ensureSignaling() {
-    if (signalingSocket && signalingSocket.readyState === WebSocket.OPEN) return;
-
-    const wsUrl =
-        window.location.hostname === 'localhost'
-            ? `ws://localhost:3000/signal`
-            : `ws${window.location.protocol === 'https:' ? 's' : ''}://${window.location.host}/signal`;
-
-    console.log('[Voice] Connecting to signaling server:', wsUrl);
-    signalingSocket = new WebSocket(wsUrl);
-
-    signalingSocket.onopen = () => {
-        console.log('[Voice] Signaling server connected');
-        // Register our peer ID
-        signalingSocket.send(JSON.stringify({
-            type: 'register',
-            peerId: getPeerId(),
-        }));
-    };
-
-    signalingSocket.onmessage = (event) => {
         try {
-            const msg = JSON.parse(event.data);
-            handleSignalingMessage(msg);
-        } catch (e) {
-            console.error('[Voice] Bad signaling message:', e);
+            if (typeof signal === 'string') signal = JSON.parse(signal);
+        } catch (e) { console.warn(e); return; }
+
+        console.log(`[Voice] Received signal from ${senderPid}: ${signal.type || 'candidate'}`);
+
+        const peer = peerConnections.get(senderPid);
+
+        if (peer) {
+            try {
+                peer.signal(signal);
+            } catch (e) { console.warn(`[Voice] Error signaling peer ${senderPid}:`, e); }
+        } else {
+            // No peer yet. 
+            // Only create if we receive an OFFER (start of handshake)
+            if (signal.type === 'offer') {
+                console.log(`[Voice] Got offer from ${senderPid}, creating answerer`);
+                const newPeer = createPeerConnection(senderPid, false);
+                try {
+                    newPeer.signal(signal);
+                } catch (e) { console.warn(e); }
+            } else {
+                console.warn(`[Voice] Got non-offer signal from unknown peer ${senderPid}`);
+            }
         }
-    };
 
-    signalingSocket.onerror = (err) => {
-        console.error('[Voice] Signaling WebSocket error:', err);
-    };
-
-    signalingSocket.onclose = () => {
-        console.log('[Voice] Signaling connection closed, will reconnect...');
-        // Attempt reconnect after a delay
-        setTimeout(ensureSignaling, 3000);
-    };
+        // Cleanup processed signal to keep graph clean? 
+        // gun.get('voiceSignals').get(myPid).get(key).put(null);
+        // Maybe later to avoid thrashing.
+    });
 }
 
 /**
- * Handle incoming signaling messages
- */
-function handleSignalingMessage(msg) {
-    switch (msg.type) {
-        case 'voice-join': {
-            console.log(`[Voice] Peer ${msg.peerId} joined channel ${msg.channelKey}`);
-            if (msg.channelKey === currentChannelKey && !peerConnections.has(msg.peerId)) {
-                // Someone joined our channel — initiate connection as the offerer
-                console.log(`[Voice] Creating peer connection to ${msg.peerId} (we are initiator)`);
-                createPeerConnection(msg.peerId, true);
-            }
-            break;
-        }
-
-        case 'signal': {
-            if (msg.channelKey === currentChannelKey) {
-                const peer = peerConnections.get(msg.fromPeerId);
-                if (peer) {
-                    console.log(`[Voice] Received signal from ${msg.fromPeerId} (forwarding to existing peer)`);
-                    peer.signal(msg.signal);
-                } else if (currentChannelKey) {
-                    // We got a signal but no peer yet — create one as answerer
-                    console.log(`[Voice] Received signal from ${msg.fromPeerId} (creating answerer peer)`);
-                    const newPeer = createPeerConnection(msg.fromPeerId, false);
-                    if (newPeer) {
-                        newPeer.signal(msg.signal);
-                    }
-                }
-            }
-            break;
-        }
-
-        case 'voice-leave':
-        case 'peer-disconnect': {
-            console.log(`[Voice] Peer ${msg.peerId} left/disconnected`);
-            removePeer(msg.peerId);
-            break;
-        }
-    }
-}
-
-/**
- * Create a WebRTC peer connection
+ * Create WebRTC Connection
  */
 function createPeerConnection(remotePeerId, initiator) {
-    if (!SimplePeer) {
-        console.error('[Voice] SimplePeer not loaded yet');
-        return null;
-    }
-
+    if (!SimplePeer) return null;
     if (peerConnections.has(remotePeerId)) {
-        console.log(`[Voice] Destroying existing connection to ${remotePeerId}`);
-        peerConnections.get(remotePeerId).destroy();
+        return peerConnections.get(remotePeerId);
     }
-
-    console.log(`[Voice] Creating WebRTC peer: initiator=${initiator}, hasStream=${!!localStream}`);
 
     const peer = new SimplePeer({
         initiator,
@@ -261,105 +237,161 @@ function createPeerConnection(remotePeerId, initiator) {
         },
     });
 
-    peer._remotePeerId = remotePeerId;
-
     peer.on('signal', (signal) => {
+        // Send signal via Gun with unique ID
+        const signalId = `${getPeerId()}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         console.log(`[Voice] Sending signal to ${remotePeerId}: ${signal.type || 'candidate'}`);
-        if (signalingSocket && signalingSocket.readyState === WebSocket.OPEN) {
-            signalingSocket.send(JSON.stringify({
-                type: 'signal',
-                targetPeerId: remotePeerId,
-                fromPeerId: getPeerId(),
-                signal,
-                channelKey: currentChannelKey,
-            }));
-        }
+
+        gun.get('voiceSignals')
+            .get(remotePeerId)
+            .get(signalId)
+            .put({
+                sender: getPeerId(),
+                signal: JSON.stringify(signal),
+                ts: Date.now()
+            });
     });
 
     peer.on('connect', () => {
-        console.log(`[Voice] ✅ WebRTC connected to ${remotePeerId}`);
+        console.log(`[Voice] Connected to ${remotePeerId}`);
         notifyPeersChanged();
     });
 
     peer.on('stream', (remoteStream) => {
-        console.log(`[Voice] 🔊 Received stream from ${remotePeerId} — audio tracks: ${remoteStream.getAudioTracks().length}, video tracks: ${remoteStream.getVideoTracks().length}`);
-
-        // Handle audio
-        if (remoteStream.getAudioTracks().length > 0) {
-            let audio = remoteAudioElements.get(remotePeerId);
-            if (!audio) {
-                audio = new Audio();
-                audio.autoplay = true;
-                remoteAudioElements.set(remotePeerId, audio);
-            }
-            audio.srcObject = remoteStream;
-            audio.muted = _isDeafened;
-            audio.play().catch((err) => {
-                console.warn('[Voice] Audio play failed (user interaction needed?):', err);
-            });
-
-            // Start speaking detection on remote stream
-            startSpeakingDetection(remotePeerId, remoteStream);
-        }
-
-        // Handle video
-        if (remoteStream.getVideoTracks().length > 0) {
-            console.log(`[Voice] 🎥 Received VIDEO stream from ${remotePeerId}`);
-            if (_onVideoStream) {
-                _onVideoStream(remotePeerId, remoteStream);
-            }
-        }
+        handleRemoteStream(remotePeerId, remoteStream);
     });
 
     peer.on('close', () => {
-        console.log(`[Voice] Peer ${remotePeerId} connection closed`);
         removePeer(remotePeerId);
     });
 
     peer.on('error', (err) => {
-        console.error(`[Voice] Peer error with ${remotePeerId}:`, err.message);
+        console.warn(`[Voice] Peer error ${remotePeerId}:`, err);
         removePeer(remotePeerId);
     });
 
     peerConnections.set(remotePeerId, peer);
-    notifyPeersChanged();
-
     return peer;
 }
 
+function handleRemoteStream(id, stream) {
+    console.log(`[Voice] Stream from ${id}`);
+    if (stream.getAudioTracks().length > 0) {
+        let audio = remoteAudioElements.get(id);
+        if (!audio) {
+            audio = new Audio();
+            audio.autoplay = true;
+            remoteAudioElements.set(id, audio);
+        }
+        audio.srcObject = stream;
+        audio.muted = _isDeafened;
+        audio.play().catch(e => console.warn(e));
+        startSpeakingDetection(id, stream);
+    }
+    if (stream.getVideoTracks().length > 0) {
+        if (_onVideoStream) _onVideoStream(id, stream);
+    }
+}
+
 /**
- * Remove a peer connection
+ * Cleanup specific peer
  */
-function removePeer(peerId) {
-    const peer = peerConnections.get(peerId);
+function removePeer(id) {
+    const peer = peerConnections.get(id);
     if (peer) {
         peer.destroy();
-        peerConnections.delete(peerId);
+        peerConnections.delete(id);
     }
-
-    const audio = remoteAudioElements.get(peerId);
+    const audio = remoteAudioElements.get(id);
     if (audio) {
         audio.srcObject = null;
-        remoteAudioElements.delete(peerId);
+        remoteAudioElements.delete(id);
     }
-
-    stopSpeakingDetection(peerId);
-
+    stopSpeakingDetection(id);
+    if (_onVideoStream) _onVideoStream(id, null);
     notifyPeersChanged();
 }
 
 /**
- * Notify UI that peers changed
+ * Public functions (restored)
  */
-function notifyPeersChanged() {
-    if (_onPeersChanged) {
-        _onPeersChanged(getConnectedPeers());
+export function leaveVoiceChannel() {
+    if (!currentChannelKey) return;
+    cleanupPresence();
+
+    for (const [id, peer] of peerConnections) {
+        peer.destroy();
+        stopSpeakingDetection(id);
+    }
+    peerConnections.clear();
+    remoteAudioElements.clear();
+    processedSignals.clear();
+
+    // Stop local
+    if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+    }
+    if (localVideoStream) {
+        localVideoStream.getTracks().forEach(t => t.stop());
+        localVideoStream = null;
+    }
+    _isCameraOn = false;
+    currentChannelKey = null;
+    notifyPeersChanged();
+}
+
+export function toggleMute() {
+    _isMuted = !_isMuted;
+    if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = !_isMuted);
+    if (_onSelfMuteChanged) _onSelfMuteChanged({ muted: _isMuted, deafened: _isDeafened });
+    return _isMuted;
+}
+
+export function toggleDeafen() {
+    _isDeafened = !_isDeafened;
+    for (const audio of remoteAudioElements.values()) audio.muted = _isDeafened;
+    if (_isDeafened && !_isMuted) {
+        _isMuted = true;
+        if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = false);
+    }
+    if (_onSelfMuteChanged) _onSelfMuteChanged({ muted: _isMuted, deafened: _isDeafened });
+    return _isDeafened;
+}
+
+export async function toggleCamera() {
+    if (!currentChannelKey) return false;
+    if (_isCameraOn) {
+        if (localVideoStream) {
+            localVideoStream.getTracks().forEach(t => t.stop());
+            localVideoStream = null;
+        }
+        _isCameraOn = false;
+        // Simple-peer renegotiation is tricky. We'll just rely on muting/stopping tracks.
+        // Or if we want to remove track, we assume the peer handles "ended" track.
+        if (_onVideoStream) _onVideoStream(getPeerId(), null);
+        return false;
+    } else {
+        try {
+            localVideoStream = await navigator.mediaDevices.getUserMedia({
+                video: { width: 320, height: 240, frameRate: 15 },
+                audio: false
+            });
+            const track = localVideoStream.getVideoTracks()[0];
+            for (const peer of peerConnections.values()) {
+                peer.addTrack(track, localVideoStream);
+            }
+            _isCameraOn = true;
+            if (_onVideoStream) _onVideoStream(getPeerId(), localVideoStream);
+            return true;
+        } catch (e) {
+            console.error(e);
+            return false;
+        }
     }
 }
 
-// ===========================
-// Heartbeat presence
-// ===========================
+// Helpers
 function startHeartbeat() {
     if (_heartbeatInterval) clearInterval(_heartbeatInterval);
     writePresence();
@@ -369,346 +401,93 @@ function startHeartbeat() {
 function writePresence() {
     if (!currentChannelKey) return;
     const pid = getPeerId();
-    if (pid && pid !== 'anonymous') {
-        gun.get('voicePresence').get(currentChannelKey).get(pid).put({
-            nickname: getNickname(),
-            avatar: getAvatar() || '',
-            peerId: pid,
-            joinedAt: Date.now(),
-            lastSeen: Date.now(),
-        });
-    }
-}
-
-// ===========================
-// Public API
-// ===========================
-
-/**
- * Join a voice channel
- */
-export async function joinVoiceChannel(serverId, channelId) {
-    // Ensure simple-peer is loaded
-    const SP = await loadSimplePeer();
-    if (!SP) {
-        console.error('[Voice] Cannot join voice: simple-peer failed to load');
-        return;
-    }
-
-    if (currentChannelKey) {
-        leaveVoiceChannel();
-    }
-
-    currentChannelKey = `${serverId}/${channelId}`;
-    console.log(`[Voice] Joining voice channel: ${currentChannelKey}`);
-
-    // Get microphone
-    try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        console.log('[Voice] Microphone acquired');
-    } catch (err) {
-        console.error('[Voice] Cannot access microphone:', err);
-        localStream = null;
-    }
-
-    if (_isMuted && localStream) {
-        localStream.getAudioTracks().forEach((t) => (t.enabled = false));
-    }
-
-    ensureSignaling();
-
-    // Wait for signaling connection
-    await new Promise((resolve) => {
-        if (signalingSocket.readyState === WebSocket.OPEN) {
-            resolve();
-        } else {
-            signalingSocket.addEventListener('open', resolve, { once: true });
-        }
-    });
-
-    // Announce that we joined
-    signalingSocket.send(JSON.stringify({
-        type: 'voice-join',
-        channelKey: currentChannelKey,
-        peerId: getPeerId(),
+    gun.get('voicePresence').get(currentChannelKey).get(pid).put({
         nickname: getNickname(),
-    }));
-
-    // Start heartbeat presence
-    startHeartbeat();
-
-    // Start speaking detection on local mic
-    if (localStream) {
-        startSpeakingDetection(getPeerId(), localStream);
-    }
-
-    notifyPeersChanged();
+        avatar: getAvatar() || '',
+        peerId: pid,
+        joinedAt: Date.now(),
+        lastSeen: Date.now(),
+    });
 }
 
-/**
- * Leave the current voice channel
- */
-export function leaveVoiceChannel() {
-    if (!currentChannelKey) return;
-
-    console.log(`[Voice] Leaving voice channel: ${currentChannelKey}`);
-
-    // Remove presence from Gun
-    cleanupPresence();
-
-    // Notify peers
-    if (signalingSocket && signalingSocket.readyState === WebSocket.OPEN) {
-        signalingSocket.send(JSON.stringify({
-            type: 'voice-leave',
-            channelKey: currentChannelKey,
-            peerId: getPeerId(),
-        }));
-    }
-
-    // Destroy all peer connections
-    for (const [id, peer] of peerConnections) {
-        peer.destroy();
-        stopSpeakingDetection(id);
-    }
-    peerConnections.clear();
-
-    // Clean up audio elements
-    for (const [id, audio] of remoteAudioElements) {
-        audio.srcObject = null;
-    }
-    remoteAudioElements.clear();
-
-    // Stop local speaking detection
-    stopSpeakingDetection(getPeerId());
-
-    // Stop local stream
-    if (localStream) {
-        localStream.getTracks().forEach((t) => t.stop());
-        localStream = null;
-    }
-
-    // Stop local video stream
-    if (localVideoStream) {
-        localVideoStream.getTracks().forEach((t) => t.stop());
-        localVideoStream = null;
-    }
-    _isCameraOn = false;
-
-    currentChannelKey = null;
-    notifyPeersChanged();
-}
-
-/**
- * Toggle mute
- */
-export function toggleMute() {
-    _isMuted = !_isMuted;
-    if (localStream) {
-        localStream.getAudioTracks().forEach((t) => (t.enabled = !_isMuted));
-    }
-    if (_onSelfMuteChanged) _onSelfMuteChanged({ muted: _isMuted, deafened: _isDeafened });
-    return _isMuted;
-}
-
-/**
- * Toggle deafen
- */
-export function toggleDeafen() {
-    _isDeafened = !_isDeafened;
-    // Mute all remote audio
-    for (const [id, audio] of remoteAudioElements) {
-        audio.muted = _isDeafened;
-    }
-    // Also mute self when deafened
-    if (_isDeafened && !_isMuted) {
-        _isMuted = true;
-        if (localStream) {
-            localStream.getAudioTracks().forEach((t) => (t.enabled = false));
-        }
-    }
-    if (_onSelfMuteChanged) _onSelfMuteChanged({ muted: _isMuted, deafened: _isDeafened });
-    return _isDeafened;
-}
-
-/**
- * Get currently connected peers
- */
-export function getConnectedPeers() {
-    return Array.from(peerConnections.keys());
-}
-
-/**
- * Toggle camera on/off.
- * When turned on, acquires video and adds the track to all existing peer connections.
- * When turned off, removes video tracks and stops the camera.
- */
-export async function toggleCamera() {
-    if (!currentChannelKey) return false;
-
-    if (_isCameraOn) {
-        // Turn camera OFF
-        console.log('[Voice] Turning camera OFF');
-        if (localVideoStream) {
-            localVideoStream.getTracks().forEach((t) => t.stop());
-            localVideoStream = null;
-        }
-
-        // Remove video track from all peers
-        for (const [peerId, peer] of peerConnections) {
-            try {
-                // simple-peer doesn't have a clean removeTrack, so we rebuild
-                // Instead we'll signal peers that video stopped
-            } catch (e) { /* ignore */ }
-        }
-
-        _isCameraOn = false;
-        // Notify self video off
-        if (_onVideoStream) _onVideoStream(getPeerId(), null);
-        return false;
-    } else {
-        // Turn camera ON
-        console.log('[Voice] Turning camera ON');
-        try {
-            localVideoStream = await navigator.mediaDevices.getUserMedia({
-                video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 } },
-                audio: false,
-            });
-            console.log('[Voice] Camera acquired');
-
-            // Add video track to all existing peer connections
-            const videoTrack = localVideoStream.getVideoTracks()[0];
-
-            for (const [peerId, peer] of peerConnections) {
-                try {
-                    peer.addTrack(videoTrack, localVideoStream);
-                    console.log(`[Voice] Added video track to peer ${peerId}`);
-                } catch (e) {
-                    console.warn(`[Voice] Could not add video track to peer ${peerId}:`, e);
-                }
+function startSpeakingDetection(id, stream) {
+    if (!stream.getAudioTracks().length) return;
+    try {
+        if (!_audioContext) _audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const src = _audioContext.createMediaStreamSource(stream);
+        const analyser = _audioContext.createAnalyser();
+        analyser.fftSize = 512;
+        src.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const interval = setInterval(() => {
+            analyser.getByteFrequencyData(data);
+            const avg = data.reduce((a, b) => a + b, 0) / data.length;
+            const speaking = avg > SPEAKING_THRESHOLD;
+            if (speaking !== _speakingState.get(id)) {
+                _speakingState.set(id, speaking);
+                if (_onSpeakingChanged) _onSpeakingChanged(id, speaking);
             }
+        }, 100);
+        _analysers.set(id, { src, analyser, interval });
+    } catch (e) { console.warn(e); }
+}
 
-            _isCameraOn = true;
-            // Notify self video on
-            if (_onVideoStream) _onVideoStream(getPeerId(), localVideoStream);
-            return true;
-        } catch (err) {
-            console.error('[Voice] Cannot access camera:', err);
-            _isCameraOn = false;
-            return false;
-        }
+function stopSpeakingDetection(id) {
+    const a = _analysers.get(id);
+    if (a) {
+        clearInterval(a.interval);
+        a.src.disconnect();
+        _analysers.delete(id);
     }
+    _speakingState.delete(id);
+    if (_onSpeakingChanged) _onSpeakingChanged(id, false);
 }
 
-/**
- * Get camera state
- */
-export function isCameraOn() {
-    return _isCameraOn;
+async function loadSimplePeer() {
+    if (SimplePeer) return SimplePeer;
+    try {
+        const m = await import('simple-peer');
+        SimplePeer = m.default || m;
+        return SimplePeer;
+    } catch (e) { return null; }
 }
 
-/**
- * Get current channel key
- */
-export function getCurrentChannel() {
-    return currentChannelKey;
-}
-
-/**
- * Check if in a voice channel
- */
-export function isInVoice() {
-    return currentChannelKey !== null;
-}
-
-/**
- * Get mute state
- */
-export function getMuteState() {
-    return { muted: _isMuted, deafened: _isDeafened };
-}
-
-/**
- * Register callback for peer changes
- */
-export function onPeersChanged(cb) {
-    _onPeersChanged = cb;
-}
-
-/**
- * Register callback for mute state changes
- */
-export function onMuteStateChanged(cb) {
-    _onSelfMuteChanged = cb;
-}
-
-/**
- * Register callback for speaking state changes
- */
-export function onSpeakingChanged(cb) {
-    _onSpeakingChanged = cb;
-}
-
-/**
- * Register callback for video stream changes
- * cb(peerId, stream|null)
- */
-export function onVideoStream(cb) {
-    _onVideoStream = cb;
-}
-
-/**
- * Get current speaking state for a peer
- */
-export function isSpeaking(peerId) {
-    return _speakingState.get(peerId) || false;
-}
-
-/**
- * Watch who is in a specific voice channel via Gun.js presence.
- * Uses heartbeat-based presence: ignores users whose lastSeen > PRESENCE_STALE_MS.
- * Calls callback whenever the member list changes.
- */
+export function isCameraOn() { return _isCameraOn; }
+export function getCurrentChannel() { return currentChannelKey; }
+export function isInVoice() { return !!currentChannelKey; }
+export function getMuteState() { return { muted: _isMuted, deafened: _isDeafened }; }
+export function onPeersChanged(cb) { _onPeersChanged = cb; }
+export function onMuteStateChanged(cb) { _onSelfMuteChanged = cb; }
+export function onSpeakingChanged(cb) { _onSpeakingChanged = cb; }
+export function onVideoStream(cb) { _onVideoStream = cb; }
+export function getConnectedPeers() { return Array.from(peerConnections.keys()); }
+export function isSpeaking(id) { return _speakingState.get(id) || false; }
 export function watchVoiceMembers(serverId, channelId, callback) {
-    const channelKey = `${serverId}/${channelId}`;
+    const k = `${serverId}/${channelId}`;
     const members = {};
-
-    // Periodically clean stale members
-    const cleanStale = () => {
+    const timer = setInterval(() => {
         const now = Date.now();
-        let changed = false;
-        for (const [pid, m] of Object.entries(members)) {
-            if (now - (m.lastSeen || m.joinedAt) > PRESENCE_STALE_MS) {
-                delete members[pid];
-                changed = true;
+        let ch = false;
+        for (const [id, m] of Object.entries(members)) {
+            if (now - (m.lastSeen || 0) > PRESENCE_STALE_MS) {
+                delete members[id];
+                ch = true;
             }
         }
-        if (changed) callback(Object.values(members));
-    };
+        if (ch) callback(Object.values(members));
+    }, 2000);
 
-    const staleTimer = setInterval(cleanStale, HEARTBEAT_MS);
-
-    gun.get('voicePresence').get(channelKey).map().on((data, peerId) => {
-        if (data && data.nickname && data.lastSeen) {
-            const now = Date.now();
-            // Only show if lastSeen is recent
-            if (now - data.lastSeen < PRESENCE_STALE_MS) {
-                members[peerId] = {
-                    peerId: data.peerId || peerId,
-                    nickname: data.nickname,
-                    avatar: data.avatar || '',
-                    joinedAt: data.joinedAt,
-                    lastSeen: data.lastSeen,
-                };
-            } else {
-                delete members[peerId];
-            }
+    gun.get('voicePresence').get(k).map().on((d, id) => {
+        if (!d || !d.lastSeen || Date.now() - d.lastSeen > PRESENCE_STALE_MS) {
+            delete members[id];
         } else {
-            // User left (data is null)
-            delete members[peerId];
+            members[id] = d;
         }
         callback(Object.values(members));
     });
+    return () => clearInterval(timer);
+}
 
-    // Return cleanup function
-    return () => clearInterval(staleTimer);
+function notifyPeersChanged() {
+    if (_onPeersChanged) _onPeersChanged(getConnectedPeers());
 }

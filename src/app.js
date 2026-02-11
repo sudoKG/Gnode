@@ -3,13 +3,8 @@
  * Wires together identity, servers, messaging, and voice.
  */
 
-// Polyfill Buffer and process for Node.js libraries (gun, simple-peer)
-import { Buffer } from 'buffer';
-if (typeof window !== 'undefined') {
-    window.Buffer = window.Buffer || Buffer;
-    window.process = window.process || { env: {}, version: '', browser: true };
-    window.global = window.global || window;
-}
+// Polyfill Buffer and process first
+import './polyfills.js';
 
 import {
     register, login, logout, checkSession,
@@ -457,14 +452,34 @@ function showVoiceChannel(serverId, channelId, name) {
         joinBtn.textContent = 'Join Voice';
         joinBtn.disabled = false;
         joinBtn.onclick = async () => {
-            joinBtn.textContent = 'Connecting...';
             joinBtn.disabled = true;
-            await joinVoiceChannel(serverId, channelId);
-            joinBtn.textContent = 'Connected';
 
-            // Show voice status bar
-            $('voice-status-bar').style.display = 'flex';
-            $('voice-channel-name').textContent = name;
+            // Timeout wrapper to prevent hanging forever
+            // We pass a callback to update UI status
+            const joinPromise = joinVoiceChannel(serverId, channelId, (status) => {
+                joinBtn.textContent = status;
+            });
+
+            const timeoutPromise = new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('Connection timed out')), 20000)
+            );
+
+            try {
+                await Promise.race([joinPromise, timeoutPromise]);
+                joinBtn.textContent = 'Connected';
+
+                // Show voice status bar
+                $('voice-status-bar').style.display = 'flex';
+                $('voice-channel-name').textContent = name;
+            } catch (err) {
+                console.error('[Voice] Join failed:', err);
+                // Extract error message for alert if possible
+                const msg = err.message || 'Connection failed';
+                alert(`Could not join voice: ${msg}`);
+
+                joinBtn.textContent = 'Retry Voice';
+                joinBtn.disabled = false;
+            }
         };
     }
 }
