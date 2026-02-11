@@ -1,0 +1,1168 @@
+/**
+ * DecentCord — Main Application Entry Point
+ * Wires together identity, servers, messaging, and voice.
+ */
+
+// Polyfill Buffer and process for Node.js libraries (gun, simple-peer)
+import { Buffer } from 'buffer';
+if (typeof window !== 'undefined') {
+    window.Buffer = window.Buffer || Buffer;
+    window.process = window.process || { env: {}, version: '', browser: true };
+    window.global = window.global || window;
+}
+
+import {
+    register, login, logout, checkSession,
+    getNickname, setNickname, getPeerId, isLoggedIn,
+    getAvatar, setAvatar,
+} from './lib/identity.js';
+import {
+    createServer,
+    joinServer,
+    getMyServers,
+    getChannels,
+    createChannel,
+    deleteChannel,
+    getServer,
+    getMembers,
+    updateMemberProfile,
+} from './lib/servers.js';
+import { sendMessage, onMessages } from './lib/messages.js';
+import {
+    joinVoiceChannel,
+    leaveVoiceChannel,
+    toggleMute,
+    toggleDeafen,
+    toggleCamera,
+    isCameraOn,
+    isInVoice,
+    getCurrentChannel,
+    getMuteState,
+    onPeersChanged,
+    onMuteStateChanged,
+    onSpeakingChanged,
+    onVideoStream,
+    watchVoiceMembers,
+    cleanupVoiceOnLogout,
+} from './lib/voice.js';
+
+// ===========================
+// State
+// ===========================
+let currentServerId = null;
+let currentChannelId = null;
+let currentChannelType = null;
+let currentInviteCode = null;
+let serverData = []; // [{ serverId, name, inviteCode }]
+let unsubMessages = null;
+
+// ===========================
+// DOM References
+// ===========================
+const $ = (id) => document.getElementById(id);
+
+// ===========================
+// Initialization
+// ===========================
+async function init() {
+    try {
+        // Check if there's an existing session
+        const hasSession = await checkSession();
+        if (hasSession) {
+            startApp();
+        } else {
+            showAuthModal();
+        }
+    } catch (err) {
+        console.error('[DecentCord] Init error:', err);
+        showAuthModal();
+    }
+}
+
+// ===========================
+// Auth Modal
+// ===========================
+function showAuthModal() {
+    $('auth-modal').style.display = 'flex';
+    $('main-app').style.display = 'none';
+
+    const tabLogin = $('tab-login');
+    const tabRegister = $('tab-register');
+    const loginForm = $('login-form');
+    const registerForm = $('register-form');
+
+    // Tab switching
+    tabLogin.addEventListener('click', () => {
+        tabLogin.classList.add('active');
+        tabRegister.classList.remove('active');
+        loginForm.style.display = 'block';
+        registerForm.style.display = 'none';
+        $('auth-loading').style.display = 'none';
+    });
+
+    tabRegister.addEventListener('click', () => {
+        tabRegister.classList.add('active');
+        tabLogin.classList.remove('active');
+        registerForm.style.display = 'block';
+        loginForm.style.display = 'none';
+        $('auth-loading').style.display = 'none';
+    });
+
+    // --- Login ---
+    const loginEmail = $('login-email');
+    const loginPassword = $('login-password');
+    const loginBtn = $('login-submit');
+    const loginError = $('login-error');
+
+    function validateLogin() {
+        loginBtn.disabled = !(loginEmail.value.trim() && loginPassword.value.length >= 1);
+    }
+    loginEmail.addEventListener('input', validateLogin);
+    loginPassword.addEventListener('input', validateLogin);
+
+    loginBtn.addEventListener('click', async () => {
+        loginError.style.display = 'none';
+        loginForm.style.display = 'none';
+        $('auth-loading').style.display = 'flex';
+
+        const result = await login(loginEmail.value.trim(), loginPassword.value);
+        if (result.ok) {
+            $('auth-modal').style.display = 'none';
+            startApp();
+        } else {
+            $('auth-loading').style.display = 'none';
+            loginForm.style.display = 'block';
+            loginError.textContent = result.error || 'Login failed. Check your email and password.';
+            loginError.style.display = 'block';
+        }
+    });
+
+    loginPassword.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !loginBtn.disabled) loginBtn.click();
+    });
+
+    // --- Register ---
+    const regNickname = $('register-nickname');
+    const regEmail = $('register-email');
+    const regPassword = $('register-password');
+    const regBtn = $('register-submit');
+    const regError = $('register-error');
+
+    function validateRegister() {
+        regBtn.disabled = !(
+            regNickname.value.trim().length >= 2 &&
+            regEmail.value.trim() &&
+            regPassword.value.length >= 6
+        );
+    }
+    regNickname.addEventListener('input', validateRegister);
+    regEmail.addEventListener('input', validateRegister);
+    regPassword.addEventListener('input', validateRegister);
+
+    regBtn.addEventListener('click', async () => {
+        regError.style.display = 'none';
+        registerForm.style.display = 'none';
+        $('auth-loading').style.display = 'flex';
+
+        const result = await register(
+            regEmail.value.trim(),
+            regPassword.value,
+            regNickname.value.trim()
+        );
+
+        if (result.ok) {
+            $('auth-modal').style.display = 'none';
+            startApp();
+        } else {
+            $('auth-loading').style.display = 'none';
+            registerForm.style.display = 'block';
+            regError.textContent = result.error || 'Registration failed. Try a different email.';
+            regError.style.display = 'block';
+        }
+    });
+
+    regPassword.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !regBtn.disabled) regBtn.click();
+    });
+
+    setTimeout(() => loginEmail.focus(), 100);
+}
+
+async function startApp() {
+    $('main-app').style.display = 'flex';
+
+    // Display user info
+    updateUserBar();
+
+    // Load servers
+    await refreshServers();
+
+    // Set up event listeners
+    setupEventListeners();
+    setupVoiceCallbacks();
+}
+
+function updateUserBar() {
+    const nickname = getNickname();
+    const avatar = getAvatar();
+    $('user-nickname-display').textContent = nickname;
+
+    const avatarEl = $('user-avatar-display');
+    if (avatar) {
+        avatarEl.innerHTML = `<img src="${avatar}" alt="" />`;
+        avatarEl.style.background = 'none';
+    } else {
+        avatarEl.textContent = nickname.charAt(0).toUpperCase();
+        avatarEl.style.background = '';
+    }
+}
+
+// ===========================
+// Server List
+// ===========================
+async function refreshServers() {
+    serverData = await getMyServers();
+    renderServerList();
+}
+
+function renderServerList() {
+    const list = $('server-list');
+    list.innerHTML = '';
+
+    serverData.forEach((server) => {
+        const btn = document.createElement('button');
+        btn.className = 'server-icon' + (server.serverId === currentServerId ? ' active' : '');
+        btn.title = server.name;
+        btn.innerHTML = `<span>${getInitials(server.name)}</span>`;
+
+        btn.addEventListener('click', () => selectServer(server.serverId));
+        list.appendChild(btn);
+    });
+}
+
+function getInitials(name) {
+    return name
+        .split(' ')
+        .map((w) => w[0])
+        .join('')
+        .substring(0, 2)
+        .toUpperCase();
+}
+
+async function selectServer(serverId) {
+    currentServerId = serverId;
+    currentChannelId = null;
+    currentChannelType = null;
+
+    // Update sidebar active state
+    renderServerList();
+
+    // Get server info
+    const server = await getServer(serverId);
+    if (server) {
+        $('server-name-display').textContent = server.name;
+        currentInviteCode = server.inviteCode;
+        $('invite-btn').style.display = 'flex';
+    }
+
+    // Show welcome until channel is selected
+    $('welcome-screen').style.display = 'flex';
+    $('chat-area').style.display = 'none';
+    $('voice-area').style.display = 'none';
+
+    // Load channels
+    loadChannels(serverId);
+
+    // Load members sidebar
+    renderMembers(serverId);
+}
+
+function loadChannels(serverId) {
+    const list = $('channel-list');
+    list.innerHTML = '';
+
+    // Text channels header with + button
+    let textHeader = document.createElement('div');
+    textHeader.className = 'channel-category';
+    textHeader.innerHTML = `
+        <div class="channel-category-header">
+            <div class="channel-category-label">Text Channels</div>
+            <button class="btn-add-channel" title="Create Text Channel">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+        </div>`;
+    textHeader.querySelector('.btn-add-channel').addEventListener('click', () => {
+        openCreateChannelModal(serverId, 'text');
+    });
+    let textContainer = document.createElement('div');
+
+    // Voice channels header with + button
+    let voiceHeader = document.createElement('div');
+    voiceHeader.className = 'channel-category';
+    voiceHeader.innerHTML = `
+        <div class="channel-category-header">
+            <div class="channel-category-label">Voice Channels</div>
+            <button class="btn-add-channel" title="Create Voice Channel">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+        </div>`;
+    voiceHeader.querySelector('.btn-add-channel').addEventListener('click', () => {
+        openCreateChannelModal(serverId, 'voice');
+    });
+    let voiceContainer = document.createElement('div');
+
+    list.appendChild(textHeader);
+    textHeader.appendChild(textContainer);
+    list.appendChild(voiceHeader);
+    voiceHeader.appendChild(voiceContainer);
+
+    getChannels(serverId, (channels) => {
+        textContainer.innerHTML = '';
+        voiceContainer.innerHTML = '';
+
+        channels.forEach((ch) => {
+            const item = document.createElement('button');
+            item.className = 'channel-item' + (ch.id === currentChannelId ? ' active' : '');
+
+            const icon = ch.type === 'voice'
+                ? '<span class="channel-icon">🔊</span>'
+                : '<span class="channel-icon">#</span>';
+
+            item.innerHTML = `${icon}<span>${ch.name}</span><span class="btn-delete-channel" title="Delete Channel">✕</span>`;
+
+            // Channel click — select it
+            item.addEventListener('click', (e) => {
+                if (e.target.closest('.btn-delete-channel')) return; // handled below
+                selectChannel(serverId, ch.id, ch.type, ch.name);
+            });
+
+            // Delete button
+            item.querySelector('.btn-delete-channel').addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (confirm(`Delete #${ch.name}?`)) {
+                    deleteChannel(serverId, ch.id);
+                    if (currentChannelId === ch.id) {
+                        currentChannelId = null;
+                        $('welcome-screen').style.display = 'flex';
+                        $('chat-area').style.display = 'none';
+                        $('voice-area').style.display = 'none';
+                    }
+                }
+            });
+
+            if (ch.type === 'text') {
+                textContainer.appendChild(item);
+            } else {
+                voiceContainer.appendChild(item);
+
+                // Add voice users container under each voice channel
+                const usersDiv = document.createElement('div');
+                usersDiv.className = 'voice-channel-users';
+                usersDiv.id = `voice-users-${ch.id}`;
+                voiceContainer.appendChild(usersDiv);
+
+                // Watch voice presence for this channel
+                watchVoiceMembers(serverId, ch.id, (members) => {
+                    if (members.length === 0) {
+                        usersDiv.innerHTML = '';
+                    } else {
+                        diffChildList(usersDiv, members, 'voice-channel-user', (m) => {
+                            return `
+                                <div class="voice-channel-user-avatar">${avatarHtml(m.avatar, m.nickname)}</div>
+                                <div class="voice-channel-user-name">${escapeHtml(m.nickname)}</div>
+                            `;
+                        });
+                    }
+                });
+            }
+        });
+    });
+}
+
+function selectChannel(serverId, channelId, type, name) {
+    // Unsubscribe from previous messages
+    if (unsubMessages) {
+        unsubMessages();
+        unsubMessages = null;
+    }
+
+    currentChannelId = channelId;
+    currentChannelType = type;
+
+    // Update active state in channel list
+    document.querySelectorAll('.channel-item').forEach((el) => el.classList.remove('active'));
+    // The clicked item will be re-highlighted on next getChannels callback
+
+    if (type === 'text') {
+        showTextChannel(serverId, channelId, name);
+    } else {
+        showVoiceChannel(serverId, channelId, name);
+    }
+}
+
+function showTextChannel(serverId, channelId, name) {
+    $('welcome-screen').style.display = 'none';
+    $('voice-area').style.display = 'none';
+    $('chat-area').style.display = 'flex';
+
+    $('chat-channel-name').textContent = name;
+    $('chat-input').placeholder = `Message #${name}`;
+    $('chat-messages').innerHTML = '';
+    lastRenderedCount = 0;
+
+    // Subscribe to messages
+    unsubMessages = onMessages(serverId, channelId, (messages) => {
+        renderMessages(messages);
+    });
+}
+
+function showVoiceChannel(serverId, channelId, name) {
+    $('welcome-screen').style.display = 'none';
+    $('chat-area').style.display = 'none';
+    $('voice-area').style.display = 'flex';
+
+    $('voice-channel-title').textContent = name;
+
+    // Watch voice members via Gun.js presence
+    const voicePeers = $('voice-peers');
+    voicePeers.innerHTML = '<p class="empty-state">No one is here yet</p>';
+
+    watchVoiceMembers(serverId, channelId, (members) => {
+        if (members.length === 0) {
+            voicePeers.innerHTML = '<p class="empty-state">No one is here yet</p>';
+        } else {
+            // Remove empty-state if present
+            const emptyState = voicePeers.querySelector('.empty-state');
+            if (emptyState) emptyState.remove();
+
+            diffChildList(voicePeers, members, 'voice-peer-card', (m) => {
+                const isMe = m.peerId === getPeerId();
+                return `
+                    <div class="voice-peer-avatar">${avatarHtml(m.avatar, m.nickname)}</div>
+                    <div class="voice-peer-name">${escapeHtml(m.nickname)}${isMe ? ' (You)' : ''}</div>
+                `;
+            });
+            // Re-attach any active video streams after diff
+            reattachVideos();
+        }
+    });
+
+    const joinBtn = $('voice-join-btn');
+    const currentCh = getCurrentChannel();
+
+    if (currentCh === `${serverId}/${channelId}`) {
+        joinBtn.textContent = 'Connected';
+        joinBtn.disabled = true;
+    } else {
+        joinBtn.textContent = 'Join Voice';
+        joinBtn.disabled = false;
+        joinBtn.onclick = async () => {
+            joinBtn.textContent = 'Connecting...';
+            joinBtn.disabled = true;
+            await joinVoiceChannel(serverId, channelId);
+            joinBtn.textContent = 'Connected';
+
+            // Show voice status bar
+            $('voice-status-bar').style.display = 'flex';
+            $('voice-channel-name').textContent = name;
+        };
+    }
+}
+// ===========================
+// Create Channel Modal
+// ===========================
+let _createChannelType = 'text';
+
+function openCreateChannelModal(serverId, type) {
+    _createChannelType = type;
+    const modal = $('create-channel-modal');
+    const nameInput = $('channel-name-input');
+    const submitBtn = $('create-channel-submit');
+    const textTab = $('channel-type-text');
+    const voiceTab = $('channel-type-voice');
+
+    nameInput.value = '';
+    submitBtn.disabled = true;
+    textTab.classList.toggle('active', type === 'text');
+    voiceTab.classList.toggle('active', type === 'voice');
+
+    modal.style.display = 'flex';
+    setTimeout(() => nameInput.focus(), 100);
+
+    // Type tabs
+    textTab.onclick = () => {
+        _createChannelType = 'text';
+        textTab.classList.add('active');
+        voiceTab.classList.remove('active');
+    };
+    voiceTab.onclick = () => {
+        _createChannelType = 'voice';
+        voiceTab.classList.add('active');
+        textTab.classList.remove('active');
+    };
+
+    // Name validation
+    nameInput.oninput = () => {
+        const name = nameInput.value.trim();
+        submitBtn.disabled = name.length === 0;
+    };
+
+    // Handle Enter key
+    nameInput.onkeydown = (e) => {
+        if (e.key === 'Enter' && !submitBtn.disabled) {
+            submitBtn.click();
+        }
+    };
+
+    // Submit
+    submitBtn.onclick = () => {
+        const name = nameInput.value.trim().toLowerCase().replace(/\s+/g, '-');
+        if (!name) return;
+        createChannel(serverId, name, _createChannelType);
+        modal.style.display = 'none';
+    };
+
+    // Cancel
+    $('create-channel-cancel').onclick = () => {
+        modal.style.display = 'none';
+    };
+
+    // Backdrop click
+    modal.onclick = (e) => {
+        if (e.target === modal) modal.style.display = 'none';
+    };
+}
+
+// ===========================
+// Helpers
+// ===========================
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+}
+
+function avatarHtml(avatarUrl, nickname) {
+    if (avatarUrl) {
+        return `<img src="${avatarUrl}" alt="" />`;
+    }
+    return (nickname || 'U').charAt(0).toUpperCase();
+}
+
+/**
+ * Surgical DOM diff for lists keyed by peerId.
+ * Instead of replacing innerHTML (which causes flicker), this:
+ *   - Updates existing items' inner content if it changed
+ *   - Adds new items that don't exist yet
+ *   - Removes items that are no longer in the list
+ *
+ * @param {HTMLElement} container - Parent element
+ * @param {Array} items - Array of objects with .peerId
+ * @param {string} itemClass - CSS class for each child div
+ * @param {Function} renderInner - (item) => innerHTML string for the child
+ */
+function diffChildList(container, items, itemClass, renderInner) {
+    const existingById = new Map();
+    // Collect existing children by peerId
+    for (const child of container.children) {
+        const pid = child.dataset?.peerId;
+        if (pid) existingById.set(pid, child);
+    }
+
+    const incomingIds = new Set(items.map((m) => m.peerId));
+
+    // Remove children no longer in the list
+    for (const [pid, el] of existingById) {
+        if (!incomingIds.has(pid)) {
+            el.remove();
+        }
+    }
+
+    // Add or update each item
+    items.forEach((m) => {
+        const existing = existingById.get(m.peerId);
+        const newInner = renderInner(m);
+
+        if (existing) {
+            // Only update inner content if it actually changed (skip video elements)
+            // Compare just the non-video parts
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = newInner;
+            const newText = tempDiv.textContent;
+            // Get text of existing, ignoring video
+            const existingClone = existing.cloneNode(true);
+            const vid = existingClone.querySelector('.voice-peer-video');
+            if (vid) vid.remove();
+            const existingText = existingClone.textContent;
+
+            if (newText.trim() !== existingText.trim()) {
+                // Preserve video element if present
+                const video = existing.querySelector('.voice-peer-video');
+                const hasVideoClass = existing.classList.contains('has-video');
+                existing.innerHTML = newInner;
+                if (video) {
+                    existing.insertBefore(video, existing.firstChild);
+                    existing.classList.add('has-video');
+                }
+            }
+        } else {
+            // Create new element
+            const div = document.createElement('div');
+            div.className = itemClass;
+            div.dataset.peerId = m.peerId;
+            div.innerHTML = newInner;
+            container.appendChild(div);
+        }
+    });
+}
+
+// ===========================
+// Members Sidebar (Right)
+// ===========================
+function renderMembers(serverId) {
+    const sidebar = $('members-sidebar');
+    const list = $('members-list');
+
+    sidebar.style.display = 'flex';
+    list.innerHTML = '<p class="empty-state">Loading...</p>';
+
+    getMembers(serverId, (members) => {
+        if (members.length === 0) {
+            list.innerHTML = '<p class="empty-state">No members</p>';
+        } else {
+            // Remove empty-state / loading if present
+            const emptyState = list.querySelector('.empty-state');
+            if (emptyState) emptyState.remove();
+
+            diffChildList(list, members, 'member-item', (m) => {
+                const isMe = m.peerId === getPeerId();
+                return `
+                    <div class="member-avatar">${avatarHtml(m.avatar, m.nickname)}</div>
+                    <div class="member-name">${escapeHtml(m.nickname)}${isMe ? ' (You)' : ''}</div>
+                `;
+            });
+        }
+    });
+}
+
+// ===========================
+// Message Rendering
+// ===========================
+let lastRenderedCount = 0;
+
+function renderMessages(messages) {
+    const container = $('chat-messages');
+    const wasAtBottom =
+        container.scrollHeight - container.scrollTop - container.clientHeight < 60;
+
+    // Only append new messages
+    if (messages.length > lastRenderedCount) {
+        const newMsgs = messages.slice(lastRenderedCount);
+        newMsgs.forEach((msg) => {
+            const div = document.createElement('div');
+            div.className = 'message';
+            const time = formatTime(msg.timestamp);
+
+            div.innerHTML = `
+        <div class="message-avatar">${avatarHtml(msg.authorAvatar, msg.author)}</div>
+        <div class="message-body">
+          <div class="message-header">
+            <span class="message-author">${escapeHtml(msg.author)}</span>
+            <span class="message-time">${time}</span>
+          </div>
+          <div class="message-text">${escapeHtml(msg.text)}</div>
+        </div>
+      `;
+            container.appendChild(div);
+        });
+        lastRenderedCount = messages.length;
+    }
+
+    if (wasAtBottom) {
+        container.scrollTop = container.scrollHeight;
+    }
+}
+
+function formatTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const now = new Date();
+    const isToday = d.toDateString() === now.toDateString();
+
+    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return isToday ? `Today at ${time}` : `${d.toLocaleDateString()} ${time}`;
+}
+
+
+// ===========================
+// Voice Callbacks
+// ===========================
+function setupVoiceCallbacks() {
+    // We no longer render from onPeersChanged — watchVoiceMembers handles it
+    // with proper nicknames. This just logs for debugging.
+    onPeersChanged((peers) => {
+        console.log(`[Voice] Peers changed: ${peers.length} connected`);
+    });
+
+    onMuteStateChanged(({ muted, deafened }) => {
+        const muteBtn = $('voice-mute-btn');
+        const deafenBtn = $('voice-deafen-btn');
+
+        muteBtn.classList.toggle('active', muted);
+        deafenBtn.classList.toggle('active', deafened);
+    });
+
+    // Speaking indicator — toggle .speaking class on voice peer avatars
+    onSpeakingChanged((peerId, speaking) => {
+        // Main voice area cards
+        const cards = document.querySelectorAll('.voice-peer-card');
+        cards.forEach((card) => {
+            if (card.dataset.peerId === peerId) {
+                card.querySelector('.voice-peer-avatar')?.classList.toggle('speaking', speaking);
+            }
+        });
+
+        // Sidebar mini voice user avatars
+        const miniCards = document.querySelectorAll('.voice-channel-user');
+        miniCards.forEach((card) => {
+            if (card.dataset.peerId === peerId) {
+                card.querySelector('.voice-channel-user-avatar')?.classList.toggle('speaking', speaking);
+            }
+        });
+    });
+
+    // Video stream — store in map and render
+    onVideoStream((peerId, stream) => {
+        if (stream) {
+            _activeVideoStreams.set(peerId, stream);
+        } else {
+            _activeVideoStreams.delete(peerId);
+        }
+        reattachVideos();
+    });
+}
+
+// Active video streams that need to survive re-renders
+const _activeVideoStreams = new Map();
+
+function reattachVideos() {
+    const cards = document.querySelectorAll('.voice-peer-card');
+    cards.forEach((card) => {
+        const peerId = card.dataset.peerId;
+        const stream = _activeVideoStreams.get(peerId);
+
+        // Remove stale video if stream is gone
+        const existingVideo = card.querySelector('.voice-peer-video');
+        if (!stream) {
+            if (existingVideo) {
+                existingVideo.srcObject = null;
+                existingVideo.remove();
+                card.classList.remove('has-video');
+            }
+            return;
+        }
+
+        // Check if the video track is still live
+        const videoTracks = stream.getVideoTracks();
+        if (videoTracks.length === 0 || videoTracks[0].readyState === 'ended') {
+            _activeVideoStreams.delete(peerId);
+            if (existingVideo) {
+                existingVideo.srcObject = null;
+                existingVideo.remove();
+                card.classList.remove('has-video');
+            }
+            return;
+        }
+
+        // Already has a working video — skip
+        if (existingVideo && existingVideo.srcObject === stream) return;
+
+        // Remove old video if any
+        if (existingVideo) {
+            existingVideo.srcObject = null;
+            existingVideo.remove();
+        }
+
+        // Create and insert video element
+        const video = document.createElement('video');
+        video.className = 'voice-peer-video';
+        video.autoplay = true;
+        video.playsInline = true;
+        video.muted = (peerId === getPeerId());
+        video.srcObject = stream;
+        card.insertBefore(video, card.firstChild);
+        card.classList.add('has-video');
+    });
+}
+
+// ===========================
+// Event Listeners
+// ===========================
+function setupEventListeners() {
+    // Logout
+    $('logout-btn').addEventListener('click', (e) => {
+        e.stopPropagation(); // Don't trigger user-bar click
+        cleanupVoiceOnLogout();
+        logout();
+        $('main-app').style.display = 'none';
+        window.location.reload();
+    });
+
+    // User settings — click user bar (but not logout button)
+    $('user-bar').addEventListener('click', (e) => {
+        if (e.target.closest('#logout-btn')) return;
+        openUserSettings();
+    });
+
+    // Send message
+    $('chat-send-btn').addEventListener('click', handleSendMessage);
+    $('chat-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleSendMessage();
+    });
+
+    // Add server popup
+    $('add-server-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const popup = $('add-server-popup');
+        const btn = $('add-server-btn');
+        const rect = btn.getBoundingClientRect();
+        popup.style.left = rect.right + 8 + 'px';
+        popup.style.top = rect.top + 'px';
+        popup.style.display = popup.style.display === 'none' ? 'block' : 'none';
+    });
+
+    document.addEventListener('click', () => {
+        $('add-server-popup').style.display = 'none';
+    });
+
+    $('add-server-popup').addEventListener('click', (e) => e.stopPropagation());
+
+    // Create server
+    $('popup-create-btn').addEventListener('click', () => {
+        $('add-server-popup').style.display = 'none';
+        showCreateServerModal();
+    });
+
+    // Join server
+    $('popup-join-btn').addEventListener('click', () => {
+        $('add-server-popup').style.display = 'none';
+        showJoinServerModal();
+    });
+
+    // Invite button
+    $('invite-btn').addEventListener('click', () => {
+        if (currentInviteCode) {
+            showInviteModal(currentInviteCode);
+        }
+    });
+
+    // Voice controls
+    $('voice-mute-btn').addEventListener('click', () => toggleMute());
+    $('voice-deafen-btn').addEventListener('click', () => toggleDeafen());
+    $('voice-camera-btn').addEventListener('click', async () => {
+        const on = await toggleCamera();
+        $('voice-camera-btn').classList.toggle('camera-active', on);
+    });
+    $('voice-disconnect-btn').addEventListener('click', () => {
+        leaveVoiceChannel();
+        $('voice-status-bar').style.display = 'none';
+        $('voice-camera-btn').classList.remove('camera-active');
+        _activeVideoStreams.clear();
+
+        // Reset voice area if currently viewing it
+        if (currentChannelType === 'voice') {
+            const joinBtn = $('voice-join-btn');
+            joinBtn.textContent = 'Join Voice';
+            joinBtn.disabled = false;
+        }
+
+        const voicePeers = $('voice-peers');
+        voicePeers.innerHTML = '<p class="empty-state">No one else is here yet</p>';
+    });
+
+    // Create server modal
+    const csInput = $('server-name-input');
+    const csSubmit = $('create-server-submit');
+    const csCancel = $('create-server-cancel');
+
+    csInput.addEventListener('input', () => {
+        csSubmit.disabled = csInput.value.trim().length < 2;
+    });
+
+    csSubmit.addEventListener('click', async () => {
+        const name = csInput.value.trim();
+        if (name.length < 2) return;
+
+        const { serverId, inviteCode } = createServer(name);
+        $('create-server-modal').style.display = 'none';
+        csInput.value = '';
+        csSubmit.disabled = true;
+
+        await refreshServers();
+        selectServer(serverId);
+
+        // Show invite modal
+        showInviteModal(inviteCode);
+    });
+
+    csCancel.addEventListener('click', () => {
+        $('create-server-modal').style.display = 'none';
+        csInput.value = '';
+        csSubmit.disabled = true;
+    });
+
+    csInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !csSubmit.disabled) csSubmit.click();
+    });
+
+    // Join server modal
+    const jsInput = $('invite-code-input');
+    const jsSubmit = $('join-server-submit');
+    const jsCancel = $('join-server-cancel');
+    const jsError = $('join-error');
+
+    jsInput.addEventListener('input', () => {
+        jsSubmit.disabled = jsInput.value.trim().length < 4;
+        jsError.style.display = 'none';
+    });
+
+    jsSubmit.addEventListener('click', async () => {
+        const code = jsInput.value.trim();
+        if (code.length < 4) return;
+
+        jsSubmit.textContent = 'Joining...';
+        jsSubmit.disabled = true;
+
+        const result = await joinServer(code);
+        if (result) {
+            $('join-server-modal').style.display = 'none';
+            jsInput.value = '';
+            jsSubmit.textContent = 'Join';
+            jsSubmit.disabled = true;
+            jsError.style.display = 'none';
+
+            await refreshServers();
+            selectServer(result.serverId);
+        } else {
+            jsError.textContent = 'Invalid invite code. Please try again.';
+            jsError.style.display = 'block';
+            jsSubmit.textContent = 'Join';
+            jsSubmit.disabled = false;
+        }
+    });
+
+    jsCancel.addEventListener('click', () => {
+        $('join-server-modal').style.display = 'none';
+        jsInput.value = '';
+        jsSubmit.disabled = true;
+        jsError.style.display = 'none';
+    });
+
+    jsInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !jsSubmit.disabled) jsSubmit.click();
+    });
+
+    // Invite modal
+    $('copy-invite-btn').addEventListener('click', () => {
+        const code = $('invite-code-text').textContent;
+        navigator.clipboard.writeText(code).then(() => {
+            $('copied-feedback').style.display = 'block';
+            setTimeout(() => {
+                $('copied-feedback').style.display = 'none';
+            }, 2000);
+        });
+    });
+
+    $('invite-modal-close').addEventListener('click', () => {
+        $('invite-modal').style.display = 'none';
+    });
+
+    // Close modals on overlay click
+    document.querySelectorAll('.modal-overlay').forEach((overlay) => {
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) {
+                overlay.style.display = 'none';
+            }
+        });
+    });
+
+    // Close modals on Escape
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal-overlay').forEach((overlay) => {
+                overlay.style.display = 'none';
+            });
+            $('add-server-popup').style.display = 'none';
+        }
+    });
+}
+
+// ===========================
+// User Settings
+// ===========================
+let _pendingAvatar = null;
+let _pendingAvatarColor = null;
+
+function openUserSettings() {
+    const modal = $('user-settings-modal');
+    const nicknameInput = $('settings-nickname');
+    const preview = $('settings-avatar-preview');
+    const removeBtn = $('avatar-remove-btn');
+
+    const currentNickname = getNickname();
+    const currentAvatar = getAvatar();
+
+    nicknameInput.value = currentNickname;
+    _pendingAvatar = currentAvatar || null;
+    _pendingAvatarColor = null;
+
+    // Render avatar preview
+    renderAvatarPreview(preview, currentNickname, currentAvatar);
+    removeBtn.style.display = currentAvatar ? 'inline-block' : 'none';
+
+    // Color picker
+    const colorPicker = $('avatar-color-picker');
+    colorPicker.querySelectorAll('.avatar-color-option').forEach((btn) => {
+        btn.classList.remove('active');
+        btn.onclick = () => {
+            colorPicker.querySelectorAll('.avatar-color-option').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            _pendingAvatar = null;
+            _pendingAvatarColor = btn.dataset.color;
+            preview.innerHTML = nicknameInput.value.trim().charAt(0).toUpperCase() || 'U';
+            preview.style.background = btn.dataset.color;
+            removeBtn.style.display = 'none';
+        };
+    });
+
+    // File upload
+    const fileInput = $('avatar-upload');
+    fileInput.value = '';
+    fileInput.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+            alert('Image must be under 2MB');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            // Resize to 128x128
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 128;
+                canvas.height = 128;
+                const ctx = canvas.getContext('2d');
+
+                // Center crop
+                const size = Math.min(img.width, img.height);
+                const sx = (img.width - size) / 2;
+                const sy = (img.height - size) / 2;
+                ctx.drawImage(img, sx, sy, size, size, 0, 0, 128, 128);
+
+                const dataUri = canvas.toDataURL('image/jpeg', 0.8);
+                _pendingAvatar = dataUri;
+                _pendingAvatarColor = null;
+
+                preview.innerHTML = `<img src="${dataUri}" alt="" />`;
+                preview.style.background = 'none';
+                removeBtn.style.display = 'inline-block';
+
+                // Deselect color
+                colorPicker.querySelectorAll('.avatar-color-option').forEach((b) => b.classList.remove('active'));
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    };
+
+    // Remove avatar
+    removeBtn.onclick = () => {
+        _pendingAvatar = null;
+        _pendingAvatarColor = null;
+        renderAvatarPreview(preview, nicknameInput.value.trim(), '');
+        removeBtn.style.display = 'none';
+        colorPicker.querySelectorAll('.avatar-color-option').forEach((b) => b.classList.remove('active'));
+    };
+
+    // Update preview initial when nickname changes
+    nicknameInput.oninput = () => {
+        if (!_pendingAvatar) {
+            const initial = nicknameInput.value.trim().charAt(0).toUpperCase() || 'U';
+            preview.textContent = initial;
+        }
+    };
+
+    // Save
+    $('settings-save').onclick = () => {
+        const newName = nicknameInput.value.trim();
+        if (newName) {
+            setNickname(newName);
+        }
+        setAvatar(_pendingAvatar || '');
+        updateUserBar();
+        // Sync profile to all joined servers' member lists
+        updateMemberProfile();
+        modal.style.display = 'none';
+    };
+
+    // Cancel
+    $('settings-cancel').onclick = () => {
+        modal.style.display = 'none';
+    };
+
+    // Backdrop
+    modal.onclick = (e) => {
+        if (e.target === modal) modal.style.display = 'none';
+    };
+
+    modal.style.display = 'flex';
+    setTimeout(() => nicknameInput.focus(), 100);
+}
+
+function renderAvatarPreview(el, nickname, avatarUrl) {
+    if (avatarUrl) {
+        el.innerHTML = `<img src="${avatarUrl}" alt="" />`;
+        el.style.background = 'none';
+    } else {
+        el.innerHTML = '';
+        el.textContent = (nickname || 'U').charAt(0).toUpperCase();
+        el.style.background = '';
+    }
+}
+
+// ===========================
+// Actions
+// ===========================
+function handleSendMessage() {
+    const input = $('chat-input');
+    const text = input.value.trim();
+    if (!text || !currentServerId || !currentChannelId) return;
+
+    sendMessage(currentServerId, currentChannelId, text);
+    input.value = '';
+    input.focus();
+}
+
+function showCreateServerModal() {
+    $('create-server-modal').style.display = 'flex';
+    setTimeout(() => $('server-name-input').focus(), 100);
+}
+
+function showJoinServerModal() {
+    $('join-server-modal').style.display = 'flex';
+    setTimeout(() => $('invite-code-input').focus(), 100);
+}
+
+function showInviteModal(code) {
+    $('invite-code-text').textContent = code;
+    $('copied-feedback').style.display = 'none';
+    $('invite-modal').style.display = 'flex';
+}
+
+// ===========================
+// Start
+// ===========================
+init();
