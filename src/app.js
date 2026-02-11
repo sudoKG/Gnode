@@ -41,6 +41,12 @@ import {
     watchVoiceMembers,
     cleanupVoiceOnLogout,
 } from './lib/voice.js';
+import {
+    sendDirectMessage,
+    getOpenDMs,
+    subscribeToDMNotifications,
+    onDMMessages
+} from './lib/dms.js';
 
 // ===========================
 // State
@@ -51,6 +57,9 @@ let currentChannelType = null;
 let currentInviteCode = null;
 let serverData = []; // [{ serverId, name, inviteCode }]
 let unsubMessages = null;
+let currentView = 'server'; // 'server' or 'dm'
+let openDMs = []; // [{ pub, nickname, avatar }]
+let _currentDMOpId = 0;
 
 // ===========================
 // DOM References
@@ -98,6 +107,17 @@ async function startApp() {
     // Set up event listeners
     setupEventListeners();
     setupVoiceCallbacks();
+
+    // Subscribe to DM notifications
+    subscribeToDMNotifications((senderPub) => {
+        console.log('[App] New DM from', senderPub);
+        // Refresh DM list if we are in Home view
+        if (currentView === 'dm') {
+            renderDMList();
+        }
+        // Note: In a real app we'd show a red badge on the Home button
+    });
+
     console.log('[App] App started successfully');
 }
 
@@ -130,11 +150,10 @@ function renderServerList() {
 
     serverData.forEach((server) => {
         const btn = document.createElement('button');
-        btn.className = 'server-icon' + (server.serverId === currentServerId ? ' active' : '');
+        btn.className = 'server-icon' + (currentView === 'server' && server.serverId === currentServerId ? ' active' : '');
         btn.title = server.name;
 
         if (server.icon) {
-            console.log('[App] Rendering server icon for:', server.name);
             btn.innerHTML = `<img src="${server.icon}" alt="${server.name}" style="width:100%;height:100%;border-radius:inherit;object-fit:cover;position:relative;z-index:5;">`;
             btn.style.background = 'none';
         } else {
@@ -145,6 +164,129 @@ function renderServerList() {
         btn.addEventListener('click', () => selectServer(server.serverId));
         list.appendChild(btn);
     });
+
+    // Add Home/DM button at top
+    const homeBtn = document.createElement('button');
+    homeBtn.className = 'server-icon home-icon' + (currentView === 'dm' ? ' active' : '');
+    homeBtn.innerHTML = `<span>💬</span>`; // Chat bubble icon
+    homeBtn.title = "Direct Messages";
+    homeBtn.addEventListener('click', showHome);
+    list.insertBefore(homeBtn, list.firstChild);
+}
+
+// ===========================
+// DMs / Home View
+// ===========================
+async function showHome() {
+    currentView = 'dm';
+    currentServerId = null;
+    currentChannelId = null;
+
+    renderServerList(); // Update active state
+
+    // Hide server stuff
+    $('server-header').style.display = 'none';
+    $('voice-status-bar').style.display = 'none';
+
+    // Show DM header
+    $('server-name-display').textContent = 'Direct Messages';
+    $('server-settings-btn').style.display = 'none';
+    $('invite-btn').style.display = 'none';
+
+    // Render DM list in channel sidebar
+    await renderDMList();
+
+    // Show welcome screen
+    $('welcome-screen').style.display = 'flex';
+    $('chat-area').style.display = 'none';
+    $('voice-area').style.display = 'none';
+    $('members-sidebar').style.display = 'none';
+}
+
+async function renderDMList() {
+    const list = $('channel-list');
+    list.innerHTML = '';
+
+    // Header
+    const header = document.createElement('div');
+    header.className = 'channel-category-label';
+    header.textContent = 'Direct Messages';
+    header.style.padding = '16px 8px 8px';
+    list.appendChild(header);
+
+    openDMs = await getOpenDMs();
+
+    openDMs.forEach(dm => {
+        const item = document.createElement('button');
+        item.className = 'channel-item member-item' + (currentChannelId === dm.pub ? ' active' : '');
+        item.innerHTML = `
+            <div class="member-avatar" style="width:24px;height:24px;font-size:10px;">${avatarHtml(dm.avatar, dm.nickname)}</div>
+            <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(dm.nickname)}</span>
+        `;
+        item.addEventListener('click', () => selectDM(dm));
+        list.appendChild(item);
+    });
+}
+
+async function selectDM(dm) {
+    currentChannelId = dm.pub;
+    renderDMList(); // Update active
+
+    $('welcome-screen').style.display = 'none';
+    $('voice-area').style.display = 'none';
+    $('chat-area').style.display = 'flex';
+
+    $('chat-channel-name').textContent = dm.nickname;
+    $('chat-input').placeholder = `Message @${dm.nickname}`;
+    $('chat-messages').innerHTML = '';
+
+    // Unsubscribe previous
+    if (unsubMessages) {
+        unsubMessages();
+        unsubMessages = null;
+    }
+
+    // Subscribe to new DMs
+    // onDMMessages streams messages one by one
+    // We must accumulate them so renderMessages (which expects a full list or uses lastRenderedCount correctly) works
+
+    // We'll trust renderMessages to handle the appending optimization based on lastRenderedCount
+    // But we need to feed it a growing array, or else it won't see "newly added" messages if we pass single-item arrays
+
+    const dmMessages = [];
+
+    // We maintain a generation ID to cancel any pending/orphaned listeners 
+    // that might try to start up AFTER we've navigated away.
+    const currentOpId = Date.now();
+    _currentDMOpId = currentOpId;
+
+    // Await the new listener setup
+    const unsub = await onDMMessages(dm.pub, (msg) => {
+        // Only render if still looking at this DM AND this listener is still the active one
+        if (currentChannelId === dm.pub && _currentDMOpId === currentOpId) {
+            // Deduplicate incoming messages
+            const exists = dmMessages.some(m => m.id === msg.id);
+            if (!exists) {
+                dmMessages.push(msg);
+                // Sort by timestamp
+                dmMessages.sort((a, b) => a.timestamp - b.timestamp);
+                renderMessages(dmMessages);
+            }
+        }
+    });
+
+    // If another selectDM happened while we were awaiting, cancel this immediately
+    if (_currentDMOpId !== currentOpId) {
+        unsub();
+        return;
+    }
+
+    unsubMessages = unsub;
+}
+
+async function startDM(peerPub) {
+    await sendDirectMessage(peerPub, '👋'); // Send initial handshake/wave
+    showHome();
 }
 
 function getInitials(name) {
@@ -160,9 +302,19 @@ async function selectServer(serverId) {
     currentServerId = serverId;
     currentChannelId = null;
     currentChannelType = null;
+    currentView = 'server';
+
+    // Unsubscribe from any active DMs or Channels
+    if (unsubMessages) {
+        unsubMessages();
+        unsubMessages = null;
+    }
 
     // Update sidebar active state
     renderServerList();
+
+    // Ensure header visible
+    $('server-header').style.display = 'flex';
 
     // Get server info
     const server = await getServer(serverId);
@@ -322,7 +474,6 @@ function showTextChannel(serverId, channelId, name) {
     $('chat-channel-name').textContent = name;
     $('chat-input').placeholder = `Message #${name}`;
     $('chat-messages').innerHTML = '';
-    lastRenderedCount = 0;
 
     // Subscribe to messages
     unsubMessages = onMessages(serverId, channelId, (messages) => {
@@ -573,10 +724,22 @@ function renderMembers(serverId) {
 
             diffChildList(list, members, 'member-item', (m) => {
                 const isMe = m.peerId === getPeerId();
+                const btnHtml = !isMe ? `<button class="btn-icon-small btn-dm" title="Message" data-peer-id="${m.peerId}">💬</button>` : '';
+
                 return `
                     <div class="member-avatar">${avatarHtml(m.avatar, m.nickname)}</div>
                     <div class="member-name">${escapeHtml(m.nickname)}${isMe ? ' (You)' : ''}</div>
+                    ${btnHtml}
                 `;
+            });
+
+            // Re-attach event listeners for DM buttons
+            list.querySelectorAll('.btn-dm').forEach(btn => {
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    console.log('Starting DM with', btn.dataset.peerId);
+                    startDM(btn.dataset.peerId);
+                };
             });
         }
     });
@@ -585,7 +748,9 @@ function renderMembers(serverId) {
 // ===========================
 // Message Rendering
 // ===========================
-let lastRenderedCount = 0;
+// ===========================
+// Message Rendering
+// ===========================
 let _pendingImage = null;
 
 function renderMessages(messages) {
@@ -593,12 +758,23 @@ function renderMessages(messages) {
     const wasAtBottom =
         container.scrollHeight - container.scrollTop - container.clientHeight < 60;
 
-    // Only append new messages
-    if (messages.length > lastRenderedCount) {
-        const newMsgs = messages.slice(lastRenderedCount);
-        newMsgs.forEach((msg) => {
-            const div = document.createElement('div');
+    // Map existing elements by ID
+    const existingElements = new Map();
+    Array.from(container.children).forEach(el => {
+        if (el.dataset.id) existingElements.set(el.dataset.id, el);
+    });
+
+    // Create a fragment for better performance
+    const fragment = document.createDocumentFragment();
+
+    messages.forEach(msg => {
+        let div = existingElements.get(msg.id);
+
+        if (!div) {
+            div = document.createElement('div');
             div.className = 'message';
+            div.dataset.id = msg.id;
+
             const time = formatTime(msg.timestamp);
 
             let imageHtml = '';
@@ -617,10 +793,29 @@ function renderMessages(messages) {
           ${imageHtml}
         </div>
       `;
-            container.appendChild(div);
-        });
-        lastRenderedCount = messages.length;
-    }
+        }
+
+        // Append to fragment (moves it if already in DOM, effectively reordering)
+        // Actually fragment.appendChild(div) removes it from container if it's there?
+        // No, fragment is separate. If I append existing element to fragment, it moves it to fragment.
+        fragment.appendChild(div);
+    });
+
+    // Now update container
+    // Clear container (or diff?)
+    // If I clear, scroll position resets?
+    // If I just append fragment, elements moved to fragment are removed from container.
+    // Any elements remaining in container are stale messages (deleted?).
+
+    // Remove stale messages
+    const messageIds = new Set(messages.map(m => m.id));
+    Array.from(container.children).forEach(el => {
+        if (!messageIds.has(el.dataset.id)) {
+            el.remove();
+        }
+    });
+
+    container.appendChild(fragment);
 
     if (wasAtBottom) {
         container.scrollTop = container.scrollHeight;
@@ -1247,14 +1442,26 @@ function openServerSettings(server) {
 // ===========================
 // Actions
 // ===========================
-function handleSendMessage() {
+async function handleSendMessage() {
     const input = $('chat-input');
     const text = input.value.trim();
 
     // Allow sending if there's text OR an image
-    if ((!text && !_pendingImage) || !currentServerId || !currentChannelId) return;
+    if ((!text && !_pendingImage) || !currentServerId && currentView !== 'dm') return;
 
-    sendMessage(currentServerId, currentChannelId, text, _pendingImage);
+    if (currentView === 'dm') {
+        if (!currentChannelId) return; // No DM selected
+        try {
+            await sendDirectMessage(currentChannelId, text || 'Sent an image'); // Image support in DMs todo
+            // DM images not yet implemented in sendDirectMessage, just text for now
+        } catch (err) {
+            alert('Failed to send DM: ' + err.message);
+        }
+    } else {
+        if (!currentChannelId) return;
+        sendMessage(currentServerId, currentChannelId, text, _pendingImage);
+    }
+
     input.value = '';
     clearPendingUpload();
     input.focus();
@@ -1266,6 +1473,116 @@ function clearPendingUpload() {
     $('preview-img').src = '';
     $('chat-file-input').value = '';
 }
+
+// ===========================
+// Auth Modal
+// ===========================
+function showAuthModal() {
+    // Ensure all main areas are hidden
+    $('main-app').style.display = 'none';
+
+    const modal = $('auth-modal');
+    modal.style.display = 'flex';
+
+    // State
+    const loginBtn = $('login-submit');
+    const registerBtn = $('register-submit');
+    const loginEmail = $('login-email');
+    const loginPass = $('login-password');
+    const regNick = $('register-nickname');
+    const regEmail = $('register-email');
+    const regPass = $('register-password');
+
+    // Tabs
+    $('tab-login').onclick = () => {
+        $('tab-login').classList.add('active');
+        $('tab-register').classList.remove('active');
+        $('login-form').style.display = 'block';
+        $('register-form').style.display = 'none';
+    };
+
+    $('tab-register').onclick = () => {
+        $('tab-register').classList.add('active');
+        $('tab-login').classList.remove('active');
+        $('register-form').style.display = 'block';
+        $('login-form').style.display = 'none';
+    };
+
+    // Validation (enable buttons)
+    const validateLogin = () => {
+        loginBtn.disabled = !loginEmail.value.trim() || !loginPass.value.trim();
+    };
+    loginEmail.oninput = validateLogin;
+    loginPass.oninput = validateLogin;
+
+    const validateReg = () => {
+        registerBtn.disabled = !regNick.value.trim() || !regEmail.value.trim() || !regPass.value.trim();
+    };
+    regNick.oninput = validateReg;
+    regEmail.oninput = validateReg;
+    regPass.oninput = validateReg;
+
+    // Login Action
+    loginBtn.onclick = async () => {
+        const email = loginEmail.value.trim();
+        const pass = loginPass.value.trim();
+
+        loginBtn.disabled = true;
+        loginBtn.textContent = 'Logging in...';
+        $('login-error').style.display = 'none';
+
+        try {
+            const res = await login(email, pass);
+            if (res.ok) {
+                modal.style.display = 'none';
+                init();
+            } else {
+                $('login-error').textContent = res.error || 'Login failed';
+                $('login-error').style.display = 'block';
+                loginBtn.disabled = false;
+                loginBtn.textContent = 'Login';
+            }
+        } catch (err) {
+            console.error(err);
+            $('login-error').textContent = err.message;
+            $('login-error').style.display = 'block';
+            loginBtn.disabled = false;
+            loginBtn.textContent = 'Login';
+        }
+    };
+
+    // Register Action
+    registerBtn.onclick = async () => {
+        const nick = regNick.value.trim();
+        const email = regEmail.value.trim();
+        const pass = regPass.value.trim();
+
+        registerBtn.disabled = true;
+        registerBtn.textContent = 'Creating Account...';
+        $('register-error').style.display = 'none';
+
+        try {
+            const res = await register(email, pass, nick);
+            if (res.ok) {
+                modal.style.display = 'none';
+                init();
+            } else {
+                $('register-error').textContent = res.error || 'Registration failed';
+                $('register-error').style.display = 'block';
+                registerBtn.disabled = false;
+                registerBtn.textContent = 'Create Account';
+            }
+        } catch (err) {
+            console.error(err);
+            $('register-error').textContent = err.message;
+            $('register-error').style.display = 'block';
+            registerBtn.disabled = false;
+            registerBtn.textContent = 'Create Account';
+        }
+    };
+}
+
+
 
 function showCreateServerModal() {
     $('create-server-modal').style.display = 'flex';

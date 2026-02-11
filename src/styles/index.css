@@ -616,6 +616,35 @@ body {
   flex-shrink: 0;
 }
 
+.btn-dm {
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 0.2s;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.member-item:hover .btn-dm {
+  opacity: 1;
+}
+
+.btn-dm:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.home-icon {
+  font-size: 24px;
+}
+
+.home-icon.active {
+  background: var(--accent);
+  border-radius: var(--radius-lg);
+}
+
 /* ===========================
    Voice Users Under Channels
    =========================== */
