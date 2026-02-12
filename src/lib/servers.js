@@ -352,3 +352,7 @@ export function removeFromLocalServers(serverId) {
     const list = getLocalServers().filter((id) => id !== serverId);
     localStorage.setItem(LOCAL_SERVERS_KEY, JSON.stringify(list));
 }
+
+export function clearServerCache() {
+    localStorage.removeItem(LOCAL_SERVERS_KEY);
+}
