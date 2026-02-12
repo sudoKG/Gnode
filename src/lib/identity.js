@@ -5,7 +5,7 @@
  */
 import gun from './gun.js';
 
-const user = gun.user().recall({ sessionStorage: true });
+const user = gun.user().recall({ sessionStorage: false });
 
 let _cachedProfile = null;
 
@@ -40,6 +40,12 @@ export function register(email, password, nickname) {
                 };
                 user.get('profile').put(profile);
                 _cachedProfile = { ...profile, peerId: user.is.pub };
+
+                // Manual persistence fallback
+                if (user._ && user._.sea) {
+                    localStorage.setItem('decentcord_auth', JSON.stringify(user._.sea));
+                }
+
                 resolve({ ok: true });
             });
         });
@@ -77,6 +83,12 @@ export function login(email, password) {
                     };
                     user.get('profile').put(_cachedProfile);
                 }
+
+                // Manual persistence fallback
+                if (user._ && user._.sea) {
+                    localStorage.setItem('decentcord_auth', JSON.stringify(user._.sea));
+                }
+
                 resolve({ ok: true });
             });
         });
@@ -90,6 +102,7 @@ export function logout() {
     user.leave();
     _cachedProfile = null;
     sessionStorage.clear();
+    localStorage.removeItem('decentcord_auth');
 }
 
 /**
@@ -105,57 +118,83 @@ export function isLoggedIn() {
  */
 export function checkSession() {
     return new Promise((resolve) => {
-        // Give Gun a moment to recall the session
+        // 1. Try manual restore first (more reliable in Electron/Mixed envs)
+        const storedAuth = localStorage.getItem('decentcord_auth');
+        if (!user.is && storedAuth) {
+            try {
+                const pair = JSON.parse(storedAuth);
+                user.auth(pair, (ack) => {
+                    if (!ack.err) {
+                        // Auth successful, proceed to load profile
+                        loadProfile(resolve);
+                    } else {
+                        // Invalid keys?
+                        localStorage.removeItem('decentcord_auth');
+                        resolve(false);
+                    }
+                });
+                return; // Wait for auth callback
+            } catch (e) {
+                console.error('Auth parse error', e);
+                localStorage.removeItem('decentcord_auth');
+            }
+        }
+
+        // 2. Fallback to Gun recall
         setTimeout(() => {
             if (user.is) {
-                // Session exists, load profile
-                let resolved = false;
-
-                // Fallback timeout in case .once() hangs
-                const timer = setTimeout(() => {
-                    if (!resolved) {
-                        resolved = true;
-                        // If we timed out loading profile, just assume empty/default but logged in
-                        console.warn('[DecentCord] Profile load timed out, using defaults');
-                        _cachedProfile = {
-                            nickname: 'User',
-                            email: '',
-                            avatar: '',
-                            createdAt: Date.now(),
-                            peerId: user.is.pub,
-                        };
-                        resolve(true);
-                    }
-                }, 2000);
-
-                user.get('profile').once((data) => {
-                    if (resolved) return;
-                    resolved = true;
-                    clearTimeout(timer);
-
-                    if (data) {
-                        _cachedProfile = {
-                            nickname: data.nickname || 'User',
-                            email: data.email || '',
-                            avatar: data.avatar || '',
-                            createdAt: data.createdAt,
-                            peerId: user.is.pub,
-                        };
-                    } else {
-                        _cachedProfile = {
-                            nickname: 'User',
-                            email: '',
-                            avatar: '',
-                            createdAt: Date.now(),
-                            peerId: user.is.pub,
-                        };
-                    }
-                    resolve(true);
-                });
+                loadProfile(resolve);
             } else {
                 resolve(false);
             }
-        }, 500);
+        }, 800);
+    });
+}
+
+function loadProfile(resolve) {
+    // Session exists, load profile
+    let resolved = false;
+
+    // Fallback timeout in case .once() hangs
+    const timer = setTimeout(() => {
+        if (!resolved) {
+            resolved = true;
+            // If we timed out loading profile, just assume empty/default but logged in
+            console.warn('[DecentCord] Profile load timed out, using defaults');
+            _cachedProfile = {
+                nickname: 'User',
+                email: '',
+                avatar: '',
+                createdAt: Date.now(),
+                peerId: user.is.pub,
+            };
+            resolve(true);
+        }
+    }, 2000);
+
+    user.get('profile').once((data) => {
+        if (resolved) return;
+        resolved = true;
+        clearTimeout(timer);
+
+        if (data) {
+            _cachedProfile = {
+                nickname: data.nickname || 'User',
+                email: data.email || '',
+                avatar: data.avatar || '',
+                createdAt: data.createdAt,
+                peerId: user.is.pub,
+            };
+        } else {
+            _cachedProfile = {
+                nickname: 'User',
+                email: '',
+                avatar: '',
+                createdAt: Date.now(),
+                peerId: user.is.pub,
+            };
+        }
+        resolve(true);
     });
 }
 
