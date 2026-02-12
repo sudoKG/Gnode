@@ -22,6 +22,7 @@ import {
     getMembers,
     updateMemberProfile,
     updateServer,
+    clearServerCache,
 } from './lib/servers.js';
 import { sendMessage, subscribeToNewMessages, loadMessageHistory } from './lib/messages.js';
 import {
@@ -1036,6 +1037,7 @@ function setupEventListeners() {
         e.stopPropagation(); // Don't trigger user-bar click
         cleanupVoiceOnLogout();
         logout();
+        clearServerCache(); // Clear local server list
         $('main-app').style.display = 'none';
         window.location.reload();
     });
