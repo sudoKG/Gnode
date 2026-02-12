@@ -2181,6 +2181,20 @@ function showAuthModal() {
     regEmail.oninput = validateReg;
     regPass.oninput = validateReg;
 
+    // Enter Key Support
+    const handleLoginEnter = (e) => {
+        if (e.key === 'Enter' && !loginBtn.disabled) loginBtn.click();
+    };
+    loginEmail.onkeydown = handleLoginEnter;
+    loginPass.onkeydown = handleLoginEnter;
+
+    const handleRegEnter = (e) => {
+        if (e.key === 'Enter' && !registerBtn.disabled) registerBtn.click();
+    };
+    regNick.onkeydown = handleRegEnter;
+    regEmail.onkeydown = handleRegEnter;
+    regPass.onkeydown = handleRegEnter;
+
     // Login Action
     loginBtn.onclick = async () => {
         const email = loginEmail.value.trim();
