@@ -907,15 +907,6 @@ function renderMessages(messages) {
         fragment.appendChild(div);
     });
 
-    // Clear container (or diff?)
-    // Remove stale messages
-    const messageIds = new Set(messages.map(m => m.id));
-    Array.from(container.children).forEach(el => {
-        if (!messageIds.has(el.dataset.id)) {
-            el.remove();
-        }
-    });
-
     container.appendChild(fragment);
 
     // Scroll to bottom if we were already there
