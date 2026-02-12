@@ -156,25 +156,135 @@
         <div class="modal-glow"></div>
         <h2>Server Settings</h2>
 
-        <!-- Server Icon Upload -->
-        <div class="settings-avatar-section">
-          <div class="settings-avatar-preview" id="server-icon-preview"></div>
-          <div class="settings-avatar-actions">
-            <label for="server-icon-upload" class="btn-secondary btn-small">Upload Icon</label>
-            <input type="file" id="server-icon-upload" accept="image/*" style="display:none;" />
-            <button id="server-icon-remove-btn" class="btn-secondary btn-small btn-danger-text"
-              style="display:none;">Remove</button>
+        <div class="auth-tabs" style="margin-bottom: 20px;">
+          <button id="server-tab-overview" class="auth-tab active">Overview</button>
+          <button id="server-tab-roles" class="auth-tab">Roles</button>
+          <button id="server-tab-members" class="auth-tab">Members</button>
+        </div>
+
+        <div id="server-overview-panel">
+          <!-- Server Icon Upload -->
+          <div class="settings-avatar-section">
+            <div class="settings-avatar-preview" id="server-icon-preview"></div>
+            <div class="settings-avatar-actions">
+              <label for="server-icon-upload" class="btn-secondary btn-small">Upload Icon</label>
+              <input type="file" id="server-icon-upload" accept="image/*" style="display:none;" />
+              <button id="server-icon-remove-btn" class="btn-secondary btn-small btn-danger-text"
+                style="display:none;">Remove</button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="server-settings-name">Server Name</label>
+            <input type="text" id="server-settings-name" placeholder="Server Name" maxlength="64" autocomplete="off" />
+          </div>
+
+          <div class="modal-actions">
+            <button id="server-settings-cancel" class="btn-secondary">Cancel</button>
+            <button id="server-settings-save" class="btn-primary">Save Changes</button>
           </div>
         </div>
 
+        <div id="server-roles-panel" style="display:none;">
+          <div class="roles-header">
+            <p class="hint-text">Drag to reorder (WIP: Use arrows)</p>
+            <button id="create-role-btn" class="btn-primary btn-small">Create Role</button>
+          </div>
+          <div id="roles-list" class="roles-list">
+            <!-- Roles injected here -->
+          </div>
+          <div class="modal-actions">
+            <button id="server-roles-close" class="btn-secondary">Close</button>
+          </div>
+        </div>
+
+        <div id="server-members-panel" style="display:none;">
+          <div class="roles-header">
+            <p class="hint-text">Manage members and their roles</p>
+          </div>
+          <div id="settings-members-list" class="roles-list">
+            <!-- Members injected here -->
+          </div>
+          <div class="modal-actions">
+            <button id="server-members-close" class="btn-secondary">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Role Edit Modal -->
+    <div id="role-edit-modal" class="modal-overlay" style="display:none;">
+      <div class="modal">
+        <div class="modal-glow"></div>
+        <h2>Edit Role</h2>
+
         <div class="input-group">
-          <label for="server-settings-name">Server Name</label>
-          <input type="text" id="server-settings-name" placeholder="Server Name" maxlength="64" autocomplete="off" />
+          <label>Role Name</label>
+          <input type="text" id="role-name-input" placeholder="New Role" maxlength="32" />
+        </div>
+
+        <div class="input-group">
+          <label>Role Color</label>
+          <div class="role-color-picker" id="role-color-picker">
+            <!-- Colors injected via JS or static -->
+            <button class="avatar-color-option" data-color="#99AAB5" style="background:#99AAB5;"></button> <!-- Gray -->
+            <button class="avatar-color-option" data-color="#1ABC9C" style="background:#1ABC9C;"></button> <!-- Teal -->
+            <button class="avatar-color-option" data-color="#2ECC71" style="background:#2ECC71;"></button>
+            <!-- Green -->
+            <button class="avatar-color-option" data-color="#3498DB" style="background:#3498DB;"></button> <!-- Blue -->
+            <button class="avatar-color-option" data-color="#9B59B6" style="background:#9B59B6;"></button>
+            <!-- Purple -->
+            <button class="avatar-color-option" data-color="#E91E63" style="background:#E91E63;"></button> <!-- Pink -->
+            <button class="avatar-color-option" data-color="#F1C40F" style="background:#F1C40F;"></button>
+            <!-- Yellow -->
+            <button class="avatar-color-option" data-color="#E67E22" style="background:#E67E22;"></button>
+            <!-- Orange -->
+            <button class="avatar-color-option" data-color="#E74C3C" style="background:#E74C3C;"></button> <!-- Red -->
+            <button class="avatar-color-option" data-color="#95A5A6" style="background:#95A5A6;"></button>
+            <!-- Light Gray -->
+          </div>
+          <input type="color" id="role-custom-color" class="role-custom-color" value="#99AAB5">
+        </div>
+
+        <div class="input-group">
+          <label>Permissions</label>
+          <div class="radio-group">
+            <label class="radio-option">
+              <input type="radio" name="role-perm" value="user" checked>
+              <span>User (Standard access)</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="role-perm" value="mod">
+              <span>Moderator (Kick/Ban users)</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="role-perm" value="admin">
+              <span>Admin (Full control)</span>
+            </label>
+          </div>
         </div>
 
         <div class="modal-actions">
-          <button id="server-settings-cancel" class="btn-secondary">Cancel</button>
-          <button id="server-settings-save" class="btn-primary">Save Changes</button>
+          <button id="role-delete-btn" class="btn-danger" style="margin-right:auto;">Delete Role</button>
+          <button id="role-cancel-btn" class="btn-secondary">Cancel</button>
+          <button id="role-save-btn" class="btn-primary">Save Role</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Member Roles Modal -->
+    <div id="member-roles-modal" class="modal-overlay" style="display:none; z-index: 2000;">
+      <div class="modal">
+        <div class="modal-glow"></div>
+        <h2>Manage Roles</h2>
+        <p class="modal-subtitle" id="member-roles-subtitle">User</p>
+
+        <div id="member-roles-list" class="member-roles-selection">
+          <!-- Checkboxes injected here -->
+        </div>
+
+        <div class="modal-actions">
+          <button id="member-roles-done" class="btn-primary" style="width:100%">Done</button>
         </div>
       </div>
     </div>
@@ -443,6 +553,32 @@
         </svg>
         Join Server
       </button>
+    </div>
+
+    <!-- User Profile Modal -->
+    <div id="user-profile-modal" class="modal-overlay" style="display:none; z-index: 2500;">
+      <div class="modal profile-modal-content">
+        <div class="modal-glow"></div>
+        <div class="profile-header">
+          <div class="settings-avatar-preview large" id="profile-avatar-display"></div>
+          <h2 id="profile-nickname-display">User</h2>
+          <p id="profile-id-display" class="hint-text monospace"
+            style="font-size: 0.8rem; margin-top:4px; opacity:0.6;"></p>
+        </div>
+
+        <div class="input-group" style="margin-top: 20px;">
+          <label
+            style="margin-bottom: 8px; display:block; color:var(--text-secondary); font-size:0.85rem; font-weight:600;">ROLES</label>
+          <div id="profile-roles-list" class="profile-roles-list">
+            <!-- Badges injected here -->
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <!-- Potential DM button here later -->
+          <button id="profile-close-btn" class="btn-secondary" style="width:100%">Close</button>
+        </div>
+      </div>
     </div>
   </div>
 
