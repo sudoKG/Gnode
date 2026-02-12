@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
     root: '.',
+    base: './', // Ensure relative paths for Electron
     define: {
         'process.env': {},
         'process.browser': true,
