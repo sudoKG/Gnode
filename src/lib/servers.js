@@ -56,11 +56,23 @@ export function createServer(name) {
         createdAt: Date.now(),
     });
 
-    // Add self as member
+    // Create default "Admin" role
+    const adminRoleId = uid();
+    const adminRole = {
+        name: 'Admin',
+        color: '#5865F2',
+        level: 'admin',
+        priority: 100,
+        createdAt: Date.now()
+    };
+    serverNode.get('roles').get(adminRoleId).put(adminRole);
+
+    // Add self as member with Admin role
     serverNode.get('members').get(peerId).put({
         nickname,
         avatar: getAvatar() || '',
         joinedAt: Date.now(),
+        roles: { [adminRoleId]: true }
     });
 
     // Track in user's Gun graph (persistent across sessions)
@@ -355,4 +367,139 @@ export function removeFromLocalServers(serverId) {
 
 export function clearServerCache() {
     localStorage.removeItem(LOCAL_SERVERS_KEY);
+}
+
+// ===========================
+// Role Management
+// ===========================
+
+/**
+ * Create a new role
+ */
+export function createRole(serverId, name, color, level = 'user') {
+    const roleId = uid();
+    // Default priority: 1 for user, 50 for mod, 100 for admin
+    let priority = 1;
+    if (level === 'mod') priority = 50;
+    if (level === 'admin') priority = 90;
+
+    gun.get('servers').get(serverId).get('roles').get(roleId).put({
+        name,
+        color,
+        level,
+        priority,
+        createdAt: Date.now()
+    });
+    return roleId;
+}
+
+/**
+ * Update a role
+ */
+export function updateRole(serverId, roleId, updates) {
+    const roleNode = gun.get('servers').get(serverId).get('roles').get(roleId);
+    if (updates.name) roleNode.get('name').put(updates.name);
+    if (updates.color) roleNode.get('color').put(updates.color);
+    if (updates.level) roleNode.get('level').put(updates.level);
+    if (updates.priority !== undefined) roleNode.get('priority').put(updates.priority);
+}
+
+/**
+ * Delete a role
+ */
+export function deleteRole(serverId, roleId) {
+    gun.get('servers').get(serverId).get('roles').get(roleId).put(null);
+}
+
+/**
+ * Assign a role to a member
+ */
+export function assignRole(serverId, peerId, roleId) {
+    gun.get('servers').get(serverId).get('members').get(peerId).get('roles').get(roleId).put(true);
+}
+
+/**
+ * Remove a role from a member
+ */
+export function revokeRole(serverId, peerId, roleId) {
+    gun.get('servers').get(serverId).get('members').get(peerId).get('roles').get(roleId).put(null);
+}
+
+/**
+ * Get all roles for a server
+ */
+export function getRoles(serverId, callback) {
+    const roles = {};
+    let active = true;
+
+    gun.get('servers').get(serverId).get('roles').map().on((data, id) => {
+        if (!active) return;
+
+        if (data && data.name) {
+            roles[id] = { id, ...data };
+        } else if (data === null) {
+            delete roles[id];
+        }
+
+        // Sort by priority DESC
+        callback(Object.values(roles).sort((a, b) => (b.priority || 0) - (a.priority || 0)));
+    });
+
+    return () => { active = false; };
+}
+
+/**
+ * Get member's highest role color and permissions
+ * Returns { color, isAdmin, isMod, roles: [] }
+ */
+export async function getMemberPermissions(serverId, peerId) {
+    const server = await getServer(serverId);
+    const isOwner = server && server.ownerId === peerId;
+
+    return new Promise(resolve => {
+        const assignedRoleIds = new Set();
+        const allRoles = {};
+
+        // 1. Get all roles definitions
+        gun.get('servers').get(serverId).get('roles').map().once((data, id) => {
+            if (data && data.name) allRoles[id] = data;
+        });
+
+        // 2. Get member's roles
+        gun.get('servers').get(serverId).get('members').get(peerId).get('roles').map().once((has, roleId) => {
+            if (has) assignedRoleIds.add(roleId);
+        });
+
+        // Wait a bit for data to sync
+        setTimeout(() => {
+            // Calculate permissions
+            let color = null;
+            let highestPriority = -1;
+            let isAdmin = isOwner;
+            let isMod = isOwner;
+            const memberRoles = [];
+
+            Object.keys(allRoles).forEach(roleId => {
+                if (assignedRoleIds.has(roleId)) {
+                    const role = { id: roleId, ...allRoles[roleId] };
+                    memberRoles.push(role);
+
+                    const prio = role.priority || 0;
+                    if (prio > highestPriority) {
+                        highestPriority = prio;
+                        if (role.color) color = role.color;
+                    }
+                    if (role.level === 'admin') isAdmin = true;
+                    if (role.level === 'mod' || role.level === 'admin') isMod = true;
+                }
+            });
+
+            resolve({
+                color: color || '#a0a7b5', // Default text-secondary
+                isAdmin,
+                isMod,
+                memberRoles: memberRoles.sort((a, b) => (b.priority || 0) - (a.priority || 0))
+            });
+        }, 500); // Increased timeout slightly
+    });
 }
