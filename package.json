@@ -1,13 +1,29 @@
 {
   "name": "decentralized-discord",
   "version": "1.0.0",
+  "author": "DecentCord Team",
   "description": "A fully decentralized Discord clone using Gun.js and WebRTC",
   "type": "module",
+  "main": "electron-main.cjs",
   "scripts": {
     "dev": "concurrently \"node server.js\" \"vite\"",
     "build": "vite build",
     "start": "vite build && node server.js",
-    "share": "concurrently \"npm start\" \"npx localtunnel --port 3000\""
+    "share": "concurrently \"npm start\" \"npx localtunnel --port 3000\"",
+    "electron:dev": "npm run build && electron .",
+    "electron:build": "npm run build && electron-builder",
+    "electron:pack": "npm run build && npx electron-packager . --overwrite --platform=win32 --arch=x64 --out=dist-packager --ignore=^/dist-app --ignore=^/dist-electron --ignore=^/dist-final"
+  },
+  "build": {
+    "appId": "com.decentcord.app",
+    "productName": "DecentCord",
+    "win": {
+      "target": "dir"
+    },
+    "asar": false,
+    "directories": {
+      "output": "dist-final"
+    }
   },
   "dependencies": {
     "buffer": "^6.0.3",
@@ -21,6 +37,9 @@
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
+    "electron": "^40.4.0",
+    "electron-builder": "^26.7.0",
+    "electron-packager": "^17.1.2",
     "vite": "^5.4.2"
   }
 }

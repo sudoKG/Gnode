@@ -23,7 +23,7 @@ import {
     updateMemberProfile,
     updateServer,
 } from './lib/servers.js';
-import { sendMessage, onMessages } from './lib/messages.js';
+import { sendMessage, subscribeToNewMessages, loadMessageHistory } from './lib/messages.js';
 import {
     joinVoiceChannel,
     leaveVoiceChannel,
@@ -475,10 +475,118 @@ function showTextChannel(serverId, channelId, name) {
     $('chat-input').placeholder = `Message #${name}`;
     $('chat-messages').innerHTML = '';
 
-    // Subscribe to messages
-    unsubMessages = onMessages(serverId, channelId, (messages) => {
-        renderMessages(messages);
+    // Subscribe to NEW messages
+    unsubMessages = subscribeToNewMessages(serverId, channelId, (msg) => {
+        renderMessages([msg]); // Render single new message
     });
+
+    // Load initial history
+    loadMessageHistory(serverId, channelId).then((messages) => {
+        renderMessages(messages);
+        // Scroll to bottom after initial load
+        const container = $('chat-messages');
+        container.scrollTop = container.scrollHeight;
+    });
+
+    // Infinite Scroll Implementation
+    const chatContainer = $('chat-messages');
+    let loadingHistory = false;
+
+    // Remove old listener if any (quick hack: cloning removes listeners)
+    // Better: we could store the listener function reference, but this is simpler for now
+    // actually cloning node breaks strict ref equality for other things, let's just be careful.
+    // Since showTextChannel re-creates the view state, we can just attach a new onscroll.
+    // But we need to make sure we don't stack them if we re-enter the same channel?
+    // showTextChannel is called when switching channels, which clears innerHTML, so it's fine?
+    // No, chat-messages container is reused. We MUST clear the old scroll (or just overwrite onscroll property).
+
+    chatContainer.onscroll = async () => {
+        if (loadingHistory) return;
+        if (chatContainer.scrollTop === 0) {
+            // User hit the top
+            const firstMsg = chatContainer.querySelector('.message');
+            if (!firstMsg || !firstMsg.dataset.timestamp) return;
+
+            loadingHistory = true;
+            const oldestTime = parseInt(firstMsg.dataset.timestamp);
+
+            // Save scroll height to restore position
+            const oldHeight = chatContainer.scrollHeight;
+
+            const olderMessages = await loadMessageHistory(serverId, channelId, oldestTime);
+
+            if (olderMessages.length > 0) {
+                // Prepend messages
+                // renderMessages appends by default, we need a way to prepend
+                // or just manually prepend using our render logic.
+                // Let's modify renderMessages or just do it here manually to be safe.
+                // Re-using renderMessages is tricky if it sorts/appends. 
+                // Let's rely on renderMessages "insert if missing" logic but we need them at the TOP.
+
+                // My renderMessages implementation uses documentFragment and relies on `existingElements`.
+                // If I pass them to renderMessages, it might append them.
+                // Let's verify renderMessages logic. 
+                // It does: `fragment.appendChild(div)` -> reorders if existing, appends if new.
+                // So it will put them at the BOTTOM if I use it as is?
+                // Wait, existing logic: `messages.forEach... fragment.appendChild`.
+                // If I pass [old1, old2], it appends them to fragment, then `container.appendChild(fragment)`.
+                // Yes, it appends.
+
+                // I need a `prependMessages` function or modify `renderMessages` to accept a target/direction.
+                // For now, let's just implement a quick prepender here or helper.
+
+                const fragment = document.createDocumentFragment();
+                olderMessages.reverse().forEach(msg => { // Reverse so we prepend newest-of-old first? No.
+                    // olderMessages are sorted oldest->newest.
+                    // We want to prepend them such that they appear at top.
+                    // [Oldest, ..., NewestBeforeCurrent]
+                    // We should prepend NewestBeforeCurrent, then ... then Oldest? 
+                    // No, `prepend` puts it at the very top.
+                    // So we should prepend items in reverse order (Newest -> Oldest) so Oldest ends up at top.
+                    // Or just prepend a DocumentFragment containing them in correct order.
+                    // Yes: Fragment [Oldest, ..., Newest] -> prepend(Fragment).
+
+                    const div = createMessageElement(msg);
+                    fragment.appendChild(div);
+                });
+
+                chatContainer.insertBefore(fragment, chatContainer.firstChild);
+
+                // Restore scroll position
+                // The new scroll top should be: newScrollHeight - oldScrollHeight
+                chatContainer.scrollTop = chatContainer.scrollHeight - oldHeight;
+            }
+
+            loadingHistory = false;
+        }
+    };
+}
+// Helper to create message element (extracted from renderMessages logic for reuse)
+function createMessageElement(msg) {
+    const div = document.createElement('div');
+    div.className = 'message';
+    div.dataset.id = msg.id;
+    div.dataset.timestamp = msg.timestamp; // Important for pagination
+
+    const time = formatTime(msg.timestamp);
+
+    let imageHtml = '';
+    if (msg.image) {
+        imageHtml = `<div class="message-image-container"><img src="${msg.image}" class="message-image" alt="attachment" loading="lazy" /></div>`;
+    }
+
+    div.innerHTML = `
+    <div class="message-avatar">${avatarHtml(msg.authorAvatar, msg.author)}</div>
+    <div class="message-body">
+      <div class="message-header">
+        <span class="message-author">${escapeHtml(msg.author)}</span>
+        <span class="message-time">${time}</span>
+      </div>
+      <div class="message-text">${escapeHtml(msg.text)}</div>
+      ${imageHtml}
+    </div>
+  `;
+    return div;
 }
 
 function showVoiceChannel(serverId, channelId, name) {
@@ -722,7 +830,11 @@ function renderMembers(serverId) {
             const emptyState = list.querySelector('.empty-state');
             if (emptyState) emptyState.remove();
 
-            diffChildList(list, members, 'member-item', (m) => {
+            // Lazy Load / Virtualization Placeholder:
+            // For now, limit rendering to 100 members to prevent DOM overload in large servers.
+            const visibleMembers = members.slice(0, 100);
+
+            diffChildList(list, visibleMembers, 'member-item', (m) => {
                 const isMe = m.peerId === getPeerId();
                 const btnHtml = !isMe ? `<button class="btn-icon-small btn-dm" title="Message" data-peer-id="${m.peerId}">💬</button>` : '';
 
@@ -771,42 +883,16 @@ function renderMessages(messages) {
         let div = existingElements.get(msg.id);
 
         if (!div) {
-            div = document.createElement('div');
-            div.className = 'message';
-            div.dataset.id = msg.id;
-
-            const time = formatTime(msg.timestamp);
-
-            let imageHtml = '';
-            if (msg.image) {
-                imageHtml = `<div class="message-image-container"><img src="${msg.image}" class="message-image" alt="attachment" loading="lazy" /></div>`;
-            }
-
-            div.innerHTML = `
-        <div class="message-avatar">${avatarHtml(msg.authorAvatar, msg.author)}</div>
-        <div class="message-body">
-          <div class="message-header">
-            <span class="message-author">${escapeHtml(msg.author)}</span>
-            <span class="message-time">${time}</span>
-          </div>
-          <div class="message-text">${escapeHtml(msg.text)}</div>
-          ${imageHtml}
-        </div>
-      `;
+            div = createMessageElement(msg);
+        } else {
+            // Optional: Update content if needed (e.g. for edits), currently not implemented
         }
 
         // Append to fragment (moves it if already in DOM, effectively reordering)
-        // Actually fragment.appendChild(div) removes it from container if it's there?
-        // No, fragment is separate. If I append existing element to fragment, it moves it to fragment.
         fragment.appendChild(div);
     });
 
-    // Now update container
     // Clear container (or diff?)
-    // If I clear, scroll position resets?
-    // If I just append fragment, elements moved to fragment are removed from container.
-    // Any elements remaining in container are stale messages (deleted?).
-
     // Remove stale messages
     const messageIds = new Set(messages.map(m => m.id));
     Array.from(container.children).forEach(el => {
@@ -817,6 +903,7 @@ function renderMessages(messages) {
 
     container.appendChild(fragment);
 
+    // Scroll to bottom if we were already there
     if (wasAtBottom) {
         container.scrollTop = container.scrollHeight;
     }
