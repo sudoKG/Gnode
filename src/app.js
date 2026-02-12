@@ -177,6 +177,15 @@ function renderServerList() {
 // ===========================
 // DMs / Home View
 // ===========================
+function updateVoiceStatusBarVisibility() {
+    const bar = $('voice-status-bar');
+    if (isInVoice()) {
+        bar.style.display = 'flex';
+    } else {
+        bar.style.display = 'none';
+    }
+}
+
 async function showHome() {
     currentView = 'dm';
     currentServerId = null;
@@ -186,7 +195,9 @@ async function showHome() {
 
     // Hide server stuff
     $('server-header').style.display = 'none';
-    $('voice-status-bar').style.display = 'none';
+    // Hide server stuff
+    $('server-header').style.display = 'none';
+    updateVoiceStatusBarVisibility();
 
     // Show DM header
     $('server-name-display').textContent = 'Direct Messages';
@@ -337,7 +348,11 @@ async function selectServer(serverId) {
     loadChannels(serverId);
 
     // Load members sidebar
+    // Load members sidebar
     renderMembers(serverId);
+
+    // Ensure voice status bar is updated
+    updateVoiceStatusBarVisibility();
 }
 
 function loadChannels(serverId) {
@@ -1114,9 +1129,22 @@ function setupEventListeners() {
         const popup = $('add-server-popup');
         const btn = $('add-server-btn');
         const rect = btn.getBoundingClientRect();
-        popup.style.left = rect.right + 8 + 'px';
-        popup.style.top = rect.top + 'px';
-        popup.style.display = popup.style.display === 'none' ? 'block' : 'none';
+
+        // Default position (to the right of the button)
+        popup.style.left = rect.right + 12 + 'px';
+        popup.style.display = 'block'; // Show first to measure height
+
+        // Smart vertical positioning
+        const popupHeight = popup.offsetHeight;
+        const windowHeight = window.innerHeight;
+
+        // If popup would go off-screen bottom, align bottom with button bottom
+        if (rect.top + popupHeight > windowHeight - 10) {
+            popup.style.top = (rect.bottom - popupHeight) + 'px';
+        } else {
+            // Otherwise align top with button top
+            popup.style.top = rect.top + 'px';
+        }
     });
 
     document.addEventListener('click', () => {
