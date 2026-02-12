@@ -41,6 +41,9 @@ import {
     onVideoStream,
     watchVoiceMembers,
     cleanupVoiceOnLogout,
+    getAudioDevices,
+    setAudioInputDevice,
+    setAudioOutputDevice
 } from './lib/voice.js';
 import {
     sendDirectMessage,
@@ -1437,6 +1440,84 @@ function openUserSettings() {
 
     modal.style.display = 'flex';
     setTimeout(() => nicknameInput.focus(), 100);
+
+    // Tab switching
+    $('tab-profile').onclick = () => {
+        $('tab-profile').classList.add('active');
+        $('tab-voice-video').classList.remove('active');
+        $('settings-profile-panel').style.display = 'block';
+        $('settings-voice-panel').style.display = 'none';
+        $('settings-save').style.display = 'block'; // Profile save button
+    };
+
+    $('tab-voice-video').onclick = async () => {
+        $('tab-voice-video').classList.add('active');
+        $('tab-profile').classList.remove('active');
+        $('settings-profile-panel').style.display = 'none';
+        $('settings-voice-panel').style.display = 'block';
+        $('settings-save').style.display = 'none'; // Auto-save for voice settings
+
+        await loadAudioDevices();
+    };
+}
+
+async function loadAudioDevices() {
+    const { inputs, outputs } = await getAudioDevices();
+    const inputSelect = $('audio-input-select');
+    const outputSelect = $('audio-output-select');
+
+    // Clear
+    inputSelect.innerHTML = '';
+    outputSelect.innerHTML = '';
+
+    // Stored prefs
+    const savedInput = localStorage.getItem('dd_audio_input');
+    const savedOutput = localStorage.getItem('dd_audio_output');
+
+    // Populate Inputs
+    inputs.forEach(device => {
+        const opt = document.createElement('option');
+        opt.value = device.deviceId;
+        opt.text = device.label || `Microphone ${inputSelect.length + 1}`;
+        if (savedInput === device.deviceId) opt.selected = true;
+        inputSelect.appendChild(opt);
+    });
+
+    // Populate Outputs
+    outputs.forEach(device => {
+        const opt = document.createElement('option');
+        opt.value = device.deviceId;
+        opt.text = device.label || `Speaker ${outputSelect.length + 1}`;
+        if (savedOutput === device.deviceId) opt.selected = true;
+        outputSelect.appendChild(opt);
+    });
+
+    // Fallback if supported but empty (permissions issue usually resolved by getAudioDevices logic)
+    if (outputs.length === 0) {
+        const opt = document.createElement('option');
+        opt.text = "Default / Not Supported";
+        outputSelect.appendChild(opt);
+        outputSelect.disabled = true;
+    }
+
+    // Listeners
+    inputSelect.onchange = async () => {
+        const deviceId = inputSelect.value;
+        localStorage.setItem('dd_audio_input', deviceId);
+        try {
+            await setAudioInputDevice(deviceId);
+            console.log('Switched input to', deviceId);
+        } catch (e) {
+            console.error('Failed to switch input', e);
+            alert('Could not switch microphone.');
+        }
+    };
+
+    outputSelect.onchange = async () => {
+        const deviceId = outputSelect.value;
+        localStorage.setItem('dd_audio_output', deviceId);
+        setAudioOutputDevice(deviceId);
+    };
 }
 
 function renderAvatarPreview(el, nickname, avatarUrl) {
