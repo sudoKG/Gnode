@@ -14,6 +14,8 @@ let SimplePeer = null;
 let currentChannelKey = null;
 let localStream = null;
 let localVideoStream = null;
+let currentAudioDeviceId = null;
+let currentOutputDeviceId = null;
 let _isCameraOn = false;
 const peerConnections = new Map(); // peerId -> SimplePeer instance
 const remoteAudioElements = new Map(); // peerId -> HTMLAudioElement
@@ -92,7 +94,11 @@ export async function joinVoiceChannel(serverId, channelId, onStatus) {
     // Get microphone
     if (onStatus) onStatus('Requesting microphone access...');
     try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const constraints = {
+            audio: currentAudioDeviceId ? { deviceId: { exact: currentAudioDeviceId } } : true,
+            video: false
+        };
+        localStream = await navigator.mediaDevices.getUserMedia(constraints);
         if (onStatus) onStatus('Microphone access granted');
     } catch (err) {
         console.error('[Voice] Cannot access microphone:', err);
@@ -277,17 +283,18 @@ function createPeerConnection(remotePeerId, initiator) {
 function handleRemoteStream(id, stream) {
     console.log(`[Voice] Stream from ${id}`);
     if (stream.getAudioTracks().length > 0) {
-        let audio = remoteAudioElements.get(id);
-        if (!audio) {
-            audio = new Audio();
-            audio.autoplay = true;
-            remoteAudioElements.set(id, audio);
+        audio = new Audio();
+        audio.autoplay = true;
+        if (currentOutputDeviceId && typeof audio.setSinkId === 'function') {
+            audio.setSinkId(currentOutputDeviceId).catch(err => console.warn('Failed to set sinkId:', err));
         }
-        audio.srcObject = stream;
-        audio.muted = _isDeafened;
-        audio.play().catch(e => console.warn(e));
-        startSpeakingDetection(id, stream);
+        remoteAudioElements.set(id, audio);
     }
+    audio.srcObject = stream;
+    audio.muted = _isDeafened;
+    audio.play().catch(e => console.warn(e));
+    startSpeakingDetection(id, stream);
+
     if (stream.getVideoTracks().length > 0) {
         if (_onVideoStream) _onVideoStream(id, stream);
     }
@@ -389,6 +396,89 @@ export async function toggleCamera() {
         } catch (e) {
             console.error(e);
             return false;
+        }
+    }
+}
+
+/**
+ * Get list of audio devices
+ */
+export async function getAudioDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+        return { inputs: [], outputs: [] };
+    }
+    // Ensure we have permission to get labels
+    try {
+        if (!localStream) {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream.getTracks().forEach(t => t.stop());
+        }
+    } catch (e) { console.warn('Could not get permission for device labels', e); }
+
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const inputs = devices.filter(d => d.kind === 'audioinput');
+    const outputs = devices.filter(d => d.kind === 'audiooutput');
+    return { inputs, outputs };
+}
+
+/**
+ * Switch microphone input device
+ */
+export async function setAudioInputDevice(deviceId) {
+    if (currentAudioDeviceId === deviceId) return;
+    currentAudioDeviceId = deviceId;
+
+    if (!currentChannelKey) return; // Will apply on next join
+
+    // If currently connected, replace track
+    if (localStream) {
+        try {
+            const newStream = await navigator.mediaDevices.getUserMedia({
+                audio: { deviceId: { exact: deviceId } },
+                video: false
+            });
+            const newTrack = newStream.getAudioTracks()[0];
+
+            // Replace in all peer connections
+            const oldTrack = localStream.getAudioTracks()[0];
+            if (oldTrack) oldTrack.stop();
+
+            localStream.removeTrack(oldTrack);
+            localStream.addTrack(newTrack);
+
+            // Respect mute state
+            newTrack.enabled = !_isMuted;
+
+            for (const peer of peerConnections.values()) {
+                peer.replaceTrack(oldTrack, newTrack, localStream);
+            }
+
+            // Restart speaking detection
+            stopSpeakingDetection(getPeerId());
+            startSpeakingDetection(getPeerId(), localStream);
+
+        } catch (err) {
+            console.error('Failed to switch input device:', err);
+            throw err;
+        }
+    }
+}
+
+/**
+ * Switch speaker output device
+ */
+export async function setAudioOutputDevice(deviceId) {
+    currentOutputDeviceId = deviceId;
+    if (typeof HTMLMediaElement.prototype.setSinkId !== 'function') {
+        console.warn('setSinkId not supported');
+        return;
+    }
+
+    for (const audio of remoteAudioElements.values()) {
+        try {
+            await audio.setSinkId(deviceId);
+        } catch (e) {
+            console.warn('Error setting sinkId:', e);
         }
     }
 }

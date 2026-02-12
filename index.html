@@ -278,31 +278,52 @@
       <div id="user-settings-modal" class="modal-overlay" style="display:none;">
         <div class="modal">
           <div class="modal-glow"></div>
-          <h2>Edit Profile</h2>
+          <h2>Settings</h2>
 
-          <!-- Avatar preview + upload -->
-          <div class="settings-avatar-section">
-            <div class="settings-avatar-preview" id="settings-avatar-preview"></div>
-            <div class="settings-avatar-actions">
-              <label for="avatar-upload" class="btn-secondary btn-small">Upload Photo</label>
-              <input type="file" id="avatar-upload" accept="image/*" style="display:none;" />
-              <button id="avatar-remove-btn" class="btn-secondary btn-small btn-danger-text"
-                style="display:none;">Remove</button>
+          <div class="auth-tabs" style="margin-bottom: 20px;">
+            <button id="tab-profile" class="auth-tab active">Profile</button>
+            <button id="tab-voice-video" class="auth-tab">Voice & Video</button>
+          </div>
+
+          <div id="settings-profile-panel">
+            <h3>Edit Profile</h3>
+
+            <!-- Avatar preview + upload -->
+            <div class="settings-avatar-section">
+              <div class="settings-avatar-preview" id="settings-avatar-preview"></div>
+              <div class="settings-avatar-actions">
+                <label for="avatar-upload" class="btn-secondary btn-small">Upload Photo</label>
+                <input type="file" id="avatar-upload" accept="image/*" style="display:none;" />
+                <button id="avatar-remove-btn" class="btn-secondary btn-small btn-danger-text"
+                  style="display:none;">Remove</button>
+              </div>
+            </div>
+
+            <!-- Preset avatar colors -->
+            <div class="input-group">
+              <label>Avatar Color</label>
+              <div class="avatar-color-picker" id="avatar-color-picker">
+                <button class="avatar-color-option" data-color="#5865F2" style="background:#5865F2;"></button>
+                <button class="avatar-color-option" data-color="#57F287" style="background:#57F287;"></button>
+                <button class="avatar-color-option" data-color="#FEE75C" style="background:#FEE75C;"></button>
+                <button class="avatar-color-option" data-color="#ED4245" style="background:#ED4245;"></button>
+                <button class="avatar-color-option" data-color="#EB459E" style="background:#EB459E;"></button>
+                <button class="avatar-color-option" data-color="#9B59B6" style="background:#9B59B6;"></button>
+                <button class="avatar-color-option" data-color="#E67E22" style="background:#E67E22;"></button>
+                <button class="avatar-color-option" data-color="#1ABC9C" style="background:#1ABC9C;"></button>
+              </div>
             </div>
           </div>
 
-          <!-- Preset avatar colors -->
-          <div class="input-group">
-            <label>Avatar Color</label>
-            <div class="avatar-color-picker" id="avatar-color-picker">
-              <button class="avatar-color-option" data-color="#5865F2" style="background:#5865F2;"></button>
-              <button class="avatar-color-option" data-color="#57F287" style="background:#57F287;"></button>
-              <button class="avatar-color-option" data-color="#FEE75C" style="background:#FEE75C;"></button>
-              <button class="avatar-color-option" data-color="#ED4245" style="background:#ED4245;"></button>
-              <button class="avatar-color-option" data-color="#EB459E" style="background:#EB459E;"></button>
-              <button class="avatar-color-option" data-color="#9B59B6" style="background:#9B59B6;"></button>
-              <button class="avatar-color-option" data-color="#E67E22" style="background:#E67E22;"></button>
-              <button class="avatar-color-option" data-color="#1ABC9C" style="background:#1ABC9C;"></button>
+          <div id="settings-voice-panel" style="display:none;">
+            <div class="input-group">
+              <label for="audio-input-select">Input Device (Microphone)</label>
+              <select id="audio-input-select" class="settings-select"></select>
+            </div>
+            <div class="input-group">
+              <label for="audio-output-select">Output Device (Speakers)</label>
+              <select id="audio-output-select" class="settings-select"></select>
+              <p class="hint-text">Output selection requires browser support (Chrome/Edge).</p>
             </div>
           </div>
 
