@@ -9,7 +9,7 @@
     "dev": "concurrently \"node server.js\" \"vite\"",
     "build": "vite build",
     "start": "vite build && node server.js",
-    "share": "concurrently \"npm start\" \"npx localtunnel --port 3000\"",
+    "share": "concurrently \"npm start\" \"npx localtunnel --port 4200\"",
     "electron:dev": "npm run build && electron .",
     "electron:build": "npm run build && electron-builder",
     "electron:pack": "npm run build && npx electron-packager . --overwrite --platform=win32 --arch=x64 --out=dist-packager --ignore=^/dist-app --ignore=^/dist-electron --ignore=^/dist-final"

@@ -56,7 +56,7 @@ app.get('*', (req, res) => {
 // ---------------------
 // Start
 // ---------------------
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 4200;
 
 // Get local network IP for display
 import os from 'os';
