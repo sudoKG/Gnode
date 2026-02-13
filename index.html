@@ -528,6 +528,15 @@
             <div id="chat-header" class="chat-header">
               <span class="channel-hash">#</span>
               <span id="chat-channel-name">general</span>
+              <button id="members-toggle-btn" class="btn-icon-secondary" style="margin-left:auto;"
+                title="Toggle Member List">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+              </button>
             </div>
             <div id="chat-messages" class="chat-messages">
               <!-- Messages rendered here -->
@@ -577,8 +586,13 @@
 
         <!-- Members sidebar (right side) -->
         <aside id="members-sidebar" class="members-sidebar" style="display:none;">
-          <div class="members-header">
+          <div class="members-header" style="display:flex; align-items:center; justify-content:space-between;">
             <h4>Members</h4>
+            <button id="members-close-btn" class="btn-icon-secondary" title="Collapse Member List">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6L6 18M6 6l12 12"></path>
+              </svg>
+            </button>
           </div>
           <div id="members-list" class="members-list">
             <!-- Members rendered here -->
