@@ -562,6 +562,36 @@ export function watchVoiceMembers(serverId, channelId, callback) {
     const timer = setInterval(() => {
         const now = Date.now();
         let ch = false;
+
+        // Force local user into list if in this channel (fixes local echo delay)
+        if (currentChannelKey === k) {
+            const pid = getPeerId();
+            if (!members[pid]) {
+                members[pid] = {
+                    nickname: getNickname(),
+                    avatar: getAvatar() || '',
+                    peerId: pid,
+                    joinedAt: joinTime || now,
+                    lastSeen: now,
+                    muted: _isMuted,
+                    deafened: _isDeafened
+                };
+                ch = true;
+            } else {
+                // Refresh local timestamp to prevent self-expiration if Gun lags
+                members[pid].lastSeen = now;
+                members[pid].muted = _isMuted;
+                members[pid].deafened = _isDeafened;
+            }
+        } else {
+            // If I am NOT in this channel, but I am in the list 'as myself', remove me immediately.
+            const pid = getPeerId();
+            if (members[pid] && members[pid].peerId === pid) {
+                delete members[pid];
+                ch = true;
+            }
+        }
+
         for (const [id, m] of Object.entries(members)) {
             if (now - (m.lastSeen || 0) > PRESENCE_STALE_MS) {
                 delete members[id];
@@ -569,7 +599,7 @@ export function watchVoiceMembers(serverId, channelId, callback) {
             }
         }
         if (ch) callback(Object.values(members));
-    }, 2000);
+    }, 1000);
 
     gun.get('voicePresence').get(k).map().on((d, id) => {
         if (!d || !d.lastSeen || Date.now() - d.lastSeen > PRESENCE_STALE_MS) {
