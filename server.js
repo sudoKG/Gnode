@@ -74,9 +74,8 @@ function getLocalIP() {
 
 server.listen(PORT, '0.0.0.0', () => {
     const localIP = getLocalIP();
-
-    console.log(`\n🚀 DecentCord is running!`);
-    console.log(`   Local:   http://localhost:${PORT}`);
+    console.log(`\n🚀 Gnode is running!`);
+    console.log(`- GUI:     http://localhost:${PORT}`);
     console.log(`   Network: http://${localIP}:${PORT}`);
     console.log(`\n   🔗 Gun relay:   http://localhost:${PORT}/gun`);
     console.log(`\n   🔗 Gun relay:   http://localhost:${PORT}/gun`);

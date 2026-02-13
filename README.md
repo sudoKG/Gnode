@@ -1,6 +1,8 @@
-# Decentralized Discord
+# Gnode
 
-A fully decentralized chat application built with **Gun.js** (data sync) and **WebRTC** (voice/video).
+> A fully decentralized communication platform using Gun.js and WebRTC.
+
+**Gnode** is a peer-to-peer chat application built on the Gun.js decentralized database protocol. It features:
 
 ## How to Run (Node Mode)
 

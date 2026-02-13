@@ -1,5 +1,5 @@
 /**
- * DecentCord — Main Application Entry Point
+ * Gnode — Main Application Entry Point
  * Wires together identity, servers, messaging, and voice.
  */
 
@@ -143,7 +143,7 @@ async function init() {
             showAuthModal();
         }
     } catch (err) {
-        console.error('[DecentCord] Init error:', err);
+        console.error('[Gnode] Init error:', err);
         showAuthModal();
     }
 }

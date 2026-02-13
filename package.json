@@ -1,8 +1,8 @@
 {
-  "name": "decentralized-discord",
+  "name": "gnode",
   "version": "1.0.0",
-  "author": "DecentCord Team",
-  "description": "A fully decentralized Discord clone using Gun.js and WebRTC",
+  "author": "Gnode Team",
+  "description": "A fully decentralized chat application using Gun.js and WebRTC",
   "type": "module",
   "main": "electron-main.cjs",
   "scripts": {
@@ -15,8 +15,8 @@
     "electron:pack": "npm run build && npx electron-packager . --overwrite --platform=win32 --arch=x64 --out=dist-packager --ignore=^/dist-app --ignore=^/dist-electron --ignore=^/dist-final"
   },
   "build": {
-    "appId": "com.decentcord.app",
-    "productName": "DecentCord",
+    "appId": "com.gnode.app",
+    "productName": "Gnode",
     "win": {
       "target": "dir"
     },
