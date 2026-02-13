@@ -61,6 +61,38 @@ Your server becomes the "public relay" for your group!
 npm run dev
 ```
 
+## Mobile Build (Android)
+
+Gnode uses [Capacitor](https://capacitorjs.com/) to build for Android.
+
+### Prerequisites
+- **Android Studio** installed and configured.
+- **Java JDK 17** (usually included with Android Studio).
+- **USB Cable** to connect your phone.
+
+### Running on a Real Device
+1.  **Enagle Developer Options** on your phone:
+    - Go to **Settings > About Phone**.
+    - Tap **Build Number** 7 times.
+    - Go back, find **Developer Options**, and enable **USB Debugging**.
+2.  Connect your phone to your PC via USB.
+3.  Sync the web build:
+    ```bash
+    npm run android:sync
+    ```
+4.  Open the project in Android Studio:
+    ```bash
+    npm run android:open
+    ```
+5.  In Android Studio toolbar:
+    - Select your connected device from the dropdown (instead of an emulator).
+    - Click the green **Run (Play)** button.
+    - Creating the APK and installing it might take a minute.
+
+### Troubleshooting
+- **Network**: Ensure both your PC and Phone are on the **same WiFi network** for peer discovery to work initially.
+- **Permissions**: Grant Camera/Microphone permissions when prompted for voice/video chat.
+
 ## Features
 
 - **Decentralized Identity**: Keys generated locally, no central auth database.
