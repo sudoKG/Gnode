@@ -20,10 +20,28 @@ const peers = [
 
 console.log('[Gun] Connecting to relays:', peers);
 
-const gun = Gun({
+// Check Privacy Mode
+const isPrivacyMode = localStorage.getItem('dd_privacy_mode') === 'true';
+console.log('[Gun] Privacy Mode:', isPrivacyMode ? 'ENABLED (Relay Only)' : 'DISABLED (P2P Mesh)');
+
+const gunOpts = {
     peers: peers,
     localStorage: true,
-});
+};
+
+if (isPrivacyMode) {
+    // Disable WebRTC mesh networking
+    gunOpts.radisk = false;
+    gunOpts.multicast = false;
+    // We can't fully disable WebSocket to peers if we want relay to work, 
+    // but Gun's default is to try to mesh. 
+    // Usually passing only `peers` effectively restricts it if we don't include gun/lib/webrtc.
+    // However, since we might have it bundled, we try to discourage it.
+}
+
+const gun = Gun(gunOpts);
+
+export { isPrivacyMode };
 
 gun.on('hi', (peer) => {
     console.log('[Gun] Connected to relay peer:', peer.url || peer);

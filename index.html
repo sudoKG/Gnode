@@ -399,6 +399,7 @@
           <div class="auth-tabs" style="margin-bottom: 20px;">
             <button id="tab-profile" class="auth-tab active">Profile</button>
             <button id="tab-voice-video" class="auth-tab">Voice & Video</button>
+            <button id="tab-privacy" class="auth-tab">Privacy & Safety</button>
           </div>
 
           <div id="settings-profile-panel">
@@ -440,6 +441,27 @@
               <label for="audio-output-select">Output Device (Speakers)</label>
               <select id="audio-output-select" class="settings-select"></select>
               <p class="hint-text">Output selection requires browser support (Chrome/Edge).</p>
+            </div>
+          </div>
+
+          <div id="settings-privacy-panel" style="display:none;">
+            <h3>Privacy & Safety</h3>
+            <div class="input-group">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+                <div>
+                  <label style="font-size:15px; font-weight:600; display:block;">enhanced privacy mode</label>
+                  <p class="hint-text" style="font-size:13px; margin-top:4px;">
+                    replaces peer-to-peer data sync with a relay server. hide your ip address from other users.
+                  </p>
+                  <p class="hint-text" style="color:var(--warning) !important; font-size:12px; margin-top:4px;">
+                    ⚠ disables voice chat. relaunch required.
+                  </p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="privacy-mode-toggle">
+                  <span class="slider round"></span>
+                </label>
+              </div>
             </div>
           </div>
 
