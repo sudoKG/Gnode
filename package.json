@@ -1,6 +1,22 @@
 {
   "name": "gnode",
   "version": "1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gard0137/Gnode.git"
+  },
+  "keywords": [
+    "p2p",
+    "decentralized",
+    "chat",
+    "webrtc",
+    "gun"
+  ],
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/gard0137/Gnode/issues"
+  },
+  "homepage": "https://github.com/gard0137/Gnode#readme",
   "author": "Gnode Team",
   "description": "A fully decentralized chat application using Gun.js and WebRTC",
   "type": "module",
