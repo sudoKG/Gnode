@@ -57,11 +57,11 @@ import {
     getMemberPermissions
 } from './lib/servers.js';
 import {
-    sendDirectMessage,
     getOpenDMs,
     subscribeToDMNotifications,
     onDMMessages
 } from './lib/dms.js';
+import { isPrivacyMode } from './lib/gun.js';
 
 // ===========================
 // State
@@ -113,6 +113,23 @@ async function startApp() {
 
     // Display user info
     updateUserBar();
+
+    // Privacy Mode Verification
+    if (isPrivacyMode) {
+        console.log('[App] Privacy Mode Active - Disabling Voice UI');
+        $('voice-area').innerHTML = `
+            <div style="padding:20px; text-align:center; color:var(--text-muted);">
+                <div style="font-size:24px; margin-bottom:10px;">🛡️</div>
+                <h3>Privacy Mode Enabled</h3>
+                <p>Voice chat is disabled to protect your IP address.</p>
+            </div>
+        `;
+        $('voice-status-bar').style.display = 'none';
+
+        // Hide control buttons
+        const controls = document.querySelectorAll('.voice-controls button');
+        controls.forEach(b => b.style.display = 'none');
+    }
 
     // Load servers
     console.log('[App] Refreshing servers...');
@@ -1513,22 +1530,38 @@ function openUserSettings() {
     setTimeout(() => nicknameInput.focus(), 100);
 
     // Tab switching
-    $('tab-profile').onclick = () => {
-        $('tab-profile').classList.add('active');
-        $('tab-voice-video').classList.remove('active');
-        $('settings-profile-panel').style.display = 'block';
-        $('settings-voice-panel').style.display = 'none';
-        $('settings-save').style.display = 'block'; // Profile save button
-    };
+    // Tab switching helper
+    const tabs = [$('tab-profile'), $('tab-voice-video'), $('tab-privacy')];
+    const panels = [$('settings-profile-panel'), $('settings-voice-panel'), $('settings-privacy-panel')];
+
+    function activateTab(index) {
+        tabs.forEach((t, i) => t.classList.toggle('active', i === index));
+        panels.forEach((p, i) => p.style.display = i === index ? 'block' : 'none');
+
+        // Save button only on profile
+        $('settings-save').style.display = index === 0 ? 'block' : 'none';
+    }
+
+    $('tab-profile').onclick = () => activateTab(0);
 
     $('tab-voice-video').onclick = async () => {
-        $('tab-voice-video').classList.add('active');
-        $('tab-profile').classList.remove('active');
-        $('settings-profile-panel').style.display = 'none';
-        $('settings-voice-panel').style.display = 'block';
-        $('settings-save').style.display = 'none'; // Auto-save for voice settings
-
+        activateTab(1);
         await loadAudioDevices();
+    };
+
+    $('tab-privacy').onclick = () => activateTab(2);
+
+    // Privacy Toggle Logic
+    const privacyToggle = $('privacy-mode-toggle');
+    privacyToggle.checked = isPrivacyMode;
+    privacyToggle.onchange = () => {
+        const newValue = privacyToggle.checked;
+        if (confirm(`Change Privacy Mode to ${newValue ? 'ENABLED' : 'DISABLED'}? \n\nApp will restart to apply changes.`)) {
+            localStorage.setItem('dd_privacy_mode', newValue);
+            location.reload();
+        } else {
+            privacyToggle.checked = !newValue; // Revert
+        }
     };
 }
 
