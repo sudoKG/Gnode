@@ -22,7 +22,9 @@ import {
     getMembers,
     updateMemberProfile,
     updateServer,
+    deleteServer,
     clearServerCache,
+    getDeletedServers
 } from './lib/servers.js';
 import { sendMessage, subscribeToNewMessages, loadMessageHistory } from './lib/messages.js';
 import {
@@ -160,6 +162,10 @@ async function refreshServers() {
 function renderServerList() {
     const list = $('server-list');
     list.innerHTML = '';
+
+    // Final UI Filter against Blacklist
+    const deletedIds = getDeletedServers();
+    serverData = serverData.filter(s => !deletedIds.includes(s.serverId));
 
     serverData.forEach((server) => {
         const btn = document.createElement('button');
@@ -1233,8 +1239,11 @@ function setupEventListeners() {
     // Server settings button
     $('server-settings-btn').addEventListener('click', async () => {
         const server = await getServer(currentServerId);
-        if (server && server.ownerId === getPeerId()) {
-            openServerSettings(server);
+        const perms = await getMemberPermissions(currentServerId, getPeerId());
+
+        // Allow if Owner OR Admin
+        if (server && (server.ownerId === getPeerId() || perms.isAdmin)) {
+            openServerSettings(server, perms.isAdmin);
         }
     });
 
@@ -1598,8 +1607,9 @@ function renderAvatarPreview(el, nickname, avatarUrl) {
 // ===========================
 let _pendingServerIcon = null;
 
-function openServerSettings(server) {
+function openServerSettings(server, isAdmin = false) {
     const modal = $('server-settings-modal');
+    $('server-settings-modal').style.display = 'flex';
     const nameInput = $('server-settings-name');
     const preview = $('server-icon-preview');
     const removeBtn = $('server-icon-remove-btn');
@@ -1609,6 +1619,40 @@ function openServerSettings(server) {
 
     renderAvatarPreview(preview, server.name, _pendingServerIcon);
     removeBtn.style.display = _pendingServerIcon ? 'inline-block' : 'none';
+
+    // Delete Button Logic
+    const deleteBtn = $('server-delete-btn');
+    // Only show if Owner or Admin. 
+    // In index.html it is visible by default, so we MUST hide it if not authorized.
+    // However, the check before calling this function ensures only authorized users get here.
+    // But let's be safe.
+    if (server.ownerId === getPeerId() || isAdmin) {
+        deleteBtn.style.display = 'block';
+        deleteBtn.disabled = false;
+        deleteBtn.textContent = 'Delete Server';
+        deleteBtn.onclick = () => {
+            showConfirmModal(
+                'Delete Server?',
+                `Are you sure you want to delete ${server.name}? This cannot be undone.`,
+                async () => {
+                    try {
+                        console.log('[App] Deleting server:', server);
+                        if (!server.serverId) throw new Error('Server ID is missing');
+
+                        await deleteServer(server.serverId);
+                        // Force deep reload
+                        window.location.href = window.location.href;
+                        window.location.reload();
+                    } catch (e) {
+                        alert('Error deleting server: ' + e.message);
+                        window.location.reload();
+                    }
+                }
+            );
+        };
+    } else {
+        deleteBtn.style.display = 'none';
+    }
 
     // Icon upload
     const fileInput = $('server-icon-upload');
@@ -2258,8 +2302,22 @@ function showAuthModal() {
 
 
 function showCreateServerModal() {
+    const input = $('server-name-input');
+    const submit = $('create-server-submit');
+
+    // Reset state explicitly
+    input.value = '';
+    input.disabled = false;
+    submit.disabled = true;
+
     $('create-server-modal').style.display = 'flex';
-    setTimeout(() => $('server-name-input').focus(), 100);
+
+    // Aggressive focus strategy
+    input.focus();
+    setTimeout(() => {
+        input.focus();
+        console.log('[CreateServer] Focused:', document.activeElement);
+    }, 200);
 }
 
 function showJoinServerModal() {
@@ -2277,3 +2335,40 @@ function showInviteModal(code) {
 // Start
 // ===========================
 init();
+
+// ===========================
+// Generic Confirm Modal
+// ===========================
+function showConfirmModal(title, message, onConfirm) {
+    const modal = $('confirm-modal');
+    if (!modal) return alert('Confirm modal missing in HTML');
+
+    $('confirm-title').textContent = title || 'Are you sure?';
+    $('confirm-message').textContent = message || 'This cannot be undone.';
+
+    // Reset buttons
+    const okBtn = $('confirm-ok-btn');
+    const cancelBtn = $('confirm-cancel-btn');
+
+    // Clone to remove old listeners
+    const newOk = okBtn.cloneNode(true);
+    okBtn.parentNode.replaceChild(newOk, okBtn);
+
+    const newCancel = cancelBtn.cloneNode(true);
+    cancelBtn.parentNode.replaceChild(newCancel, cancelBtn);
+
+    newCancel.onclick = () => {
+        modal.style.display = 'none';
+    };
+
+    newOk.onclick = async () => {
+        newOk.disabled = true;
+        newOk.textContent = 'Processing...';
+        await onConfirm();
+        modal.style.display = 'none';
+        newOk.disabled = false;
+        newOk.textContent = 'Delete';
+    };
+
+    modal.style.display = 'flex';
+}
