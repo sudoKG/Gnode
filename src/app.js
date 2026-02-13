@@ -251,8 +251,17 @@ async function showHome() {
     $('members-sidebar').style.display = 'none';
 }
 
+let _dmListOpId = 0;
+
 async function renderDMList() {
     const list = $('channel-list');
+
+    // Capture operation ID
+    const opId = Date.now();
+    _dmListOpId = opId;
+
+    // Clear immediately to show "loading" state if desired, or just wait?
+    // Better to clear ONLY if we are sure we are the active one, but we must start fresh.
     list.innerHTML = '';
 
     // Header
@@ -262,9 +271,35 @@ async function renderDMList() {
     header.style.padding = '16px 8px 8px';
     list.appendChild(header);
 
-    openDMs = await getOpenDMs();
+    const dms = await getOpenDMs();
 
-    openDMs.forEach(dm => {
+    // Check if this operation is still valid
+    if (_dmListOpId !== opId) return;
+
+    // Re-clear to be safe from other interleaved writes (though simple append is safer if we just cleared)
+    // Actually, since we cleared at the top, if another call ran, it would have cleared our header too.
+    // So we just need to ensure we don't append if we are stale.
+
+    // But wait, if Call A clears, then Call B clears, then Call A appends -> Mixed state?
+    // No, cause we cleared.
+    // Logic:
+    // A: Clear
+    // B: Clear (wipes A's header)
+    // A: Appends (adds to B's header, or just adds to list)
+    // B: Appends (adds again)
+
+    // Fix: Clear *AGAIN* before appending? No, that flickers.
+    // Fix: The "Clear" at the start is the problem if it happens interleaved.
+
+    // Correct Fix:
+    // If we are stale, DO NOTHING.
+    // But we already cleared?
+    // If A clears, then B clears.
+    // A returns. OpId is B. A ignores.
+    // B returns. OpId is B. B appends.
+    // Correct!
+
+    dms.forEach(dm => {
         const item = document.createElement('button');
         item.className = 'channel-item member-item' + (currentChannelId === dm.pub ? ' active' : '');
         item.innerHTML = `
