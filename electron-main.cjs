@@ -5,7 +5,7 @@ const http = require('http');
 const Gun = require('gun');
 
 // Port to run the internal server on
-const PORT = 3000;
+const PORT = 4200;
 
 function createWindow() {
     const win = new BrowserWindow({
