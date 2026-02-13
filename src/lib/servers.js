@@ -149,11 +149,51 @@ export function joinServer(inviteCode) {
                 clearTimeout(nameTimeout);
                 resolve({
                     serverId,
-                    serverName: serverData.name,
+                    serverName: serverData.name || 'Server',
                 });
             });
         });
     });
+}
+
+/**
+ * Delete a server (or leave it if not owner, though strictly for this feature we act as delete)
+ */
+export async function deleteServer(serverId) {
+    console.log('[deleteServer] (Retry 4) Deleting:', serverId);
+    const peerId = getPeerId();
+    const server = await getServer(serverId);
+
+    // Remove from my list (Gun) - Use joined: false instead of null
+    const userNode = getUserNode();
+    if (userNode && userNode.is) {
+        // Wait for Ack
+        await new Promise(resolve => {
+            userNode.get('myServers').get(serverId).put({ joined: false, leftAt: Date.now() }, (ack) => {
+                console.log('[deleteServer] Gun put(joined:false) ack:', ack);
+                resolve();
+            });
+        });
+    }
+
+    // Remove from my list (Local)
+    removeFromLocalServers(serverId);
+
+    // If owner, we should ideally wipe it, but for decentralized systems, 
+    // strictly deleting data is hard. We'll just nullify the metadata locals know about.
+    if (server && server.ownerId === peerId) {
+        gun.get('servers').get(serverId).put(null);
+        // Also remove invite code if we knew it? Hard to query back without index.
+        if (server.inviteCode) {
+            gun.get('invites').get(server.inviteCode).put(null);
+        }
+    } else {
+        // If just an admin (not owner), we just remove ourselves? 
+        // The requirement is "Admins only". If an Admin deletes a server, does it delete for everyone?
+        // In a true P2P system, "deleting" usually means checking a "deleted" flag.
+        // For this simplified scope, we'll act as if the admin is nuking it by nulling the root node.
+        gun.get('servers').get(serverId).put(null);
+    }
 }
 
 /**
@@ -174,7 +214,7 @@ export function getServer(serverId) {
             if (!data || !data.name) return;
             resolved = true;
             clearTimeout(timeout);
-            resolve({ ...data, id: serverId });
+            resolve({ ...data, id: serverId, serverId: serverId });
         });
     });
 }
@@ -288,8 +328,10 @@ function addToMyServers(serverId) {
  * Returns a promise that resolves with [{ serverId, name, inviteCode }]
  */
 export async function getMyServers() {
+    console.log('[getMyServers] Fetching server list...');
     const userNode = getUserNode();
     let serverIds = [];
+    const leftIds = new Set(); // Track explicitly left servers
 
     if (userNode && userNode.is) {
         // Try to get from Gun user graph
@@ -298,9 +340,16 @@ export async function getMyServers() {
             let timer = null;
 
             userNode.get('myServers').map().once((data, key) => {
-                if (data && data.joined) {
-                    ids.push(key);
+                // If data exists, check status
+                if (data) {
+                    if (data.joined) {
+                        ids.push(key);
+                    } else if (data.joined === false) {
+                        leftIds.add(key); // Explicitly marked as left
+                        console.log('[getMyServers] Found left server:', key);
+                    }
                 }
+
                 // Debounce — wait for all entries
                 clearTimeout(timer);
                 timer = setTimeout(() => resolve(ids), 300);
@@ -311,14 +360,30 @@ export async function getMyServers() {
         });
     }
 
-    // Merge with localStorage fallback
-    const localIds = getLocalServers();
-    const allIds = [...new Set([...serverIds, ...localIds])];
+    console.log('[getMyServers] Gun matched IDs:', serverIds);
+    console.log('[getMyServers] Gun explicitly left IDs:', Array.from(leftIds));
 
-    // Sync any localStorage-only servers to Gun
+    // Merge with localStorage fallback
+    let localIds = getLocalServers();
+    console.log('[getMyServers] Local IDs before filter:', localIds);
+
+    // Filter out any local IDs that are known to be left in Gun OR in blacklist
+    const deletedIds = getDeletedServers();
+    localIds = localIds.filter(id => !leftIds.has(id) && !deletedIds.includes(id));
+
+    console.log('[getMyServers] Local IDs after filter:', localIds);
+
+    // Filter valid, non-blacklisted IDs
+    // Ensure we don't have undefined/null IDs
+    const allIds = [...new Set([...serverIds, ...localIds])]
+        .filter(id => id && typeof id === 'string' && !deletedIds.includes(id));
+
+    // Sync any localStorage-only servers to Gun (only if NOT in leftIds AND NOT blacklisted)
     if (userNode && userNode.is) {
         for (const id of localIds) {
-            if (!serverIds.includes(id)) {
+            if (!serverIds.includes(id) && !leftIds.has(id) && !deletedIds.includes(id)) {
+                // Double check it wasn't validly removed
+                console.log('[getMyServers] Resurrecting local-only server to Gun:', id);
                 userNode.get('myServers').get(id).put({ joined: true, joinedAt: Date.now() });
             }
         }
@@ -343,6 +408,7 @@ export async function getMyServers() {
 // localStorage fallback
 // ===========================
 const LOCAL_SERVERS_KEY = 'dd_my_servers';
+const DELETED_SERVERS_KEY = 'dd_deleted_servers';
 
 function getLocalServers() {
     try {
@@ -352,17 +418,42 @@ function getLocalServers() {
     }
 }
 
-function addToLocalServers(serverId) {
-    const list = getLocalServers();
-    if (!list.includes(serverId)) {
-        list.push(serverId);
-        localStorage.setItem(LOCAL_SERVERS_KEY, JSON.stringify(list));
+export function getDeletedServers() {
+    try {
+        return JSON.parse(localStorage.getItem(DELETED_SERVERS_KEY) || '[]');
+    } catch {
+        return [];
     }
 }
 
+function addToLocalServers(serverId) {
+    console.log('[addToLocalServers] Attempting to add:', serverId);
+    const list = getLocalServers();
+    if (!list.includes(serverId)) {
+        console.log('[addToLocalServers] Added to localStorage:', serverId);
+        list.push(serverId);
+        localStorage.setItem(LOCAL_SERVERS_KEY, JSON.stringify(list));
+    } else {
+        console.log('[addToLocalServers] Already in localStorage:', serverId);
+    }
+
+    // Also remove from deleted list if re-joining
+    const deleted = getDeletedServers().filter(id => id !== serverId);
+    localStorage.setItem(DELETED_SERVERS_KEY, JSON.stringify(deleted));
+}
+
 export function removeFromLocalServers(serverId) {
+    console.log('[removeFromLocalServers] Removing:', serverId);
     const list = getLocalServers().filter((id) => id !== serverId);
     localStorage.setItem(LOCAL_SERVERS_KEY, JSON.stringify(list));
+
+    // Add to deleted list to prevent resurrection
+    const deleted = getDeletedServers();
+    if (!deleted.includes(serverId)) {
+        deleted.push(serverId);
+        localStorage.setItem(DELETED_SERVERS_KEY, JSON.stringify(deleted));
+        console.log('[removeFromLocalServers] Added to blacklist:', serverId);
+    }
 }
 
 export function clearServerCache() {
