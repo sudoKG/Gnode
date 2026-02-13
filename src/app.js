@@ -77,6 +77,7 @@ let currentView = 'server'; // 'server' or 'dm'
 let openDMs = []; // [{ pub, nickname, avatar }]
 let _currentDMOpId = 0;
 let _currentTheme = localStorage.getItem('dd_theme') || '';
+let _membersCollapsed = localStorage.getItem('dd_members_collapsed') === 'true';
 
 // Apply theme immediately
 if (_currentTheme) {
@@ -91,6 +92,30 @@ function setTheme(theme) {
     } else {
         document.body.removeAttribute('data-theme');
         localStorage.removeItem('dd_theme');
+    }
+}
+
+function toggleMembersSidebar() {
+    _membersCollapsed = !_membersCollapsed;
+    localStorage.setItem('dd_members_collapsed', _membersCollapsed);
+    updateMembersSidebarVisibility();
+}
+
+function updateMembersSidebarVisibility() {
+    const sidebar = $('members-sidebar');
+    const headerToggleBtn = $('members-toggle-btn');
+
+    if (currentView === 'server' && currentServerId) {
+        if (_membersCollapsed) {
+            sidebar.style.display = 'none';
+            if (headerToggleBtn) headerToggleBtn.style.display = 'flex';
+        } else {
+            sidebar.style.display = 'flex';
+            if (headerToggleBtn) headerToggleBtn.style.display = 'none';
+        }
+    } else {
+        sidebar.style.display = 'none';
+        if (headerToggleBtn) headerToggleBtn.style.display = 'none';
     }
 }
 
@@ -993,7 +1018,9 @@ function renderMembers(serverId) {
     const sidebar = $('members-sidebar');
     const list = $('members-list');
 
-    sidebar.style.display = 'flex';
+    // Rely on the unified visibility function
+    updateMembersSidebarVisibility();
+
     list.innerHTML = '<p class="empty-state">Loading...</p>';
 
     getMembers(serverId, (members) => {
@@ -1224,6 +1251,18 @@ function setupEventListeners() {
     $('chat-input').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') handleSendMessage();
     });
+
+    // Members Toggle (Header Button - Expand)
+    const membersToggle = $('members-toggle-btn');
+    if (membersToggle) {
+        membersToggle.addEventListener('click', toggleMembersSidebar);
+    }
+
+    // Members Close (Sidebar Button - Collapse)
+    const membersClose = $('members-close-btn');
+    if (membersClose) {
+        membersClose.addEventListener('click', toggleMembersSidebar);
+    }
 
     // File Attachment
     const fileInput = $('chat-file-input');
