@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const express = require('express');
 const http = require('http');
@@ -11,9 +11,12 @@ function createWindow() {
     const win = new BrowserWindow({
         width: 1280,
         height: 800,
+        frame: false, // Custom title bar
+        backgroundColor: '#1a1a2e', // Default background to prevent white flash
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
+            preload: path.join(__dirname, 'preload.cjs')
         },
         autoHideMenuBar: true,
     });
@@ -22,6 +25,17 @@ function createWindow() {
     // For this build, we are bundling the server too, so we'll always point to localhost
     // AFTER starting the internal server.
     win.loadURL(`http://localhost:${PORT}`);
+
+    // Window Control Handlers
+    ipcMain.on('window-minimize', () => win.minimize());
+    ipcMain.on('window-maximize', () => {
+        if (win.isMaximized()) {
+            win.unmaximize();
+        } else {
+            win.maximize();
+        }
+    });
+    ipcMain.on('window-close', () => win.close());
 }
 
 function startServer() {
@@ -53,5 +67,11 @@ app.whenReady().then(startServer);
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
         app.quit();
+    }
+});
+
+app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+        startServer();
     }
 });
