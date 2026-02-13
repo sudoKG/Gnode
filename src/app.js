@@ -59,7 +59,8 @@ import {
 import {
     getOpenDMs,
     subscribeToDMNotifications,
-    onDMMessages
+    onDMMessages,
+    sendDirectMessage
 } from './lib/dms.js';
 import { isPrivacyMode } from './lib/gun.js';
 
@@ -2216,10 +2217,12 @@ async function handleSendMessage() {
     const input = $('chat-input');
     const text = input.value.trim();
 
+    if (!text && !_pendingImage) return;
+
     if (currentView === 'dm') {
         if (!currentChannelId) return; // No DM selected
         try {
-            await sendDirectMessage(currentChannelId, text || 'Sent an image', _pendingImage);
+            await sendDirectMessage(currentChannelId, text, _pendingImage);
         } catch (err) {
             alert('Failed to send DM: ' + err.message);
         }
