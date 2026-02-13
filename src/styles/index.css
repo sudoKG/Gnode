@@ -46,6 +46,78 @@
 }
 
 /* ===========================
+   Themes
+   =========================== */
+
+/* Light Theme */
+[data-theme="light"] {
+  --bg-darkest: #f2f3f5;
+  --bg-dark: #ebedef;
+  --bg-medium: #e3e5e8;
+  --bg-light: #dadde1;
+  --bg-lighter: #d1d4d9;
+  --bg-hover: #c6c9ce;
+  --text-primary: #060607;
+  --text-secondary: #4f5660;
+  --text-muted: #747f8d;
+  --border-color: rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.1);
+}
+
+/* Midnight (AMOLED) Theme */
+[data-theme="midnight"] {
+  --bg-darkest: #000000;
+  --bg-dark: #0a0a0a;
+  --bg-medium: #111111;
+  --bg-light: #1a1a1a;
+  --bg-lighter: #222222;
+  --bg-hover: #333333;
+  --border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Forest Theme */
+[data-theme="forest"] {
+  --bg-darkest: #0f1814;
+  --bg-dark: #12221c;
+  --bg-medium: #1a2f26;
+  --bg-light: #233e33;
+  --bg-lighter: #2c4d40;
+  --bg-hover: #365c4d;
+  --accent: #2e8b57;
+  --accent-hover: #236b43;
+  --accent-glow: rgba(46, 139, 87, 0.3);
+  --accent-gradient: linear-gradient(135deg, #3cb371, #2e8b57, #1e5c39);
+}
+
+/* Sunset Theme */
+[data-theme="sunset"] {
+  --bg-darkest: #1a0f0f;
+  --bg-dark: #2a1616;
+  --bg-medium: #3b1e1e;
+  --bg-light: #4d2626;
+  --bg-lighter: #5e2e2e;
+  --bg-hover: #6f3636;
+  --accent: #ff6b6b;
+  --accent-hover: #e04f4f;
+  --accent-glow: rgba(255, 107, 107, 0.3);
+  --accent-gradient: linear-gradient(135deg, #ff8787, #ff6b6b, #c92a2a);
+}
+
+/* Space Theme */
+[data-theme="space"] {
+  --bg-darkest: #100b1c;
+  --bg-dark: #1b122e;
+  --bg-medium: #271a42;
+  --bg-light: #342359;
+  --bg-lighter: #422d70;
+  --bg-hover: #503787;
+  --accent: #9b59b6;
+  --accent-hover: #8e44ad;
+  --accent-glow: rgba(155, 89, 182, 0.3);
+  --accent-gradient: linear-gradient(135deg, #af7ac5, #9b59b6, #8e44ad);
+}
+
+/* ===========================
    Reset & Base
    =========================== */
 *,

@@ -400,6 +400,7 @@
             <button id="tab-profile" class="auth-tab active">Profile</button>
             <button id="tab-voice-video" class="auth-tab">Voice & Video</button>
             <button id="tab-privacy" class="auth-tab">Privacy & Safety</button>
+            <button id="tab-appearance" class="auth-tab">Appearance</button>
           </div>
 
           <div id="settings-profile-panel">
@@ -461,6 +462,28 @@
                   <input type="checkbox" id="privacy-mode-toggle">
                   <span class="slider round"></span>
                 </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="settings-appearance-panel" style="display:none;">
+            <h3>Appearance</h3>
+            <div class="input-group">
+              <label>Theme</label>
+              <div class="theme-grid"
+                style="display:grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap:10px; margin-top:10px;">
+                <button class="theme-option" data-theme=""
+                  style="background:#1a1a2e; color:#fff; border:2px solid var(--accent); padding:10px; border-radius:8px; cursor:pointer;">Dark</button>
+                <button class="theme-option" data-theme="light"
+                  style="background:#f2f3f5; color:#060607; border:2px solid transparent; padding:10px; border-radius:8px; cursor:pointer;">Light</button>
+                <button class="theme-option" data-theme="midnight"
+                  style="background:#000000; color:#fff; border:2px solid #333; padding:10px; border-radius:8px; cursor:pointer;">Midnight</button>
+                <button class="theme-option" data-theme="forest"
+                  style="background:#0f1814; color:#fff; border:2px solid #2e8b57; padding:10px; border-radius:8px; cursor:pointer;">Forest</button>
+                <button class="theme-option" data-theme="sunset"
+                  style="background:#1a0f0f; color:#fff; border:2px solid #ff6b6b; padding:10px; border-radius:8px; cursor:pointer;">Sunset</button>
+                <button class="theme-option" data-theme="space"
+                  style="background:#100b1c; color:#fff; border:2px solid #9b59b6; padding:10px; border-radius:8px; cursor:pointer;">Space</button>
               </div>
             </div>
           </div>

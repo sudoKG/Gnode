@@ -76,6 +76,23 @@ let unsubMessages = null;
 let currentView = 'server'; // 'server' or 'dm'
 let openDMs = []; // [{ pub, nickname, avatar }]
 let _currentDMOpId = 0;
+let _currentTheme = localStorage.getItem('dd_theme') || '';
+
+// Apply theme immediately
+if (_currentTheme) {
+    document.body.setAttribute('data-theme', _currentTheme);
+}
+
+function setTheme(theme) {
+    _currentTheme = theme;
+    if (theme) {
+        document.body.setAttribute('data-theme', theme);
+        localStorage.setItem('dd_theme', theme);
+    } else {
+        document.body.removeAttribute('data-theme');
+        localStorage.removeItem('dd_theme');
+    }
+}
 
 // ===========================
 // DOM References
@@ -1597,8 +1614,9 @@ function openUserSettings() {
 
     // Tab switching
     // Tab switching helper
-    const tabs = [$('tab-profile'), $('tab-voice-video'), $('tab-privacy')];
-    const panels = [$('settings-profile-panel'), $('settings-voice-panel'), $('settings-privacy-panel')];
+    // Tab switching helper
+    const tabs = [$('tab-profile'), $('tab-voice-video'), $('tab-privacy'), $('tab-appearance')];
+    const panels = [$('settings-profile-panel'), $('settings-voice-panel'), $('settings-privacy-panel'), $('settings-appearance-panel')];
 
     function activateTab(index) {
         tabs.forEach((t, i) => t.classList.toggle('active', i === index));
@@ -1606,6 +1624,32 @@ function openUserSettings() {
 
         // Save button only on profile
         $('settings-save').style.display = index === 0 ? 'block' : 'none';
+
+        // Populate current theme selection when opening appearance tab
+        if (index === 3) {
+            const current = _currentTheme || '';
+            document.querySelectorAll('.theme-option').forEach(btn => {
+                if (btn.dataset.theme === current) {
+                    btn.style.borderColor = 'var(--accent)';
+                    btn.style.transform = 'scale(1.05)';
+                } else {
+                    btn.style.borderColor = 'transparent';
+                    btn.style.transform = 'scale(1)';
+                    // Re-apply special borders defined in HTML if needed? 
+                    // Actually, the HTML had inline styles. We should respect them or override them carefully.
+                    // Let's just use a class-based active state or simple border override.
+
+                    // Simple reset
+                    btn.style.border = '2px solid transparent';
+                    // Restore specific borders for dark/midnight if needed, but for now uniform is fine.
+                    if (btn.dataset.theme === 'midnight') btn.style.borderColor = '#333';
+                    if (btn.dataset.theme === '') btn.style.borderColor = 'var(--accent)'; // Default dark
+                    if (btn.dataset.theme === 'forest') btn.style.borderColor = '#2e8b57';
+                    if (btn.dataset.theme === 'sunset') btn.style.borderColor = '#ff6b6b';
+                    if (btn.dataset.theme === 'space') btn.style.borderColor = '#9b59b6';
+                }
+            });
+        }
     }
 
     $('tab-profile').onclick = () => activateTab(0);
@@ -1616,6 +1660,28 @@ function openUserSettings() {
     };
 
     $('tab-privacy').onclick = () => activateTab(2);
+
+    $('tab-appearance').onclick = () => activateTab(3);
+
+    // Theme Selection Logic
+    document.querySelectorAll('.theme-option').forEach(btn => {
+        btn.onclick = () => {
+            const theme = btn.dataset.theme;
+            setTheme(theme);
+            // Visual feedback
+            document.querySelectorAll('.theme-option').forEach(b => {
+                b.style.border = '2px solid transparent';
+                if (b.dataset.theme === 'midnight') b.style.borderColor = '#333';
+                if (b.dataset.theme === '') b.style.borderColor = 'var(--accent)';
+                if (b.dataset.theme === 'forest') b.style.borderColor = '#2e8b57';
+                if (b.dataset.theme === 'sunset') b.style.borderColor = '#ff6b6b';
+                if (b.dataset.theme === 'space') b.style.borderColor = '#9b59b6';
+                b.style.transform = 'scale(1)';
+            });
+            btn.style.border = '2px solid var(--accent)';
+            btn.style.transform = 'scale(1.05)';
+        };
+    });
 
     // Privacy Toggle Logic
     const privacyToggle = $('privacy-mode-toggle');
