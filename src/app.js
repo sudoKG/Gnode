@@ -1308,12 +1308,13 @@ function setupEventListeners() {
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, width, height);
 
-                const dataUri = canvas.toDataURL('image/jpeg', 0.8);
-                _pendingImage = dataUri;
+                const dataUri = canvas.toDataURL('image/jpeg', 0.85);
 
                 // Show preview
+                _pendingImage = dataUri;
+                const previewImg = $('preview-img');
                 const previewContainer = $('chat-upload-preview');
-                $('preview-img').src = dataUri;
+                previewImg.src = dataUri;
                 previewContainer.style.display = 'flex';
                 $('chat-input').focus();
             };
@@ -1322,9 +1323,16 @@ function setupEventListeners() {
         reader.readAsDataURL(file);
     });
 
-    $('preview-remove-btn').addEventListener('click', () => {
-        clearPendingUpload();
-    });
+    // Remove pending image
+    $('preview-remove-btn').addEventListener('click', clearPendingUpload);
+
+
+    // Window Controls
+    if (window.electronAPI) {
+        $('win-min').addEventListener('click', () => window.electronAPI.minimize());
+        $('win-max').addEventListener('click', () => window.electronAPI.maximize());
+        $('win-close').addEventListener('click', () => window.electronAPI.close());
+    }
 
     // Add server popup
     $('add-server-btn').addEventListener('click', (e) => {

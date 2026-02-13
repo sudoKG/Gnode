@@ -150,9 +150,79 @@ body {
   flex-direction: column;
 }
 
+/* Custom Title Bar */
+#title-bar {
+  height: 32px;
+  background: var(--bg-darkest);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  -webkit-app-region: drag;
+  /* Allow window dragging */
+  user-select: none;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.title-bar-drag-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  flex: 1;
+  height: 100%;
+}
+
+.app-icon {
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+}
+
+.app-title {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+
+.window-controls {
+  display: flex;
+  height: 100%;
+  -webkit-app-region: no-drag;
+  /* Buttons must be clickable */
+}
+
+.win-btn {
+  width: 36px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.1s, color 0.1s;
+}
+
+.win-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+
+.win-close:hover {
+  background: var(--danger);
+  color: white;
+}
+
 #main-app {
   display: flex;
-  height: 100vh;
+  flex: 1;
+  /* Take remaining height */
+  overflow: hidden;
+  /* Prevent body scroll, let children handle it */
   width: 100%;
 }
 
