@@ -597,6 +597,35 @@
       </div>
     </div>
 
+    <!-- IP Exposure Warning Modal -->
+    <div id="ip-warning-modal" class="modal-overlay" style="display:none; z-index: 3100;">
+      <div class="modal" style="max-width: 420px;">
+        <div class="modal-glow" style="background: radial-gradient(circle, rgba(237,66,69,0.2) 0%, transparent 70%);">
+        </div>
+        <div style="text-align: center; margin-bottom: 16px;">
+          <div style="font-size: 32px; margin-bottom: 12px;">⚠️</div>
+          <h2>P2P Security Warning</h2>
+        </div>
+        <p class="modal-subtitle" style="margin-bottom: 16px; color: var(--text-normal);">
+          Voice Chat in this app is <strong>Peer-to-Peer</strong>.
+          <br><br>
+          This means your <strong>IP Address</strong> could be visible to other participants in the voice channel.
+        </p>
+
+        <label class="role-checkbox-item"
+          style="margin-bottom: 24px; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 4px;">
+          <input type="checkbox" id="ip-warning-checkbox">
+          <span class="role-checkbox-label" style="font-size: 14px;">Don't show this again</span>
+        </label>
+
+        <div class="modal-actions">
+          <button id="ip-warning-cancel-btn" class="btn-secondary">Cancel</button>
+          <button id="ip-warning-join-btn" class="btn-primary" style="background-color: var(--danger);">Join
+            Anyway</button>
+        </div>
+      </div>
+    </div>
+
     <!-- User Profile Modal -->
     <div id="user-profile-modal" class="modal-overlay" style="display:none; z-index: 2500;">
       <div class="modal profile-modal-content">

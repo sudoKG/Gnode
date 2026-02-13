@@ -723,34 +723,64 @@ function showVoiceChannel(serverId, channelId, name) {
     } else {
         joinBtn.textContent = 'Join Voice';
         joinBtn.disabled = false;
-        joinBtn.onclick = async () => {
-            joinBtn.disabled = true;
+        joinBtn.onclick = () => {
+            const doJoin = async () => {
+                const origText = joinBtn.textContent;
+                joinBtn.disabled = true;
+                joinBtn.textContent = 'Connecting...';
 
-            // Timeout wrapper to prevent hanging forever
-            // We pass a callback to update UI status
-            const joinPromise = joinVoiceChannel(serverId, channelId, (status) => {
-                joinBtn.textContent = status;
-            });
+                // Timeout wrapper to prevent hanging forever
+                // We pass a callback to update UI status
+                const joinPromise = joinVoiceChannel(serverId, channelId, (status) => {
+                    joinBtn.textContent = status;
+                });
 
-            const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('Connection timed out')), 20000)
-            );
+                const timeoutPromise = new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('Connection timed out')), 20000)
+                );
 
-            try {
-                await Promise.race([joinPromise, timeoutPromise]);
-                joinBtn.textContent = 'Connected';
+                try {
+                    await Promise.race([joinPromise, timeoutPromise]);
+                    joinBtn.textContent = 'Connected';
 
-                // Show voice status bar
-                $('voice-status-bar').style.display = 'flex';
-                $('voice-channel-name').textContent = name;
-            } catch (err) {
-                console.error('[Voice] Join failed:', err);
-                // Extract error message for alert if possible
-                const msg = err.message || 'Connection failed';
-                alert(`Could not join voice: ${msg}`);
+                    // Show voice status bar
+                    $('voice-status-bar').style.display = 'flex';
+                    $('voice-channel-name').textContent = name;
+                } catch (err) {
+                    console.error('[Voice] Join failed:', err);
+                    // Extract error message for alert if possible
+                    const msg = err.message || 'Connection failed';
+                    alert(`Could not join voice: ${msg}`);
 
-                joinBtn.textContent = 'Retry Voice';
-                joinBtn.disabled = false;
+                    joinBtn.textContent = 'Retry Voice';
+                    joinBtn.disabled = false;
+                }
+            };
+
+            // Warning Logic
+            if (localStorage.getItem('dd_suppress_ip_warning') === 'true') {
+                doJoin();
+            } else {
+                const modal = $('ip-warning-modal');
+                const checkbox = $('ip-warning-checkbox');
+                const cancelBtn = $('ip-warning-cancel-btn');
+                const confirmBtn = $('ip-warning-join-btn');
+
+                // Reset
+                checkbox.checked = false;
+
+                // One-time handlers
+                cancelBtn.onclick = () => modal.style.display = 'none';
+
+                confirmBtn.onclick = () => {
+                    if (checkbox.checked) {
+                        localStorage.setItem('dd_suppress_ip_warning', 'true');
+                    }
+                    modal.style.display = 'none';
+                    doJoin();
+                };
+
+                modal.style.display = 'flex';
             }
         };
     }
