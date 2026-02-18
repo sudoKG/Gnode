@@ -93,14 +93,33 @@ export function updateServer(serverId, { name, icon }) {
     if (icon !== undefined) serverNode.get('icon').put(icon);
 }
 
+import { addPeer } from './gun.js';
+
 /**
  * Join a server by invite code.
- * Uses .on() with a timeout to wait for Gun.js data to sync from relay.
- * Returns a promise that resolves with { serverId, serverName } or null.
+ * Supports "CODE" or "CODE@URL" format.
+ * If URL is present, it auto-connects to that peer first.
  */
 export function joinServer(inviteCode) {
-    return new Promise((resolve) => {
-        const code = inviteCode.trim().toUpperCase();
+    return new Promise(async (resolve) => {
+        let code = inviteCode.trim();
+        let peerUrl = null;
+
+        // Parse CODE@URL
+        if (code.includes('@')) {
+            const parts = code.split('@');
+            code = parts[0];
+            peerUrl = parts[1];
+
+            if (peerUrl && peerUrl.startsWith('http')) {
+                console.log('[joinServer] Found peer URL in invite:', peerUrl);
+                addPeer(peerUrl);
+                // Wait a moment for connection? addPeer doesn't return a promise but logic is async.
+                // gun.opt happens immediately.
+            }
+        }
+
+        code = code.toUpperCase();
         let resolved = false;
 
         // Set a timeout — if data doesn't arrive in 6 seconds, fail

@@ -10,9 +10,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/styles/index.css" />
+  <link rel="stylesheet" href="/src/styles/mobile.css" />
 </head>
 
 <body>
+  <div id="mobile-menu-overlay"></div>
   <div id="app">
     <!-- Custom Title Bar -->
     <div id="title-bar">
@@ -124,7 +126,7 @@
         <p class="modal-subtitle">Paste the invite code to join</p>
         <div class="input-group">
           <label for="invite-code-input">Invite Code</label>
-          <input type="text" id="invite-code-input" placeholder="e.g. ABC123XY" maxlength="16" autocomplete="off"
+          <input type="text" id="invite-code-input" placeholder="e.g. CODE@URL" maxlength="512" autocomplete="off"
             style="text-transform: uppercase;" />
         </div>
         <div id="join-error" class="error-msg" style="display:none;"></div>
@@ -428,9 +430,32 @@
 
           <div class="auth-tabs" style="margin-bottom: 20px;">
             <button id="tab-profile" class="auth-tab active">Profile</button>
+            <button id="tab-network" class="auth-tab">Network</button>
             <button id="tab-voice-video" class="auth-tab">Voice & Video</button>
             <button id="tab-privacy" class="auth-tab">Privacy & Safety</button>
             <button id="tab-appearance" class="auth-tab">Appearance</button>
+          </div>
+
+          <div id="settings-network-panel" style="display:none;">
+            <h3>Network Settings</h3>
+            <p class="hint-text">Manage Gun.js relay nodes. Add your PC's IP here to connect from mobile on LAN.</p>
+
+            <div class="input-group">
+              <label>Add Peer URL</label>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="network-peer-input" placeholder="http://192.168.1.X:4200/gun" />
+                <button id="network-add-peer-btn" class="btn-primary" style="width:auto;">Add</button>
+              </div>
+            </div>
+
+            <div class="input-group">
+              <label>Active Peers</label>
+              <div id="network-host-list" class="roles-list" style="max-height: 200px; overflow-y: auto;">
+                <!-- Peers injected here -->
+              </div>
+            </div>
+
+            <p class="hint-text">Note: Adding or removing peers will reload the application.</p>
           </div>
 
           <div id="settings-profile-panel">
@@ -537,6 +562,14 @@
         <main id="main-content" class="main-content">
           <!-- Welcome screen (no channel selected) -->
           <div id="welcome-screen" class="welcome-screen">
+            <button id="mobile-menu-btn-welcome" class="btn-icon mobile-menu-btn"
+              style="position:absolute; top:16px; left:16px; display:none;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
             <div class="welcome-illustration">
               <svg width="120" height="120" viewBox="0 0 24 24" fill="none" stroke="url(#grad1)" stroke-width="1">
                 <defs>
@@ -556,6 +589,13 @@
           <!-- Chat area (shown when a text channel is selected) -->
           <div id="chat-area" class="chat-area" style="display:none;">
             <div id="chat-header" class="chat-header">
+              <button id="mobile-menu-btn" class="btn-icon mobile-menu-btn" style="margin-right:8px; display:none;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+              </button>
               <span class="channel-hash">#</span>
               <span id="chat-channel-name">general</span>
               <button id="members-toggle-btn" class="btn-icon-secondary" style="margin-left:auto;"

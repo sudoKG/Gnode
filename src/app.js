@@ -62,7 +62,7 @@ import {
     onDMMessages,
     sendDirectMessage
 } from './lib/dms.js';
-import { isPrivacyMode } from './lib/gun.js';
+import gun, { isPrivacyMode, addPeer, removePeer, getPeerLists } from './lib/gun.js';
 
 // ===========================
 // State
@@ -71,6 +71,7 @@ let currentServerId = null;
 let currentChannelId = null;
 let currentChannelType = null;
 let currentInviteCode = null;
+let currentConnectUrl = null; // New global for Enhanced Invite Codes
 let serverData = []; // [{ serverId, name, inviteCode }]
 let unsubMessages = null;
 let currentView = 'server'; // 'server' or 'dm'
@@ -148,6 +149,9 @@ async function init() {
     }
 }
 
+// Expose for usage
+window.showInviteModal = showInviteModal;
+
 // ... existing code ...
 
 async function startApp() {
@@ -194,7 +198,72 @@ async function startApp() {
     });
 
     console.log('[App] App started successfully');
+
+    // Auto-Publish Tunnel URL
+    // Retry a few times because localtunnel might take a moment
+    let retries = 5;
+    const fetchTunnel = () => {
+        console.log('[App] Checking tunnel status...');
+        fetch('/api/tunnel-url')
+            .then(res => res.json())
+            .then(data => {
+                if (data.url) {
+                    console.log('[App] Found Public Tunnel URL:', data.url);
+                    const gunUrl = data.url + '/gun';
+                    currentConnectUrl = gunUrl; // Store globally
+                    if (gun.user().is) {
+                        gun.user().get('profile').get('connectUrl').put(gunUrl);
+                    }
+                } else {
+                    useFallbackRelay();
+                }
+            })
+            .catch(err => {
+                console.warn('[App] Tunnel check failed (expected on Mobile/Client):', err);
+                useFallbackRelay();
+            });
+    };
+
+    function useFallbackRelay() {
+        // If we are a client (Mobile) without a tunnel, use our connected Relay
+        // This allows us to generate meaningful invite codes that point to our Home Server
+
+        // Priority: Custom Peer > Default Main Server > Heroku
+        const { custom, default: defaults } = getPeerLists();
+
+        let relay = null;
+        if (custom && custom.length > 0) {
+            relay = custom[0];
+        } else if (defaults && defaults.length > 0) {
+            // Use our baked-in default (gnode-main-server)
+            relay = defaults[0];
+        }
+
+        if (relay) {
+            console.log('[App] Using Relay for Invites:', relay);
+            currentConnectUrl = relay;
+            if (gun.user().is) {
+                gun.user().get('profile').get('connectUrl').put(relay);
+            }
+
+            // Update UI to reflect we are in Client Mode
+            const statusDiv = $('tunnel-status-display'); // We'll add this ID to the UI creation code
+            if (statusDiv) {
+                statusDiv.innerHTML = `
+                    <div style="font-weight:bold;margin-bottom:5px;">Connected Relay:</div>
+                    <div style="color:#4caf50;">${relay}</div>
+                    <div style="font-size:0.9em;opacity:0.7;">Using shared relay for invites.</div>
+                `;
+            }
+        } else {
+            console.log('[App] No Tunnel and No Relay found. Invites will be local-only.');
+        }
+    }
+
+    // Initial delay to let server start tunnel
+    setTimeout(fetchTunnel, 1000);
 }
+
 
 function updateUserBar() {
     const nickname = getNickname();
@@ -265,6 +334,15 @@ function updateVoiceStatusBarVisibility() {
     }
 }
 
+// -- Migration: One-time peer reset to enforce new default --
+if (!localStorage.getItem('migration_v1_defaults_reset')) {
+    console.log('[Migration] Clearing legacy custom peers to enforce new default.');
+    localStorage.removeItem('gnode_custom_peers');
+    localStorage.setItem('migration_v1_defaults_reset', 'true');
+    // Reload to ensure Gun picks up the clean state
+    window.location.reload();
+}
+
 async function showHome() {
     currentView = 'dm';
     currentServerId = null;
@@ -291,6 +369,7 @@ async function showHome() {
     $('chat-area').style.display = 'none';
     $('voice-area').style.display = 'none';
     $('members-sidebar').style.display = 'none';
+    updateMembersSidebarVisibility();
 }
 
 let _dmListOpId = 0;
@@ -350,6 +429,18 @@ async function renderDMList() {
         `;
         item.addEventListener('click', () => selectDM(dm));
         list.appendChild(item);
+
+        // AUTO-CONNECT: Watch for this friend's connectUrl
+        // If they are running a relay (Desktop), we want to connect to it.
+        // This allows Android (LTE) -> Desktop (Home) connection.
+        gun.user(dm.pub).get('profile').get('connectUrl').on((url) => {
+            if (url && url.startsWith('http')) {
+                // We need a way to check if we are already connected without reloading
+                // For now, we only add it if it's new.
+                // addPeer handles duplicate checks internally.
+                addPeer(url);
+            }
+        });
     });
 }
 
@@ -370,6 +461,8 @@ async function selectDM(dm) {
         unsubMessages();
         unsubMessages = null;
     }
+
+    updateMembersSidebarVisibility();
 
     // Subscribe to new DMs
     // onDMMessages streams messages one by one
@@ -1364,6 +1457,41 @@ function setupEventListeners() {
 
     $('add-server-popup').addEventListener('click', (e) => e.stopPropagation());
 
+    // Mobile Menu Logic
+    const toggleMobileMenu = () => {
+        document.body.classList.toggle('mobile-menu-open');
+    };
+
+    // Buttons
+    const mobBtn = $('mobile-menu-btn');
+    if (mobBtn) mobBtn.addEventListener('click', toggleMobileMenu);
+
+    const mobBtnWelcome = $('mobile-menu-btn-welcome');
+    if (mobBtnWelcome) mobBtnWelcome.addEventListener('click', toggleMobileMenu);
+
+    // Overlay
+    const overlay = $('mobile-menu-overlay');
+    if (overlay) overlay.addEventListener('click', () => {
+        document.body.classList.remove('mobile-menu-open');
+    });
+
+    // Close menu when a server is selected
+    // (We'll hook into selectServer logic or just add a listener to the server list?)
+    // Easier to add it to the server icons creation, or just broad delegation.
+    $('server-list').addEventListener('click', (e) => {
+        if (e.target.closest('.server-icon')) {
+            // Keep menu open? No, typically on Discord mobile, changing server keeps sidebar open.
+            // But changing channel closes it.
+        }
+    });
+
+    // Close menu when a channel is selected
+    $('channel-list').addEventListener('click', (e) => {
+        if (e.target.closest('.channel-item')) {
+            document.body.classList.remove('mobile-menu-open');
+        }
+    });
+
     // Create server
     $('popup-create-btn').addEventListener('click', () => {
         $('add-server-popup').style.display = 'none';
@@ -1662,87 +1790,304 @@ function openUserSettings() {
     // Tab switching
     // Tab switching helper
     // Tab switching helper
-    const tabs = [$('tab-profile'), $('tab-voice-video'), $('tab-privacy'), $('tab-appearance')];
-    const panels = [$('settings-profile-panel'), $('settings-voice-panel'), $('settings-privacy-panel'), $('settings-appearance-panel')];
+    // Tab switching
+    const tabs = [$('tab-profile'), $('tab-network'), $('tab-voice-video'), $('tab-privacy'), $('tab-appearance')];
+    const panels = [$('settings-profile-panel'), $('settings-network-panel'), $('settings-voice-panel'), $('settings-privacy-panel'), $('settings-appearance-panel')];
 
     function activateTab(index) {
-        tabs.forEach((t, i) => t.classList.toggle('active', i === index));
-        panels.forEach((p, i) => p.style.display = i === index ? 'block' : 'none');
+        tabs.forEach((t, i) => {
+            if (t) t.classList.toggle('active', i === index);
+        });
+        panels.forEach((p, i) => {
+            if (p) p.style.display = i === index ? 'block' : 'none';
+        });
 
-        // Save button only on profile
-        $('settings-save').style.display = index === 0 ? 'block' : 'none';
+        // Specific actions
+        if (index === 0) $('settings-save').style.display = 'block'; // Profile
+        else $('settings-save').style.display = 'none';
 
-        // Populate current theme selection when opening appearance tab
-        if (index === 3) {
+        if (index === 1) renderNetworkSettings(); // Network
+
+        // Appearance
+        if (index === 4) {
             const current = _currentTheme || '';
             document.querySelectorAll('.theme-option').forEach(btn => {
                 if (btn.dataset.theme === current) {
-                    btn.style.borderColor = 'var(--accent)';
-                    btn.style.transform = 'scale(1.05)';
-                } else {
-                    btn.style.borderColor = 'transparent';
-                    btn.style.transform = 'scale(1)';
-                    // Re-apply special borders defined in HTML if needed? 
-                    // Actually, the HTML had inline styles. We should respect them or override them carefully.
-                    // Let's just use a class-based active state or simple border override.
-
-                    // Simple reset
-                    btn.style.border = '2px solid transparent';
-                    // Restore specific borders for dark/midnight if needed, but for now uniform is fine.
-                    if (btn.dataset.theme === 'midnight') btn.style.borderColor = '#333';
-                    if (btn.dataset.theme === '') btn.style.borderColor = 'var(--accent)'; // Default dark
-                    if (btn.dataset.theme === 'forest') btn.style.borderColor = '#2e8b57';
-                    if (btn.dataset.theme === 'sunset') btn.style.borderColor = '#ff6b6b';
-                    if (btn.dataset.theme === 'space') btn.style.borderColor = '#9b59b6';
+                    btn.style.borderColor = 'var(--text-primary)';
                 }
             });
         }
     }
 
-    $('tab-profile').onclick = () => activateTab(0);
-
-    $('tab-voice-video').onclick = async () => {
-        activateTab(1);
-        await loadAudioDevices();
-    };
-
-    $('tab-privacy').onclick = () => activateTab(2);
-
-    $('tab-appearance').onclick = () => activateTab(3);
-
-    // Theme Selection Logic
-    document.querySelectorAll('.theme-option').forEach(btn => {
-        btn.onclick = () => {
-            const theme = btn.dataset.theme;
-            setTheme(theme);
-            // Visual feedback
-            document.querySelectorAll('.theme-option').forEach(b => {
-                b.style.border = '2px solid transparent';
-                if (b.dataset.theme === 'midnight') b.style.borderColor = '#333';
-                if (b.dataset.theme === '') b.style.borderColor = 'var(--accent)';
-                if (b.dataset.theme === 'forest') b.style.borderColor = '#2e8b57';
-                if (b.dataset.theme === 'sunset') b.style.borderColor = '#ff6b6b';
-                if (b.dataset.theme === 'space') b.style.borderColor = '#9b59b6';
-                b.style.transform = 'scale(1)';
-            });
-            btn.style.border = '2px solid var(--accent)';
-            btn.style.transform = 'scale(1.05)';
-        };
+    tabs.forEach((t, i) => {
+        if (t) t.onclick = () => activateTab(i);
     });
 
-    // Privacy Toggle Logic
-    const privacyToggle = $('privacy-mode-toggle');
-    privacyToggle.checked = isPrivacyMode;
-    privacyToggle.onchange = () => {
-        const newValue = privacyToggle.checked;
-        if (confirm(`Change Privacy Mode to ${newValue ? 'ENABLED' : 'DISABLED'}? \n\nApp will restart to apply changes.`)) {
-            localStorage.setItem('dd_privacy_mode', newValue);
-            location.reload();
-        } else {
-            privacyToggle.checked = !newValue; // Revert
-        }
-    };
+    activateTab(0); // Default to profile
 }
+
+// Network Settings Logic
+
+
+function renderNetworkSettings() {
+    const list = $('network-host-list');
+    if (!list) return;
+    list.innerHTML = '';
+
+    // Unified Tunnel/Connection Status UI
+    const tunnelDiv = document.createElement('div');
+    tunnelDiv.id = 'tunnel-status-display';
+    tunnelDiv.style.padding = '10px';
+    tunnelDiv.style.background = 'rgba(255,255,255,0.05)';
+    tunnelDiv.style.borderRadius = '8px';
+    tunnelDiv.style.marginBottom = '20px';
+
+    const isHost = !!window.electronAPI;
+    const activeUrl = currentConnectUrl && currentConnectUrl.includes('loca.lt') ? currentConnectUrl : null;
+
+    // Peer Stats
+    const peerCount = Object.keys(gun._.opt.peers || {}).length;
+    const peerStatusHtml = `<div style="font-size:0.8em;opacity:0.6;margin-top:4px;">Connected Relays: ${peerCount}</div>`;
+
+    if (activeUrl) {
+        tunnelDiv.innerHTML = `
+            <div style="font-weight:bold;margin-bottom:5px;">Public Server Status</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <div style="color:#4caf50;font-weight:bold;">${isHost ? 'HOSTING' : 'CONNECTED'}</div>
+                <div style="width:8px;height:8px;background:#4caf50;border-radius:50%;box-shadow:0 0 5px #4caf50;"></div>
+            </div>
+            <div style="font-size:0.9em;color:#aaa;margin-top:4px;word-break:break-all;">
+                <a href="${activeUrl}" target="_blank" style="color:#4caf50;">${activeUrl}</a>
+            </div>
+            ${peerStatusHtml}
+            ${!isHost ? `
+            <button id="test-connection-btn" class="btn-secondary btn-small" style="margin-top:8px;width:100%;">Test Connection</button>
+            <div id="connection-test-result" style="font-size:0.8em;margin-top:4px;display:none;"></div>
+            ` : ''}
+        `;
+    } else {
+        tunnelDiv.innerHTML = `
+            <div style="font-weight:bold;margin-bottom:5px;">Public Server Status</div>
+            <div style="color:#ff9800;">${isHost ? 'STARTING...' : 'CONNECTING...'}</div>
+            <div style="font-size:0.9em;opacity:0.7;">Initialising connection...</div>
+            ${peerStatusHtml}
+        `;
+    }
+    list.appendChild(tunnelDiv);
+
+    // Test Connection Logic (Mobile Only)
+    if (activeUrl && !isHost) {
+        const testBtn = tunnelDiv.querySelector('#test-connection-btn');
+        const testRes = tunnelDiv.querySelector('#connection-test-result');
+        testBtn.onclick = async () => {
+            testBtn.disabled = true;
+            testBtn.innerText = 'Testing...';
+            testRes.style.display = 'block';
+            testRes.innerText = 'Pinging server...';
+            testRes.style.color = '#aaa';
+
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+                const response = await fetch(activeUrl, {
+                    method: 'GET',
+                    signal: controller.signal,
+                    headers: { 'Bypass-Tunnel-Reminder': 'true' }
+                });
+                clearTimeout(timeoutId);
+
+                const text = await response.text();
+                if (text.includes('localtunnel') && text.includes('reminder')) {
+                    testRes.innerText = '❌ Blocked by Localtunnel Warning Page. Click the link above to open in browser & bypass.';
+                    testRes.style.color = '#ff5252';
+                } else if (response.ok || response.status === 404) {
+                    testRes.innerText = '✅ Server Reachable! (Status: ' + response.status + ')';
+                    testRes.style.color = '#4caf50';
+                } else {
+                    testRes.innerText = '⚠️ Server Error: ' + response.status;
+                    testRes.style.color = '#ff9800';
+                }
+            } catch (err) {
+                console.error(err);
+                if (err.name === 'AbortError') {
+                    testRes.innerText = '❌ Timed Out (15s). Server is slow or blocked. Try opening the link above in your browser.';
+                } else {
+                    testRes.innerText = '❌ Unreachable. ' + err.name + ': ' + err.message;
+                }
+                testRes.style.color = '#ff5252';
+            } finally {
+                testBtn.disabled = false;
+                testBtn.innerText = 'Test Connection';
+            }
+        };
+    }
+
+    // Refresh Peer Stats Interval
+    const peerInterval = setInterval(() => {
+        if (!document.getElementById('tunnel-status-display')) {
+            clearInterval(peerInterval);
+            return;
+        }
+        const pc = Object.keys(gun._.opt.peers || {}).length;
+        // Updating innerHTML is messy if user is interacting, usually we target an element.
+        // But since it's just a stat line, we can try to find it.
+        // For now, only update on full re-render or let it be static until refresh.
+    }, 5000);
+
+
+    // P2P Mesh UI
+    const configDiv = document.createElement('div');
+    configDiv.style.marginBottom = '20px';
+    configDiv.style.padding = '10px';
+    configDiv.style.background = 'rgba(255,255,255,0.05)';
+    configDiv.style.borderRadius = '8px';
+    configDiv.innerHTML = `
+        <div style="font-weight:bold;margin-bottom:8px;">Global Mesh Network 🌐</div>
+        <div style="font-size:0.8em;opacity:0.7;margin-bottom:8px;">
+            You are connected to the decentralized swarm. No servers required.
+        </div>
+        
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="font-size:0.9em;font-weight:bold;">Room:</div>
+            <div style="font-family:monospace;background:#222;padding:4px 8px;border-radius:4px;font-size:0.9em;">
+                ${localStorage.getItem('gnode_room_id') || 'gnode-global-v1'}
+            </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-size:0.9em;">Peers:</div>
+            <div id="mesh-peer-count" style="color:#aaa;font-weight:bold;">0 Peers Connected</div>
+        </div>
+
+        <div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:12px;">
+            <div style="font-size:0.8em;margin-bottom:4px;">Switch Room (Private Chat):</div>
+            <div style="display:flex;gap:8px;">
+                <input type="text" id="mesh-room-input" placeholder="Enter Room Name" style="padding:6px;border-radius:4px;border:1px solid #444;background:#111;color:#fff;flex:1;">
+                <button id="mesh-join-btn" class="btn-primary" style="width:auto;padding:6px 12px;">Join</button>
+            </div>
+        </div>
+    `;
+
+    // Only append if we have a list container (Settings View)
+    if (list) {
+        list.appendChild(configDiv);
+
+        const joinBtn = configDiv.querySelector('#mesh-join-btn');
+        const input = configDiv.querySelector('#mesh-room-input');
+
+        if (joinBtn) {
+            joinBtn.onclick = () => {
+                const room = input.value.trim();
+                if (room) {
+                    if (confirm(`Switch network to "${room}"? App will reload.`)) {
+                        localStorage.setItem('gnode_room_id', room);
+                        window.location.reload();
+                    }
+                }
+            };
+        }
+    }
+
+    const { default: defaults, custom, local } = getPeerLists();
+
+    const renderRow = (url, type) => {
+        const div = document.createElement('div');
+        div.className = 'role-item';
+        div.style.display = 'flex';
+        div.style.justifyContent = 'space-between';
+        div.style.alignItems = 'center';
+        div.style.padding = '8px';
+        div.style.marginBottom = '4px';
+        div.style.background = 'rgba(255,255,255,0.05)';
+        div.style.borderRadius = '4px';
+
+        const label = document.createElement('span');
+        label.textContent = url;
+        if (type === 'local') label.innerHTML += ' <span style="opacity:0.5; font-size:0.8em;">(Local)</span>';
+        if (type === 'default') label.innerHTML += ' <span style="opacity:0.5; font-size:0.8em;">(Default)</span>';
+
+        div.appendChild(label);
+
+        if (type === 'custom') {
+            const del = document.createElement('button');
+            del.className = 'btn-icon-secondary btn-danger-text';
+            del.innerHTML = '✕';
+            del.style.padding = '4px 8px';
+            del.onclick = () => {
+                if (confirm(`Remove peer ${url}?`)) removePeer(url);
+            };
+            div.appendChild(del);
+        }
+
+        list.appendChild(div);
+    };
+
+    renderRow(local, 'local');
+    custom.forEach(u => renderRow(u, 'custom'));
+    defaults.forEach(u => renderRow(u, 'default'));
+
+    const input = $('network-peer-input');
+    const addBtn = $('network-add-peer-btn');
+
+    if (addBtn) {
+        addBtn.onclick = () => {
+            const url = input.value.trim();
+            if (!url) return;
+            if (!url.startsWith('http')) {
+                alert('URL must start with http:// or https://');
+                return;
+            }
+            addPeer(url);
+            input.value = '';
+        };
+    }
+}
+
+
+
+$('tab-profile').onclick = () => activateTab(0);
+
+$('tab-voice-video').onclick = async () => {
+    activateTab(1);
+    await loadAudioDevices();
+};
+
+$('tab-privacy').onclick = () => activateTab(2);
+
+$('tab-appearance').onclick = () => activateTab(3);
+
+// Theme Selection Logic
+document.querySelectorAll('.theme-option').forEach(btn => {
+    btn.onclick = () => {
+        const theme = btn.dataset.theme;
+        setTheme(theme);
+        // Visual feedback
+        document.querySelectorAll('.theme-option').forEach(b => {
+            b.style.border = '2px solid transparent';
+            if (b.dataset.theme === 'midnight') b.style.borderColor = '#333';
+            if (b.dataset.theme === '') b.style.borderColor = 'var(--accent)';
+            if (b.dataset.theme === 'forest') b.style.borderColor = '#2e8b57';
+            if (b.dataset.theme === 'sunset') b.style.borderColor = '#ff6b6b';
+            if (b.dataset.theme === 'space') b.style.borderColor = '#9b59b6';
+            b.style.transform = 'scale(1)';
+        });
+        btn.style.border = '2px solid var(--accent)';
+        btn.style.transform = 'scale(1.05)';
+    };
+});
+
+// Privacy Toggle Logic
+const privacyToggle = $('privacy-mode-toggle');
+privacyToggle.checked = isPrivacyMode;
+privacyToggle.onchange = () => {
+    const newValue = privacyToggle.checked;
+    if (confirm(`Change Privacy Mode to ${newValue ? 'ENABLED' : 'DISABLED'}? \n\nApp will restart to apply changes.`)) {
+        localStorage.setItem('dd_privacy_mode', newValue);
+        location.reload();
+    } else {
+    }
+};
 
 async function loadAudioDevices() {
     const { inputs, outputs } = await getAudioDevices();
@@ -2540,7 +2885,12 @@ function showJoinServerModal() {
 }
 
 function showInviteModal(code) {
-    $('invite-code-text').textContent = code;
+    // Enhanced Invite Code: Append @URL if available
+    let displayCode = code;
+    if (currentConnectUrl) {
+        displayCode = `${code}@${currentConnectUrl}`;
+    }
+    $('invite-code-text').textContent = displayCode;
     $('copied-feedback').style.display = 'none';
     $('invite-modal').style.display = 'flex';
 }

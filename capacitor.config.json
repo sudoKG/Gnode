@@ -1,5 +1,18 @@
 {
   "appId": "com.gnode.app",
   "appName": "Gnode",
-  "webDir": "dist"
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "*.herokuapp.com",
+      "*.loca.lt",
+      "*"
+    ]
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
 }

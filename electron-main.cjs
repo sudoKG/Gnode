@@ -12,7 +12,7 @@ function createWindow() {
         width: 1280,
         height: 800,
         frame: false, // Custom title bar
-        backgroundColor: '#1a1a2e', // Default background to prevent white flash
+        backgroundColor: '#1a1a2e',
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
@@ -21,9 +21,6 @@ function createWindow() {
         autoHideMenuBar: true,
     });
 
-    // In dev, load localhost. In prod, load bundled file.
-    // For this build, we are bundling the server too, so we'll always point to localhost
-    // AFTER starting the internal server.
     win.loadURL(`http://localhost:${PORT}`);
 
     // Window Control Handlers
@@ -36,27 +33,32 @@ function createWindow() {
         }
     });
     ipcMain.on('window-close', () => win.close());
+
+    // Legacy IPC stubs for compatibility
+    ipcMain.handle('get-tunnel-config', async () => ({}));
+    ipcMain.handle('save-tunnel-config', async () => ({}));
+    ipcMain.handle('restart-tunnel', async () => ({ success: true }));
+    ipcMain.handle('get-tunnel-status', () => ({ url: null, status: 'mesh-mode' }));
 }
 
-function startServer() {
+async function startServer() {
     const expressApp = express();
     const server = http.createServer(expressApp);
 
-    // In production (packaged), static files are in resources/app/dist
-    // In dev, they are in dist
     const distPath = path.join(__dirname, 'dist');
-
     expressApp.use(express.static(distPath));
 
-    // Gun relay
-    Gun({ web: server, file: 'gun-data' });
+    // Local Gun Relay (Internal Only)
+    // This allows the renderer (Electron) to have a stable local endpoint 
+    // to attach to if needed, but Trystero handles the mesh.
+    Gun({ web: server });
 
     // Fallback
     expressApp.get('*', (req, res) => {
         res.sendFile(path.join(distPath, 'index.html'));
     });
 
-    server.listen(PORT, '0.0.0.0', () => {
+    server.listen(PORT, '0.0.0.0', async () => {
         console.log(`Internal server running on port ${PORT}`);
         createWindow();
     });
