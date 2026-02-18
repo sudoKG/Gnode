@@ -1332,7 +1332,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 2000;
   animation: fade-in 0.2s ease-out;
 }
 
@@ -1569,7 +1569,8 @@ body {
    =========================== */
 .add-server-popup {
   position: fixed;
-  z-index: 999;
+  z-index: 2100;
+  /* Ensure above mobile sidebar (1002) and modals (2000) */
   background: var(--bg-dark);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);

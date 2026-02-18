@@ -8,3 +8,5 @@ gun-data/
 *.log
 .DS_Store
 .env
+
+dist-packager*/

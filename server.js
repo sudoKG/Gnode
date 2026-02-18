@@ -72,13 +72,39 @@ function getLocalIP() {
     return 'localhost';
 }
 
+// ---------------------
+// Localtunnel (Auto-Public URL)
+// ---------------------
+import localtunnel from 'localtunnel';
+let publicUrl = null;
+
+async function startTunnel() {
+    try {
+        const tunnel = await localtunnel({ port: PORT });
+        publicUrl = tunnel.url;
+        console.log(`\n🌍 Public Tunnel Open: ${publicUrl}`);
+        console.log(`   (This URL is auto-published to Gun.js so friends can connect!)`);
+
+        tunnel.on('close', () => {
+            console.log('Tunnel closed');
+        });
+    } catch (err) {
+        console.error('Failed to start localtunnel:', err);
+    }
+}
+
+// Endpoint for frontend to get the public URL
+app.get('/api/tunnel-url', (req, res) => {
+    res.json({ url: publicUrl });
+});
+
 server.listen(PORT, '0.0.0.0', () => {
     const localIP = getLocalIP();
     console.log(`\n🚀 Gnode is running!`);
     console.log(`- GUI:     http://localhost:${PORT}`);
     console.log(`   Network: http://${localIP}:${PORT}`);
     console.log(`\n   🔗 Gun relay:   http://localhost:${PORT}/gun`);
-    console.log(`\n   🔗 Gun relay:   http://localhost:${PORT}/gun`);
-    console.log(`\n   Every user running this app is a Gun relay node.`);
-    console.log(`   Share your network URL with friends to connect!\n`);
+
+    // Start Tunnel
+    startTunnel();
 });

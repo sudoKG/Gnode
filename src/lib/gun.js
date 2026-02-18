@@ -5,46 +5,64 @@
  */
 import Gun from 'gun';
 import 'gun/sea.js';
+import { joinMesh } from './mesh.js';
 
-// Connect to:
-// 1. Local relay (same origin) — for fast local network sync
-// 2. Public relay (Gun Manhattan) — for cross-network sync
-const peers = [
-    `${window.location.origin}/gun`,
-    'https://gun-manhattan.herokuapp.com/gun',
-    'https://gun-us.herokuapp.com/gun',
-    'https://gun-eu.herokuapp.com/gun',
-    'https://peer.wallie.io/gun',
-    'https://plato.run/gun'
-];
+// Configuration
+const DEFAULT_ROOM = 'gnode-global-v1';
 
-console.log('[Gun] Connecting to relays:', peers);
-
-// Check Privacy Mode
-const isPrivacyMode = localStorage.getItem('dd_privacy_mode') === 'true';
-console.log('[Gun] Privacy Mode:', isPrivacyMode ? 'ENABLED (Relay Only)' : 'DISABLED (P2P Mesh)');
+// We still allow custom peers (HTTP Relays) as backup/hybrid mode
+let customPeers = JSON.parse(localStorage.getItem('gnode_custom_peers') || '[]');
 
 const gunOpts = {
-    peers: peers,
+    peers: customPeers, // Only use custom peers if user added them manually
     localStorage: true,
+    radisk: true, // Enable local storage persistence
+    multicast: false // We use Trystero instead of Gun's built-in multicast
 };
 
-if (isPrivacyMode) {
-    // Disable WebRTC mesh networking
-    gunOpts.radisk = false;
-    gunOpts.multicast = false;
-    // We can't fully disable WebSocket to peers if we want relay to work, 
-    // but Gun's default is to try to mesh. 
-    // Usually passing only `peers` effectively restricts it if we don't include gun/lib/webrtc.
-    // However, since we might have it bundled, we try to discourage it.
-}
-
+console.log('[Gun] Initializing P2P Node...');
 const gun = Gun(gunOpts);
 
-export { isPrivacyMode };
+// Start the P2P Mesh
+// We check if a room ID is stored, otherwise default.
+const currentRoom = localStorage.getItem('gnode_room_id') || DEFAULT_ROOM;
+joinMesh(gun, currentRoom);
+
+// Helper to switch rooms
+export const switchRoom = (roomId) => {
+    if (!roomId) return;
+    localStorage.setItem('gnode_room_id', roomId);
+    window.location.reload();
+};
+
+// Helper APIs for UI
+export const getRoomId = () => localStorage.getItem('gnode_room_id') || DEFAULT_ROOM;
+
+export const resetNetwork = () => {
+    localStorage.removeItem('gnode_room_id');
+    localStorage.removeItem('gnode_custom_peers');
+    window.location.reload();
+};
+
+export { isPrivacyMode }; // Legacy export
 
 gun.on('hi', (peer) => {
-    console.log('[Gun] Connected to relay peer:', peer.url || peer);
+    console.log('[Gun] Connected to peer:', peer.url || peer);
 });
 
 export default gun;
+
+// Legacy Wrappers for App Compatibility (can be removed later)
+const isPrivacyMode = false;
+export const addPeer = (url) => {
+    customPeers.push(url);
+    localStorage.setItem('gnode_custom_peers', JSON.stringify(customPeers));
+    window.location.reload();
+};
+export const removePeer = (url) => {
+    customPeers = customPeers.filter(p => p !== url);
+    localStorage.setItem('gnode_custom_peers', JSON.stringify(customPeers));
+    window.location.reload();
+};
+export const getPeerLists = () => ({ default: [], custom: customPeers });
+
