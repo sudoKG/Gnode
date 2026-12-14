@@ -1,27 +1,38 @@
-# gnode Android 0.4.2
+# gnode Android 0.4.3
 
 This locally signed APK is for testing community hosting over the Internet or a private LAN with the Windows desktop app. Use a test Network. You need an ARM64 Android phone or x86-64 emulator, Android 8 or newer and a current Android System WebView. The embedded native libraries use 4 KB page alignment. Compatibility on 16 KB devices is unverified.
 
 ## Try it with your desktop
 
-1. Copy **gnode-Android-0.4.2.apk** in release/android to the phone's Downloads folder by USB, then open the APK in Files. It is a development build distributed outside Google Play. For updates, install over 0.4.1, 0.4.0 or 0.3.1 without uninstalling. Check SHA256SUMS.txt in the release folder. Clearing data or uninstalling removes the phone identity. There is no mobile backup or recovery screen yet.
-2. Use mobile data, another Wi-Fi network or the same LAN. See [Internet invites](INTERNET.md) for setup. On Windows, run **gnode 0.4.2**, open or create a test Network and leave the host running. Use Standard mode. Select **Network hosting → Community hosting → Save hosting settings**. If you prefer **Trusted members**, add the phone identity after it joins.
+1. Copy **gnode-Android-0.4.3.apk** in release/android to the phone's Downloads folder by USB, then open the APK in Files. It is a development build distributed outside Google Play. For updates, install over 0.4.2, 0.4.1, 0.4.0 or 0.3.1 without uninstalling. Check SHA256SUMS.txt in the release folder. Clearing data or uninstalling removes the phone identity. There is no mobile backup or recovery screen yet.
+2. Use mobile data, another Wi-Fi network or the same LAN. See [Internet invites](INTERNET.md) for setup. On Windows, run **gnode 0.4.3**, open or create a test Network and leave the host running. Use Standard mode. Select **Network hosting → Community hosting → Save hosting settings**. If you prefer **Trusted members**, add the phone identity after it joins.
 3. For a new installation, enter a name such as **Keith Phone** and choose **Create identity**. This gives you a second member. Each device has its own keys. The phone receives new messages addressed to it after joining.
 4. On Windows, select **Invite people → Internet invites → Generate invite**. On Android, select **Scan desktop QR** and point the camera at the code, or use **Join with a link** and paste the whole gnode invitation. Confirm **Join Network**. Keep the invitation private.
 5. Send a new message from each device. Tap **Hosting → Host on this phone → Enable hosting**. Wait for **Ready to host** on Android and **1 ready** or more on Windows.
 6. Quit the Windows primary from its tray menu using **Quit and stop hosting**. Closing the window can leave it running. Wait for **Hosting here** on the phone. Send a new message while the desktop is off. Reopen Windows and check that the phone's message arrives once. Leave both apps running during synchronization.
 7. To stop volunteering, open **Hosting → Stop sharing**. For a Network created on this phone, use **Pause hosting** and **Resume hosting**. Pausing a primary can briefly disconnect other members. It stays paused until resumed.
 
+## Customize your phone and Network
+
+Open **☰** for Networks and channels on the left. Tap **Members** for the list on the right. Tap your photo at the bottom of either drawer to edit your profile. The gear opens settings, including appearance, discovery, camera and audio defaults, and storage. Before joining a Network the gear is on the home screen. Changes to your profile apply to this identity across Networks.
+
+Choose a Network photo during creation or open **☰ → Network photo** as the owner or an admin. On desktop, click the Network title. Use a primary running 0.4.3 for changes. Gnode crops a square preview locally, sends it to the Network and includes it in the signed hosting snapshot. Members can see these pictures. No image hosting account is needed.
+
+Use **…** beside a sent message to reply or react. You can edit or delete your own messages. Tap an existing reaction to toggle it or a poll option to vote.
+
 ## Join a voice or video call
 
-1. On Windows 0.4.2, select **Lounge**. Turn on **Camera** to share video.
+1. On Windows 0.4.3, select **Lounge**. Turn on **Camera** to share video.
 2. In the same Network on Android, tap **Join voice or video · Lounge**. You can also tap the phone in the chat header or choose a voice channel under **☰ → Voice & video**. For a private call, open a direct message and tap the phone.
 3. Choose **Join voice** for microphone only or **Join video** for microphone and camera. Grant Android access when prompted. If you previously denied access, check Android **Settings → Apps → gnode → Permissions**.
-4. Use the call bar to mute, deafen, toggle the camera or disconnect. Swipe across the tiles to see more people. Text chat remains available. Keep the app visible. Backgrounding the app or switching Networks ends the call.
+4. Use the call bar to mute, deafen, toggle the camera or disconnect. Swipe across the tiles to see more people. You can browse other Networks while still in the call. The voice channel drawer lists participants with their profile pictures.
+5. Allow notifications for the ongoing call controls. Switch apps or lock your screen. Voice stays connected and your microphone stays active unless muted or deafened. Your camera turns off for privacy. Tap the notification to return, then turn the camera back on if desired. Expand the notification for **Hang up**. Ending a call stops its microphone service and releases its wake lock. Community hosting has a separate service and permission flow.
 
-Standard calls try direct WebRTC first. Peers may see your IP address. When the direct route stalls, updated clients try sending encrypted call packets through the current Network host after about four seconds. Look for **Trying host** and then **Via host**. Update both callers and the active host to 0.4.2, leave the optional server blank and rejoin the call. An existing chat connection is enough. You do not need a new invitation.
+An active call uses battery and data. Force-stopping gnode, removing the task, device power management or loss of connectivity may end it. The call notification does not provide incoming call alerts when gnode is closed.
 
-The host uses extra bandwidth and can see traffic timing and volume. Congestion can delay calls. If necessary, configure an independently operated TURN service in **Optional STUN or TURN server** on Android and **Settings → Voice** on desktop, then rejoin. Android keeps those settings for this session.
+Standard calls try direct WebRTC first. Peers may see your IP address. When the direct route stalls, updated clients try sending encrypted call packets through the current Network host after about four seconds. Look for **Trying host** and then **Via host**. Update both callers and the active host to 0.4.3, leave the optional server blank and rejoin the call. An existing chat connection is enough. You do not need a new invitation.
+
+The host uses extra bandwidth and can see traffic timing and volume. Congestion can delay calls. If necessary, configure an independently operated TURN service in **Optional STUN or TURN server** on Android and **Settings → Voice** on desktop, then rejoin. Call options last for this session. To save defaults on your phone, use **Settings → Voice & video**. Credentials are stored in the local encrypted vault.
 
 ## What stays online
 
@@ -29,13 +40,15 @@ An existing member must volunteer and synchronize first. Clients need a cached, 
 
 This build runs a foreground service for hosting, with an optional Android notification. Android battery restrictions, sleep, Wi-Fi changes or force-stopping the app can interrupt it. Keep the phone awake for the first trial. If the phone stays on **Finding the host**, check that **Internet invites** is on and the host shows **Discovery active**, then generate a fresh invite. See [relay fallback](INTERNET.md) if UDP is blocked. Guest Wi-Fi isolation or a stale invitation address can prevent direct connections. Try a new invite after a network change.
 
-Android supports voice and video calls, text channels, DMs, offline queues, local history, Network creation and member hosting. Android tries direct TCP, opt-in HyperDHT and an optional operator-run relay, with Noise authentication. Sharing the phone screen, background calls, attachment transfer UI, advanced administration and Tor modes are outside this build. It uses the older Node.js Mobile 18.20.4 runtime. Treat this as a test release and use non-sensitive data.
+Android supports voice and video calls, text channels, DMs, offline queues, local history, Network creation and member hosting. Android tries direct TCP, opt-in HyperDHT and an optional operator-run relay, with Noise authentication. Sharing the phone screen, mobile backup and restore, attachment transfer UI, advanced administration and Tor modes are outside this build. It uses the older Node.js Mobile 18.20.4 runtime. Treat this as a test release and use non-sensitive data.
 
 ## Verification
 
+The 0.4.3 APK updated a 0.4.2 emulator identity in place. Run `node test/android-call.cjs --host-only --background` with the unpacked Windows build and a disposable Android emulator on port 5574. Grant microphone, notification and camera access for the test. Join with video, let the test move to Home, sleep, wake and reopen, then hang up from the notification. The test verifies continued inbound audio packets on Windows and call service cleanup. It uses simulated devices.
+
 The 0.4.2 APK updated a 0.4.1 emulator profile in place. With direct routes suppressed by the test, Android showed **Via host** and exchanged audio and video with the packaged Windows app. Use `node test/android-call.cjs --host-only` for this test. The emulator and Windows ran on the same machine. Physical carrier networks remain unverified.
 
-The Android 16 emulator and Windows 0.4.0 exchanged audio and video using simulated devices. The desktop decoded camera frames, received audio packets and received remote reports for both outgoing tracks. Run `node test/android-call.cjs` with a disposable emulator on port 5574, a test identity and the unpacked 0.4.2 Windows release. Accept the invitation, join with video and disconnect when prompted. Physical microphones, audio quality, independent cellular networks and TURN still need testing.
+The Android 16 emulator and Windows 0.4.0 exchanged audio and video using simulated devices. The desktop decoded camera frames, received audio packets and received remote reports for both outgoing tracks. Run `node test/android-call.cjs` with a disposable emulator on port 5574, a test identity and the unpacked 0.4.3 Windows release. Accept the invitation, join with video and disconnect when prompted. Physical microphones, audio quality, independent cellular networks and TURN still need testing.
 
 The 0.4.0 APK updated the previous emulator installation in place. With all direct addresses omitted from the test invite, an Android 16 emulator used public discovery to join, reply, take over and return a message to the desktop. A separate test verified relay fallback. The devices shared a PC. Independent ISPs and physical Android hardware remain untested.
 

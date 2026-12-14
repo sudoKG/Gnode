@@ -41,6 +41,37 @@ async function setup(t) {
   const room = h.m.channels[0].id
   return { a, b, c, d, h, hostdb, client, room, start }
 }
+test('Network photos require admin permission and survive community handoff', async (t) => {
+  const { a, b, d, h, start } = await setup(t)
+  // A solid 160 x 160 WebP. The host suite runs without platform image libraries.
+  const photo =
+    'data:image/webp;base64,UklGRiQAAABXRUJQVlA4TBcAAAAvn8AnAAfQkU60qP8BAEX6/58i+p/6AQA='
+  await assert.rejects(b.request('networkPhoto', { photo }), /permission/)
+  await assert.rejects(
+    a.request('networkPhoto', { photo: photo.slice(0, -6), name: 'Invalid' }),
+    /valid Network photo/,
+  )
+  assert.equal(h.m.name, 'Shared')
+  await a.request('networkPhoto', { photo, name: 'New name' })
+  await wait(() => d.meta.photo === photo && d.meta.name === 'New name')
+  await a.request('networkPhoto', { photo: '' })
+  await wait(() => d.meta.photo === '')
+  await a.request('hosting', { mode: 'community', allowed: [] })
+  await wait(() => b.meta.sharing.mode === 'community')
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.proof)
+  await a.request('networkPhoto', { photo })
+  await wait(
+    () =>
+      d.pool.proof?.data.photo === photo && b.pool.proof?.data.photo === photo,
+  )
+  await a.stop()
+  await h.stop()
+  await wait(() => d.status === 'Connected' && d.meta.standby === b.me)
+  assert.equal(d.meta.photo, photo)
+  const restarted = await start()
+  assert.equal(restarted.m.photo, photo)
+})
 test('synchronized members take two turns hosting, keep DMs private, reconcile and rejoin primary', async (t) => {
   const { a, b, c, d, h, room, start, client } = await setup(t)
   await assert.rejects(b.pool.volunteer(true), /permission/)

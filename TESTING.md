@@ -1,6 +1,14 @@
-# Test record • 2026-12-13
+# Test record • 2026-12-14
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
+
+## 0.4.3 • Android and Windows
+
+- All 23 Windows integration tests passed, including profile storage, a call while switching Networks, photo permissions and signed handoff. The standalone host test passed.
+- Packaged Windows profiles passed Network photo upload, member display and removal, chat and attachments, two-way video, audio, screen sharing and restart. Three profiles verified call recovery on a volunteer after a forced primary exit and again on return. The portable build, disposable 0.2.0 profile upgrade and renderer recovery tests passed. A local 0.4.2 installation was updated to 0.4.3 and reopened its previous hosting ports.
+- The Android bundle passed profile editing, settings, both drawers, Network photo creation and removal, replies, reactions, edits, deletion and poll voting in headless Edge.
+- Android 16 on a disposable x86-64 emulator retained its identity when updating from 0.4.2. The packaged Windows test forced encrypted media through a local Network host. Windows received audio and decoded video. Audio packets continued across Home, screen off and wake. The camera stopped on Home. Switching to a disconnected Network kept the original call. Hanging up from the notification ended the remote connection and stopped the Android call service.
+- This test used simulated media on one PC. It did not measure physical microphone quality, prolonged sleep, carrier switching, or battery use on a real phone.
 
 ## 0.4.0 • Internet invitations
 

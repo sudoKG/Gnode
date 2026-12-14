@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3 • Background calls and mobile profiles
+
+- Android calls keep voice connected when switching apps, locking the phone or browsing other Networks. The camera turns off in the background. The ongoing notification lets you return or hang up.
+- Added Network photos on Windows and Android with administrator controls and signed community handoff. Update the primary host to change a photo.
+- Added Android side drawers, profile photos in voice rosters, editable profiles, appearance, connection, call and storage settings.
+- Added replies, edits, deletion, reactions and poll voting on Android.
+
 ## 0.4.2 • Calls across networks
 
 - Added automatic encrypted media forwarding through the current primary or volunteer for Standard calls when direct WebRTC stalls. Update both callers and the active host.

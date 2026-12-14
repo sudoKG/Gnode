@@ -32,6 +32,7 @@ import {
 import { api, on, Icon, Avatar, Welcome, safe, notice } from './shared'
 import { Dialogs, toggle } from './dialogs'
 import { Call } from './call'
+import { NetworkIcon } from './photo'
 import { Chat } from './chat'
 import './style.css'
 const icons = {
@@ -212,9 +213,18 @@ function App() {
                 className={'network ' + (n === net ? 'current' : '')}
                 key={n.key}
                 title={n.meta?.name || n.key}
+                aria-label={n.meta?.name || n.key}
                 onClick={() => choose(n.key)}
               >
-                {n.meta?.name.slice(0, 2).toUpperCase() || '…'}
+                {n.meta?.photo ? (
+                  <NetworkIcon
+                    photo={n.meta.photo}
+                    name={n.meta.name}
+                    size={46}
+                  />
+                ) : (
+                  n.meta?.name.slice(0, 2).toUpperCase() || '…'
+                )}
                 {Object.keys(unread).some(
                   (k) => k.startsWith(n.key) && unread[k],
                 ) && <i />}
@@ -227,7 +237,12 @@ function App() {
               className="networkTitle"
               onClick={() => open(m ? 'network' : 'settings')}
             >
-              <strong>{m?.name || 'Network'}</strong>
+              {m?.photo && (
+                <NetworkIcon photo={m.photo} name={m.name} size={30} />
+              )}
+              <strong className="grow" style={{ textAlign: 'left' }}>
+                {m?.name || 'Network'}
+              </strong>
               <ChevronDown size={18} />
             </button>
             <div className="sideBody">

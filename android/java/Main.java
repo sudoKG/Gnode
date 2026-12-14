@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -16,10 +17,11 @@ import org.json.JSONObject;
 
 public final class Main extends Activity {
     private WebView web;
-    private boolean ready,visible;
+    private boolean ready,visible,calling,protectedCall;
     private static boolean serving;
     private String invite;
     private PermissionRequest pending;
+    private ValueCallback<Uri[]> photoChoice;
     private static final String ROOT="https://gnode.invalid/";
     private static final Map<String,String> ASSETS = new HashMap<>();
     static {
@@ -80,6 +82,15 @@ public final class Main extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if(!visible || !(ROOT+"index.html").equals(web.getUrl()) || photoChoice!=null)return false;
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});
+                photoChoice=callback;
+                try { startActivityForResult(pick,12); }
+                catch(ActivityNotFoundException e){photoChoice=null;callback.onReceiveValue(null);}
+                return true;
+            }
             @Override public void onPermissionRequest(PermissionRequest p){
                 if(!visible || pending!=null || !"https://gnode.invalid".equals(p.getOrigin().toString().replaceFirst("/$",""))
                    || p.getResources().length!=1){
@@ -104,6 +115,14 @@ public final class Main extends Activity {
         setContentView(frame);
         receive(getIntent());
         web.loadUrl(ROOT+"index.html");
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data) {
+        super.onActivityResult(code,result,data);
+        if(code!=12 || photoChoice==null)return;
+        ValueCallback<Uri[]> callback=photoChoice;
+        photoChoice=null;
+        Uri uri=result==RESULT_OK && data!=null ? data.getData() : null;
+        callback.onReceiveValue(uri!=null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
         if(code==10&&pending!=null){
@@ -131,6 +150,7 @@ public final class Main extends Activity {
     @Override public void onResume(){
         super.onResume();
         visible=true;
+        if(calling)protectCall();
         if(ready)Engine.post("{\"op\":\"refresh\"}");
     }
     @Override public void onPause(){
@@ -139,10 +159,13 @@ public final class Main extends Activity {
         super.onPause();
     }
     @Override public void onStop(){
-        if(ready)web.evaluateJavascript("window.endCall?.()",null);
+        if(ready)web.evaluateJavascript("window.dispatchEvent(new Event('background'))",null);
+        if(calling&&!protectedCall)Engine.hangUp();
         super.onStop();
     }
     @Override public void onDestroy(){
+        stopCallService();
+        if(photoChoice!=null){photoChoice.onReceiveValue(null);photoChoice=null;}
         if(pending!=null){pending.deny();pending=null;}
         Engine.post("{\"op\":\"leaveCalls\"}");
         ready=false;
@@ -160,9 +183,42 @@ public final class Main extends Activity {
             web.evaluateJavascript("window.receive?.(JSON.parse("+JSONObject.quote(data)+"))",null);
         });
     }
+    private void askNotifications(){
+        if(visible&&pending==null&&Build.VERSION.SDK_INT>=33
+            &&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
+            &&!getPreferences(0).getBoolean("asked",false)){
+            getPreferences(0).edit().putBoolean("asked",true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},11);
+        }
+    }
+    private void protectCall(){
+        if(!visible||protectedCall)return;
+        try {
+            startForegroundService(new Intent(this,CallService.class));
+            protectedCall=true;
+        } catch(RuntimeException e){
+            deliver("{\"notice\":\"Background audio unavailable. Keep gnode open for this call.\"}");
+        }
+    }
+    private void stopCallService(){
+        calling=false;
+        protectedCall=false;
+        stopService(new Intent(this,CallService.class));
+    }
     private final class Bridge {
+        @JavascriptInterface public void notifications(){runOnUiThread(Main.this::askNotifications);}
+        @JavascriptInterface public void calling(boolean on){
+            runOnUiThread(()->{
+                if(isDestroyed()||!ready)return;
+                calling=on;
+                if(on)protectCall();
+                else stopCallService();
+            });
+        }
         @JavascriptInterface public void send(String json){Engine.post(json);}
         @JavascriptInterface public void copy(String link){
+            if(link!=null&&link.matches("[A-Za-z0-9_-]{43}"))
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("gnode public key",link));
             if(link!=null&&link.matches("gnode://join/[A-Za-z0-9_-]{1,4080}"))
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("gnode invite",link));
         }
@@ -176,11 +232,7 @@ public final class Main extends Activity {
                         deliver("{\"notice\":\"Keep the app open. Background hosting unavailable.\"}");
                         return;
                     }
-                    if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
-                        && !getPreferences(0).getBoolean("asked",false)){
-                        getPreferences(0).edit().putBoolean("asked",true).apply();
-                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},11);
-                    }
+                    askNotifications();
                 } else stopService(service);
                 serving=on;
             });

@@ -46,6 +46,21 @@ class MobileStore {
   del(k) {
     fs.rmSync(this.slot(k), { force: true })
   }
+  usage() {
+    let bytes = 0,
+      events = 0
+    for (const entry of fs.readdirSync(this.root, { withFileTypes: true })) {
+      const file = path.join(this.root, entry.name)
+      if (entry.isFile()) bytes += fs.statSync(file).size
+      else if (entry.isDirectory() && entry.name.startsWith('e-')) {
+        for (const row of fs.readdirSync(file)) {
+          bytes += fs.statSync(path.join(file, row)).size
+          events++
+        }
+      }
+    }
+    return { bytes, events }
+  }
   table(scope) {
     if (this.index.has(scope)) return this.index.get(scope)
     const dir = path.join(this.root, 'e-' + hash(scope))

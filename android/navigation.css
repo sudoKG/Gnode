@@ -1,0 +1,494 @@
+:root {
+  --surface: #161c26;
+  --base: #0f1219;
+  --text: #f3f6fd;
+  --accent: var(--cyan);
+  --on-accent: #0c2430;
+}
+:root[data-accent='green'] {
+  --cyan: #70efbf;
+}
+:root[data-accent='purple'] {
+  --cyan: #c1a8ff;
+}
+:root[data-accent='amber'] {
+  --cyan: #ffc285;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --base: #f6f8fc;
+  --text: #182235;
+  --surface: white;
+  --line: #dde2ec;
+  --tile: #edf1f7;
+  --muted: #53617a;
+  --cyan: #006d8d;
+  --on-accent: white;
+  --green: #157351;
+  --tint: #d8ecf5;
+}
+:root[data-theme='light'][data-accent='green'] {
+  --cyan: #047553;
+}
+:root[data-theme='light'][data-accent='purple'] {
+  --cyan: #7344b9;
+}
+:root[data-theme='light'][data-accent='amber'] {
+  --cyan: #9b4d08;
+}
+:root[data-theme='contrast'] {
+  --base: black;
+  --surface: black;
+  --tile: #121212;
+  --line: #a4a4a4;
+  --muted: #e2e2e2;
+  --text: white;
+}
+body {
+  color: var(--text);
+  background: var(--base);
+}
+header,
+aside,
+.call,
+.settingsScreen,
+.settingsSave {
+  background: var(--surface);
+}
+input,
+textarea,
+select,
+.secondary,
+.host,
+.identity,
+.row.accountRow,
+.example {
+  color: var(--text);
+  background: var(--tile);
+  border-color: var(--line);
+}
+label,
+header > button,
+.network b,
+.copy,
+.row svg {
+  color: var(--text);
+}
+.primary,
+form button,
+.callbar .active,
+.photoFrame svg {
+  color: var(--on-accent);
+}
+.primary:active {
+  background: var(--cyan);
+}
+.copy {
+  font-size: var(--message-size, 15px);
+  overflow-wrap: anywhere;
+}
+.authorPhoto {
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 50%;
+}
+.messageOptions {
+  float: right;
+  min-height: 36px;
+  margin: -8px -7px 0 0;
+  color: var(--muted);
+}
+.quickReactions,
+.replying {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.quickReactions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.quickReactions button,
+.reaction,
+.pollOption {
+  padding: 4px 9px;
+  background: var(--tile);
+  border: 1px solid var(--line);
+  font-size: 18px;
+  min-width: 38px;
+}
+.reaction,
+.pollOption {
+  font-size: 14px;
+  margin: 6px 5px 0 0;
+  overflow-wrap: anywhere;
+}
+.reaction {
+  display: inline-flex;
+  min-height: 34px;
+}
+.pollOption {
+  width: 100%;
+}
+.reaction[aria-pressed='true'],
+.pollOption[aria-pressed='true'],
+.quickReactions button[aria-pressed='true'] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+.excerpt,
+.quoted {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.quoted {
+  margin: 6px 0;
+  -webkit-line-clamp: 1;
+  border-left: 2px solid var(--muted);
+  padding-left: 7px;
+}
+.quoted svg {
+  height: 14px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.replying {
+  padding: 0 12px 0 20px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+.compact article {
+  padding-block: 5px;
+  gap: 8px;
+}
+.compact article .copy,
+.dense .copy {
+  margin: 0;
+}
+.compact article .avatar,
+.dense .avatar {
+  width: 29px;
+  height: 29px;
+  font-size: 12px;
+}
+[data-theme='light'] .status.online {
+  background: #d8f5e7;
+}
+[data-theme='light'] .row.chosen,
+[data-theme='light'] .ring,
+[data-theme='light'] .big,
+[data-theme='light'] .hicon {
+  background: var(--tint);
+  color: var(--cyan);
+}
+[data-theme='light'] .danger,
+[data-theme='light'] .warn {
+  color: #ab2335;
+}
+[data-theme='light'] .bar button {
+  background: var(--tile);
+}
+[data-theme='light'] .callbar button:not(.active) {
+  color: white;
+}
+[data-theme='light'] .tiletools {
+  color: white;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.avatar i {
+  border-color: var(--surface);
+}
+.avatar i.idle {
+  background: #e9af47;
+}
+.avatar i.busy {
+  background: #fc687b;
+}
+.avatar i.offline {
+  display: none;
+}
+.headerPhoto {
+  padding: 0;
+  min-width: 34px;
+  margin-right: 4px;
+}
+.startSettings {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.scrim {
+  z-index: 3;
+}
+.scrim.left,
+.scrim.right {
+  align-items: stretch;
+}
+.scrim.right {
+  justify-content: flex-end;
+}
+.scrim.left aside,
+.scrim.right aside {
+  width: min(88%, 380px);
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 0 45px #0006;
+}
+.scrim.left aside {
+  border-radius: 0 20px 20px 0;
+  --enter: -100%;
+}
+.scrim.right aside {
+  border-radius: 20px 0 0 20px;
+  --enter: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduced) .scrim:is(.left, .right) aside {
+    animation: slideDrawer 0.21s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+@keyframes slideDrawer {
+  from {
+    transform: translateX(var(--enter));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.scrim:is(.left, .right) .bar {
+  margin: 0;
+  padding: 10px 14px 10px 19px;
+  border-bottom: 1px solid var(--line);
+}
+.drawerBody {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  min-height: 0;
+}
+.drawerBody > label {
+  color: var(--muted);
+  margin: 21px 9px 7px;
+  font-size: 12px;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+.drawerBody .row,
+.drawerFoot .row {
+  gap: 11px;
+}
+.drawerBody .row svg,
+.drawerFoot svg {
+  color: var(--muted);
+}
+.drawerBody .row.accent svg {
+  color: var(--cyan);
+}
+.drawerFoot,
+.memberRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.drawerFoot {
+  border-top: 1px solid var(--line);
+  background: var(--base);
+  padding: 4px 12px;
+}
+.drawerFoot .row,
+.memberRow .row {
+  flex: 1;
+  min-width: 0;
+}
+.memberRow > button:last-child:not(.row) {
+  color: var(--muted);
+}
+.voiceGroup .row:disabled {
+  opacity: 1;
+}
+.voiceGroup .row small {
+  color: var(--green);
+}
+.voicePerson {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 12px 5px 38px;
+  min-height: 44px;
+  position: relative;
+  font-size: 14px;
+  font-weight: 500;
+}
+.voicePerson:before {
+  content: '';
+  position: absolute;
+  left: 20px;
+  top: -3px;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+.voicePerson:last-child:before {
+  bottom: 50%;
+  width: 11px;
+  border-bottom: 1px solid var(--line);
+  border-bottom-left-radius: 9px;
+}
+.voicePerson .avatar {
+  width: 31px;
+  height: 31px;
+  font-size: 12px;
+}
+.callRoster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.callRoster > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: var(--tile);
+  padding: 5px 12px 5px 5px;
+  border-radius: 26px;
+  margin-bottom: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.callRoster .avatar {
+  width: 29px;
+  height: 29px;
+  font-size: 12px;
+}
+.settingsScreen {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 max(20px, calc((100% - 540px) / 2)) 18px;
+}
+.settingsScreen .bar {
+  margin-bottom: 16px;
+}
+.settingsScreen .bar button:first-child {
+  background: transparent;
+}
+.settingsScreen .bar h2 {
+  flex: 1;
+}
+.settingsLink {
+  min-height: 62px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.settingsLink svg:first-child {
+  color: var(--cyan);
+}
+.settingsLink svg:last-child {
+  width: 17px;
+  color: var(--muted);
+}
+.settingsScreen select {
+  display: block;
+  width: 100%;
+  border-radius: 13px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  font: 400 16px Inter;
+  margin: 10px 0;
+}
+.settingsScreen code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  padding: 14px;
+  border-radius: 13px;
+  background: var(--tile);
+}
+.settingsScreen .switch {
+  min-height: 44px;
+}
+.settingsScreen .version {
+  margin: 26px 0;
+  justify-content: center;
+}
+.settingsSave {
+  position: sticky;
+  bottom: -18px;
+  padding: 6px 0;
+  z-index: 1;
+}
+.accountRow {
+  padding: 18px;
+  gap: 14px;
+  margin-bottom: 13px;
+}
+.accountRow .avatar {
+  width: 60px;
+  height: 60px;
+  font-size: 20px;
+}
+.accountRow b {
+  font-size: 19px;
+}
+.accountRow small {
+  margin-top: 3px;
+  font-weight: 500;
+}
+.identityQR {
+  display: block;
+  margin: 10px auto;
+  width: 200px;
+  max-width: 100%;
+}
+.example {
+  padding: 14px;
+  border-radius: 16px;
+  margin-top: 18px;
+}
+.photoPicker {
+  margin: 6px 0 20px;
+}
+.photoPicker .photoPick {
+  padding: 0;
+}
+.photoPicker .photoRemove {
+  margin-left: auto;
+}
+.settingsScreen .photoPicker {
+  margin: 12px 0 22px;
+}
+.settingsScreen p {
+  font-size: 14px;
+}
+@media (max-width: 370px) {
+  .photoPicker .photoPick {
+    gap: 10px;
+  }
+  .headerPhoto {
+    margin: 0;
+  }
+  header {
+    gap: 1px;
+    padding-inline: 2px;
+  }
+}

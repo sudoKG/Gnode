@@ -224,7 +224,7 @@ async function command(_event, op, a = {}) {
         bridge: a.internet && prefs.mode === 'standard' ? a.bridge?.trim() : '',
         bootstrap: prefs.bootstrap,
       }
-      const h = new Host(db, opts)
+      const h = new Host(db, opts, a.photo)
       h.onRouting = update
       await h.start()
       hosts.set(h.key, h)

@@ -99,6 +99,57 @@ test('phone primary pauses and resumes, queued messages return, private replies 
   assert(state.serving)
 })
 
+test('mobile settings stay local and call membership survives switching Networks', async (t) => {
+  const db = storage()
+  let s
+  const phone = new Peer(db, (d) => {
+    if (d.state) s = d.state
+  })
+  t.after(async () => {
+    for (const c of phone.clients.values()) await c.stop()
+    for (const h of phone.hosts.values()) await h.stop()
+  })
+  const run = (op, args = {}) => phone.run({ op, ...args })
+  await run('identity', { name: 'Phone' })
+  await run('create', { name: 'One' })
+  await wait(() => s.status === 'Connected')
+  const key = s.key,
+    room = s.voiceChannels[0].id
+  await run('profile', {
+    account: {
+      name: 'New name',
+      status: 'Hello',
+      pronouns: 'they',
+      presence: 'idle',
+    },
+  })
+  await wait(() => s.people[0].status === 'Hello')
+  await run('settings', {
+    settings: {
+      theme: 'light',
+      compact: true,
+      turnPass: 'test-secret',
+      size: '17',
+    },
+  })
+  await assert.rejects(run('settings', { settings: { ice: 'invalid' } }))
+  const disk = new MobileStore(db.root, db.key)
+  assert.equal(disk.get('identity').profile.name, 'New name')
+  assert.equal(disk.get('mobilePrefs').theme, 'light')
+  assert(!fs.readFileSync(db.slot('mobilePrefs')).includes('test-secret'))
+  assert(!JSON.stringify(phone.hosts.get(key).m).includes('test-secret'))
+  await run('voice', { key, room })
+  await wait(() => s.people[0].voice === room)
+  await run('create', { name: 'Two' })
+  await wait(() => s.network === 'Two' && s.status === 'Connected')
+  assert.equal(s.otherCall.key, key)
+  assert.equal(s.otherCall.meta.members[s.me].voice, room)
+  await run('voice', { key })
+  await wait(
+    () => !s.otherCall && !phone.clients.get(key).meta.members[s.me].voice,
+  )
+})
+
 test('Android and desktop join voice and DM calls and exchange ephemeral signals', async (t) => {
   let state, url, received
   const phone = new Peer(storage(), (d) => {

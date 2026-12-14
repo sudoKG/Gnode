@@ -2,7 +2,7 @@ const Client = require('../core/client.cjs')
 const Host = require('../core/host.cjs')
 const { parse, address } = require('../core/transport.cjs')
 const { id, newSeed, check } = require('../core/crypto.cjs')
-const { profile, audience } = require('../core/rules.cjs')
+const { profile, audience, admin, field } = require('../core/rules.cjs')
 const { eligible } = require('../core/hosting.cjs')
 
 class Peer {
@@ -12,6 +12,7 @@ class Peer {
     this.clients = new Map()
     this.hosts = new Map()
     this.identity = db.get('identity')
+    this.prefs = db.get('mobilePrefs') || {}
     this.routes = db.get('routes') || []
     this.selected = db.get('selected') || {}
     this.limit = 80
@@ -61,15 +62,39 @@ class Peer {
     const c = this.clients.get(key) || this.clients.values().next().value
     const state = {
       name: this.identity?.profile.name,
+      profile: this.identity?.profile,
+      prefs: this.prefs,
       me: this.identity && id(this.identity.seed),
       networks: [...this.clients.values()].map((x) => ({
         key: x.key,
         name: x.meta?.name || 'Joining Network',
+        photo: x.meta?.photo || '',
         status: x.status,
+        via: x.via,
+        pending: x.pending.length,
+        local: !!x.route.local,
+        publicDht: !!x.route.publicDht,
+        internet: !!x.prefs.internet,
       })),
       serving: [...this.clients.values()].some(
         (x) => x.pool.report.enabled || this.hosts.has(x.key),
       ),
+    }
+    const call = this.clients.get(this.callKey)
+    if (call && call !== c) {
+      // Keep signaling and the roster tied to the call while reading another Network.
+      state.otherCall = {
+        key: call.key,
+        status: call.status,
+        meta: {
+          channels: call.meta?.channels.filter((x) => x.type === 'voice') || [],
+          members: Object.fromEntries(
+            Object.entries(call.meta?.members || {}).map(
+              ([id, { name, avatar, voice }]) => [id, { name, avatar, voice }],
+            ),
+          ),
+        },
+      }
     }
     if (c) {
       const h = this.hosts.get(c.key)
@@ -98,6 +123,11 @@ class Peer {
       const people = Object.entries(m?.members || {}).map(([id, u]) => ({
         id,
         name: u.name,
+        avatar: u.avatar,
+        pronouns: u.pronouns,
+        bio: u.bio,
+        status: u.status,
+        presence: u.presence,
         online: u.presence !== 'offline',
         voice: u.voice,
         role: u.role,
@@ -105,6 +135,7 @@ class Peer {
       Object.assign(state, {
         key: c.key,
         network: m?.name,
+        canEditPhoto: !!(m && !m.standby && admin(m, c.me)),
         status: c.status,
         via: c.via,
         internet: c.route.local ? !!c.route.local.internet : !!c.prefs.internet,
@@ -137,6 +168,9 @@ class Peer {
           text: x.text,
           file: x.file?.name,
           edited: x.edited,
+          reply: x.reply,
+          poll: x.poll,
+          votes: x.votes,
           reactions: x.reactions,
         })),
       })
@@ -152,26 +186,78 @@ class Peer {
     link,
     on,
     uid,
+    index,
+    reply,
     internet,
     bridge,
     to,
     value,
     localIce,
+    photo,
+    account,
+    settings,
   }) {
     const c = this.clients.get(key)
     if (op === 'leaveCalls') {
+      this.callKey = null
       for (const client of this.clients.values())
         if (client.meta?.members[client.me]?.voice)
           client.request('voice').catch(() => {})
       return
     }
     if (op === 'refresh') return this.emit()
+    if (op === 'stats') {
+      this.send({ storage: this.db.usage() })
+      return
+    }
     if (op === 'identity') {
       check(!this.identity, 'An identity already exists')
       this.identity = { seed: newSeed(), profile: profile({ name }) }
       this.db.set('identity', this.identity)
     } else {
       check(this.identity, 'Create your phone identity first')
+      if (op === 'profile') {
+        const next = profile(account)
+        this.identity = { ...this.identity, profile: next }
+        this.db.set('identity', this.identity)
+        for (const client of this.clients.values()) {
+          client.profile = next
+          if (client.status === 'Connected' && !client.delegate)
+            client.request('profile', { profile: next }).catch(() =>
+              this.send({
+                notice:
+                  'Profile saved locally. It will sync when this Network reconnects.',
+              }),
+            )
+        }
+        return this.emit()
+      }
+      if (op === 'settings') {
+        const opt = (key, list) =>
+          list.includes(settings[key]) ? settings[key] : list[0]
+        const ice = field(settings.ice || '', 300)
+        check(
+          !ice || /^(stun|turn|turns):[^\s/]+$/.test(ice),
+          'Check the STUN or TURN URL',
+        )
+        const prefs = {
+          theme: opt('theme', ['dark', 'light', 'contrast']),
+          accent: opt('accent', ['cyan', 'green', 'purple', 'amber']),
+          size: opt('size', ['15', '13', '17', '20']),
+          compact: !!settings.compact,
+          reduced: !!settings.reduced,
+          raw: !!settings.raw,
+          facing: opt('facing', ['user', 'environment']),
+          width: opt('width', ['640', '320', '1280']),
+          ice,
+          turnUser: field(settings.turnUser || '', 128),
+          turnPass: field(settings.turnPass || '', 512),
+          discovery: settings.discovery !== false,
+        }
+        this.db.set('mobilePrefs', prefs)
+        this.prefs = prefs
+        return this.emit()
+      }
       if (op === 'join' || op === 'create') {
         check(this.routes.length < 16, 'Network limit reached')
         let route
@@ -185,7 +271,7 @@ class Peer {
             internet: internet === true,
             bridge: internet ? bridge?.trim() : '',
           }
-          const h = await new Host(this.db, opts).start()
+          const h = await new Host(this.db, opts, photo).start()
           h.onRouting = () => this.update()
           this.hosts.set(h.key, h)
           route = {
@@ -216,9 +302,22 @@ class Peer {
         this.select(route.key)
       } else {
         check(c, 'Select a Network')
+        if (op === 'networkPhoto') {
+          await c.request('networkPhoto', { photo })
+          return this.emit()
+        }
         if (op === 'voice') {
-          if (room)
-            check(this.selected.key === key, 'Select this Network first')
+          if (room) {
+            check(
+              this.selected.key === key || this.callKey === key,
+              'Select this Network first',
+            )
+            check(
+              !this.callKey || this.callKey === key,
+              'Disconnect your current call first',
+            )
+            this.callKey = key
+          } else if (this.callKey === key) this.callKey = null
           await c.request('voice', { room })
           return this.emit()
         }
@@ -254,7 +353,32 @@ class Peer {
             typeof text === 'string' && text.trim() && text.length <= 8000,
             'Write up to 8000 characters',
           )
-          c.post(room, { text: text.trim() })
+          if (reply)
+            check(
+              c.messages.get(reply)?.room === room,
+              'Original message unavailable',
+            )
+          c.post(room, { text: text.trim(), reply })
+        } else if (['edit', 'delete', 'reaction', 'vote'].includes(op)) {
+          const item = c.messages.get(uid)
+          check(item && item.room === room, 'Original message unavailable')
+          if (op === 'edit' || op === 'delete') {
+            check(item.author === c.me, 'Only the author can do that')
+            if (op === 'edit') text = field(text, 8000, true)
+            c.post(room, op === 'edit' ? { text } : {}, op, uid)
+          } else if (op === 'reaction') {
+            const emoji = field(text, 16, true)
+            const active = !item.reactions[emoji]?.includes(c.me)
+            c.post(room, { text: emoji, active }, op, uid)
+          } else {
+            check(
+              Number.isInteger(index) &&
+                index >= 0 &&
+                index < item.poll?.length,
+              'Invalid option',
+            )
+            c.post(room, { index }, op, uid)
+          }
         } else if (op === 'retry') {
           const msg = c.pending.find((x) => x.event.data.uid === uid)
           if (msg) {

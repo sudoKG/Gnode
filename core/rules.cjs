@@ -41,7 +41,67 @@ function channel(p) {
     slow: Math.min(3600, Math.max(0, Math.floor(Number(p.slow) || 0))),
   }
 }
-function initial(name, owner, template) {
+// Clients crop and re-encode locally. Only accept a small, static square WebP.
+function networkPhoto(value) {
+  if (value === '') return value
+  const error = 'Choose a valid Network photo'
+  check(
+    typeof value === 'string' &&
+      value.length <= 32000 &&
+      /^data:image\/webp;base64,[a-zA-Z0-9+/]+={0,2}$/.test(value),
+    error,
+  )
+  const b = Buffer.from(value.slice(23), 'base64')
+  check(
+    b.length >= 30 &&
+      b.toString('ascii', 0, 4) === 'RIFF' &&
+      b.readUInt32LE(4) === b.length - 8 &&
+      b.toString('ascii', 8, 12) === 'WEBP',
+    error,
+  )
+  let image = false
+  for (let i = 12; i < b.length;) {
+    check(i + 8 <= b.length, error)
+    const type = b.toString('ascii', i, i + 4),
+      n = b.readUInt32LE(i + 4)
+    i += 8
+    check(i + n + (n % 2) <= b.length && !image, error)
+    if (type === 'VP8X') {
+      check(
+        i === 20 &&
+          n === 10 &&
+          !(b[i] & 2) &&
+          b.readUIntLE(i + 4, 3) === 159 &&
+          b.readUIntLE(i + 7, 3) === 159,
+        error,
+      )
+    } else if (type === 'ICCP') {
+      // Chromium includes an sRGB profile immediately after VP8X.
+      check(i === 38 && n <= 4096 && n >= 128 && b.readUInt32BE(i) === n, error)
+    } else if (type === 'VP8 ') {
+      check(
+        n > 10 &&
+          b.readUIntBE(i + 3, 3) === 0x9d012a &&
+          b.readUInt16LE(i + 6) === 160 &&
+          b.readUInt16LE(i + 8) === 160,
+        error,
+      )
+      image = true
+    } else if (type === 'VP8L') {
+      check(
+        n > 5 &&
+          b[i] === 0x2f &&
+          (b.readUInt32LE(i + 1) & 0xfffffff) === 159 + (159 << 14),
+        error,
+      )
+      image = true
+    } else check(type === 'ALPH', error)
+    i += n + (n % 2)
+  }
+  check(image, error)
+  return value
+}
+function initial(name, owner, template, photo = '') {
   const list = [
     ['general', 'text'],
     ['Lounge', 'voice'],
@@ -52,6 +112,7 @@ function initial(name, owner, template) {
     list.unshift(['announcements', 'announcement'], ['ideas', 'forum'])
   return {
     name: field(name, 48, true),
+    photo: networkPhoto(photo),
     owner,
     members: {},
     bans: {},
@@ -97,6 +158,7 @@ function audience(meta, room, me) {
   return Object.keys(meta.members).filter((u) => visible(meta, c, u))
 }
 module.exports = {
+  networkPhoto,
   visible,
   permission,
   admin,
