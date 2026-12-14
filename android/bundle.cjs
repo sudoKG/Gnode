@@ -1,0 +1,61 @@
+const esbuild = require('esbuild')
+const fs = require('node:fs')
+const out = '.cache/mobile/assets'
+fs.mkdirSync(out, { recursive: true })
+async function build() {
+  await esbuild.build({
+    platform: 'node',
+    target: 'node18',
+    entryPoints: ['android/runtime.cjs'],
+    // Node.js Mobile 18 supports Node-API 9. Use the matching Android build.
+    alias: { 'udx-native': require.resolve('udx-native') },
+    bundle: true,
+    outfile: out + '/engine.cjs',
+    plugins: [
+      {
+        name: 'android',
+        setup(build) {
+          build.onLoad({ filter: /sodium-native[\\/]binding\.js$/ }, () => ({
+            contents:
+              "const native={exports:{}};process.dlopen(native,process.argv[3]+'/libsodium_gnode.so');module.exports=native.exports",
+          }))
+          build.onLoad({ filter: /udx-native[\\/]binding\.js$/ }, () => ({
+            contents:
+              "const native={exports:{}};process.dlopen(native,process.argv[3]+'/libudx_gnode.so');module.exports=native.exports",
+          }))
+        },
+      },
+    ],
+  })
+  await esbuild.build({
+    entryPoints: ['android/app.jsx'],
+    target: 'chrome90',
+    jsx: 'automatic',
+    bundle: true,
+    outfile: out + '/app.js',
+    minify: true,
+    external: ['*.woff2'],
+    define: { 'process.env.NODE_ENV': '"production"' },
+  })
+  fs.copyFileSync('android/index.html', out + '/index.html')
+  fs.copyFileSync('assets/mark.svg', out + '/mark.svg')
+  for (const font of ['inter', 'manrope'])
+    fs.copyFileSync(
+      'node_modules/@fontsource-variable/' +
+        font +
+        '/files/' +
+        font +
+        '-latin-wght-normal.woff2',
+      out + '/' + font + '.woff2',
+    )
+  const sharp = require('sharp')
+  fs.mkdirSync('.cache/mobile/res/drawable-xxxhdpi', { recursive: true })
+  await sharp('dist/icon.png')
+    .resize(192, 192)
+    .png()
+    .toFile('.cache/mobile/res/drawable-xxxhdpi/icon.png')
+}
+build().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

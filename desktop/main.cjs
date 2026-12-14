@@ -1,0 +1,674 @@
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  ipcMain,
+  desktopCapturer,
+  safeStorage,
+  dialog,
+  Notification,
+  clipboard,
+  session,
+  shell,
+} = require('electron')
+const path = require('node:path'),
+  fs = require('node:fs')
+const { pathToFileURL } = require('node:url')
+const QR = require('qrcode')
+const Host = require('../core/host.cjs'),
+  Client = require('../core/client.cjs'),
+  Store = require('../core/store.cjs')
+const {
+  newSeed,
+  decode,
+  id,
+  check,
+  protect,
+  restore,
+} = require('../core/crypto.cjs')
+const { parse, address } = require('../core/transport.cjs')
+const { profile } = require('../core/rules.cjs')
+const page = pathToFileURL(path.join(__dirname, '../dist/index.html')).href
+const icon = path.join(__dirname, '../dist/icon.png')
+const isolated = !app.isPackaged && process.env.GNODE_TEST_DIR
+const customDir = app.commandLine.getSwitchValue('user-data-dir')
+if (!customDir || isolated)
+  app.setPath(
+    'userData',
+    isolated || path.join(app.getPath('appData'), 'gnode-desktop'),
+  )
+const folder = app.getPath('userData')
+fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
+app.setPath('sessionData', folder)
+let win,
+  tray,
+  db,
+  identity,
+  prefs,
+  networks,
+  timer,
+  quitting,
+  capture,
+  version = 0
+const clients = new Map(),
+  hosts = new Map()
+let deepLink = process.argv.find((x) => x.startsWith('gnode://')) || ''
+function emit(chan, data) {
+  if (win && !win.isDestroyed()) win.webContents.send(chan, data)
+}
+function update() {
+  if (!timer)
+    timer = setTimeout(() => {
+      timer = null
+      emit('state', state())
+    }, 45)
+}
+function state() {
+  return {
+    me: identity && id(identity.seed),
+    profile: identity?.profile,
+    prefs,
+    deepLink,
+    version,
+    networks: networks.map((n) => {
+      const c = clients.get(n.route.key),
+        h = hosts.get(n.route.key)
+      return {
+        key: n.route.key,
+        local: !!n.options,
+        pool: c?.pool.report,
+        port: h?.opts.port,
+        publicDht: n.route.publicDht,
+        bridge: n.route.bridge,
+        relayReady: h?.relayReady,
+        discoveryError: h?.discoveryError,
+        announced: h?.announced,
+        fault: h?.fault,
+        meta: c?.meta,
+        status: c?.status || 'Offline',
+        via: c?.via,
+        error: c?.error || n.error,
+        pending: c?.pending.length || 0,
+      }
+    }),
+  }
+}
+function load() {
+  identity = db.get('identity')
+  prefs = db.get('prefs') || {
+    mode: 'standard',
+    tray: true,
+    alerts: true,
+    size: '15',
+    fps: '30',
+    width: '1920',
+  }
+  networks = db.get('networks') || []
+}
+function save() {
+  db.set('networks', networks)
+  update()
+}
+function connect(n) {
+  const key = n.route.key
+  const local = hosts.get(key)
+  const route = local
+    ? { key, hosts: [{ host: '127.0.0.1', port: local.opts.port }] }
+    : n.route
+  const c = new Client(
+    db,
+    identity.seed,
+    identity.profile,
+    route,
+    local
+      ? {}
+      : {
+          ...prefs,
+          internet: prefs.mode === 'standard' && (n.internet ?? prefs.internet),
+        },
+  )
+  clients.set(key, c)
+  c.on('change', () => {
+    version++
+    update()
+  })
+  for (const type of ['signal', 'typing', 'warning'])
+    c.on(type, (data) => emit(type, { key, data }))
+  c.on('message', (m) => {
+    if (m.author === c.me || prefs.blocked?.includes(m.author)) return
+    emit('incoming', { key, room: m.room, time: m.time })
+    if (
+      c.status === 'Connected' &&
+      prefs.alerts &&
+      !win.isFocused() &&
+      identity.profile.presence !== 'busy' &&
+      !prefs.muted?.includes(m.room)
+    ) {
+      const a = new Notification({
+        title: prefs.discreet ? 'gnode' : c.meta.name,
+        body: prefs.discreet
+          ? 'New message'
+          : (c.meta.members[m.author]?.name || 'Member') + ' sent a message',
+        icon,
+      })
+      a.on('click', () => {
+        showWindow()
+        emit('jump', { key, room: m.room })
+      })
+      a.show()
+    }
+  })
+  c.start()
+}
+async function start(n) {
+  if (n.options) {
+    const h = new Host(db, n.options)
+    try {
+      await h.start()
+    } catch (e) {
+      n.error = 'Host port unavailable. Close other instances and restart.'
+      update()
+      return
+    }
+    hosts.set(h.key, h)
+    h.onRouting = update
+    n.route = h.route()
+    save()
+  }
+  connect(n)
+}
+async function init() {
+  load()
+  for (const n of networks) await start(n)
+  update()
+}
+async function command(_event, op, a = {}) {
+  const c = clients.get(a.key)
+  switch (op) {
+    case 'state':
+      return state()
+    case 'reload':
+      setImmediate(reloadView)
+      return
+    case 'consume':
+      deepLink = ''
+      return
+    case 'identity':
+      check(!identity)
+      identity = { seed: newSeed(), profile: profile(a) }
+      db.set('identity', identity)
+      update()
+      return state()
+    case 'profile':
+      identity.profile = profile(a)
+      db.set('identity', identity)
+      for (const x of clients.values()) {
+        x.profile = identity.profile
+        if (x.status === 'Connected')
+          x.request('profile', { profile: x.profile }).catch(() => {})
+      }
+      update()
+      return
+    case 'create': {
+      check(identity && networks.length < 32)
+      if (a.internet && a.bridge) address(a.bridge.trim())
+      const opts = {
+        owner: id(identity.seed),
+        seed: newSeed(),
+        name: a.name,
+        template: a.template,
+        hosting: a.hosting,
+        lan: !!a.lan && prefs.mode === 'standard',
+        internet: !!a.internet && prefs.mode === 'standard',
+        bridge: a.internet && prefs.mode === 'standard' ? a.bridge?.trim() : '',
+        bootstrap: prefs.bootstrap,
+      }
+      const h = new Host(db, opts)
+      h.onRouting = update
+      await h.start()
+      hosts.set(h.key, h)
+      const n = { route: h.route(), options: opts }
+      networks.push(n)
+      connect(n)
+      save()
+      return h.key
+    }
+    case 'reach': {
+      const n = networks.find((n) => n.route.key === a.key)
+      const h = hosts.get(a.key)
+      check(
+        h && n?.options && prefs.mode === 'standard',
+        'Change the primary in Standard mode',
+      )
+      await h.configureInternet(a.on === true, a.bridge?.trim())
+      n.route = h.route()
+      save()
+      return
+    }
+    case 'volunteer':
+      check(c && !hosts.has(a.key), 'This device already hosts this Network')
+      await c.pool.volunteer(a.on === true)
+      update()
+      return
+    case 'discover':
+      check(prefs.mode === 'standard', 'LAN discovery disabled')
+      return require('../core/discovery.cjs').discover()
+    case 'join': {
+      check(identity && networks.length < 32)
+      const route = parse(a.link.trim())
+      const allow =
+        prefs.mode === 'standard' && !!(a.internet ?? prefs.internet)
+      if (prefs.mode === 'standard')
+        check(
+          route.hosts.length || allow,
+          'Allow Internet discovery for this invite',
+        )
+      let n = networks.find((x) => x.route.key === route.key)
+      if (n) {
+        check(!n.options, 'Already hosting here')
+        await clients.get(route.key)?.stop()
+        n.route = route
+      } else {
+        n = { route }
+        networks.push(n)
+      }
+      n.internet = route.publicDht && allow
+      connect(n)
+      save()
+      return route.key
+    }
+    case 'forget': {
+      const h = hosts.get(a.key)
+      if (c?.pool.options && c.status === 'Connected' && !c.delegate)
+        await c.request('withdraw').catch(() => {})
+      await c?.stop()
+      await h?.stop()
+      hosts.delete(a.key)
+      clients.delete(a.key)
+      networks = networks.filter((x) => x.route.key !== a.key)
+      if (h) {
+        db.clear(h.scope)
+        db.del(h.scope)
+      }
+      if (c) {
+        db.clear(c.scope)
+        db.clear(c.pool.copy)
+        db.clear(c.pool.unsent)
+        for (const k of [
+          c.pool.slot,
+          'proof:' + a.key,
+          'primaryCursor:' + a.key,
+          'cursors:' + a.key,
+          'withdraw:' + a.key,
+        ])
+          db.del(k)
+        db.del(c.scope)
+        db.del('pending:' + a.key)
+      }
+      save()
+      return
+    }
+    case 'prefs': {
+      const next = { ...prefs, ...a }
+      check(['standard', 'relay', 'tor'].includes(next.mode))
+      if (next.mode === 'relay') address(next.relay)
+      if (next.mode === 'tor')
+        check(
+          /^[a-z2-7]{56}\.onion$/.test(address(next.onion).host),
+          'Use a valid v3 onion address',
+        )
+      if (next.relay) address(next.relay)
+      if (next.bootstrap)
+        next.bootstrap.split(',').forEach((x) => address(x.trim()))
+      if (next.mode !== 'standard')
+        check(
+          !networks.some((n) => n.options?.internet || n.options?.lan),
+          'Public discovery is active on a local host',
+        )
+      if (next.startup !== prefs.startup && app.isPackaged)
+        app.setLoginItemSettings({ openAtLogin: !!next.startup })
+      const reset = ['mode', 'internet', 'bootstrap', 'relay', 'onion'].some(
+        (k) => prefs[k] !== next[k],
+      )
+      if (next.internet !== prefs.internet)
+        for (const n of networks) if (!n.options) delete n.internet
+      prefs = next
+      db.set('prefs', prefs)
+      if (reset)
+        for (const n of networks)
+          if (!n.options) {
+            await clients.get(n.route.key)?.stop()
+            connect(n)
+          }
+      update()
+      return prefs
+    }
+    case 'draft':
+      prefs.drafts = { ...prefs.drafts, [a.scope]: a.text }
+      db.set('prefs', prefs)
+      update()
+      return
+    case 'messages': {
+      if (!c) return { items: [], total: 0 }
+      const items = [...c.messages.values(), ...c.outbox()].filter(
+        (m) =>
+          m.room === a.room &&
+          (!a.thread || m.id === a.thread || m.reply === a.thread) &&
+          !prefs.blocked?.includes(m.author) &&
+          (!a.pins || m.pin) &&
+          (!a.saved || prefs.saved?.includes(m.id)) &&
+          (!a.q ||
+            (
+              m.text +
+              ' ' +
+              (m.file?.name || '') +
+              ' ' +
+              (c.meta?.members[m.author]?.name || '')
+            )
+              .toLowerCase()
+              .includes(a.q.toLowerCase())),
+      )
+      return { items: items.slice(-a.limit), total: items.length }
+    }
+    case 'dms':
+      return c
+        ? [
+            ...new Set(
+              [...c.messages.values()]
+                .map((m) => m.room)
+                .filter((r) => r.startsWith('dm:')),
+            ),
+          ]
+        : []
+    case 'request':
+      if (a.op === 'voice' && a.args?.room) {
+        check(
+          prefs.mode !== 'tor' &&
+            (prefs.mode !== 'relay' || /^turns?:/.test(prefs.ice)),
+          'Calls unavailable in this mode',
+        )
+      }
+      return c.request(a.op, a.args)
+    case 'send':
+      return c.post(a.room, a.body, a.kind, a.ref)
+    case 'signal':
+      check(
+        prefs.mode === 'standard' ||
+          (prefs.mode === 'relay' && a.turnOnly && /^turns?:/.test(prefs.ice)),
+        'Media requires a TURN relay',
+      )
+      return c.signal(a.room, a.to, a.value)
+    case 'pending':
+      if (a.discard)
+        c.pending = c.pending.filter((p) => p.event.data.uid !== a.uid)
+      else
+        for (const p of c.pending)
+          if (p.event.data.uid === a.uid) delete p.failed
+      c.savePending()
+      c.flush()
+      return
+    case 'copy':
+      clipboard.writeText(a.text)
+      return
+    case 'qr':
+      return QR.toDataURL(a.text, { margin: 2, width: 240 })
+    case 'open':
+      check(
+        prefs.mode === 'standard',
+        'External links disabled in privacy modes',
+      )
+      if (
+        /^https?:\/\//i.test(a.url) &&
+        new URL(a.url).protocol.startsWith('http')
+      )
+        await shell.openExternal(a.url)
+      return
+    case 'sources':
+      return (
+        await desktopCapturer.getSources({
+          types: ['window', 'screen'],
+          thumbnailSize: { width: 240, height: 135 },
+        })
+      ).map((x) => ({ name: x.name, id: x.id, thumb: x.thumbnail.toDataURL() }))
+    case 'pick':
+      capture = { ...a, expires: Date.now() + 10000 }
+      return
+    case 'backup': {
+      const dest = await dialog.showSaveDialog(win, {
+        title: 'Save encrypted backup',
+        defaultPath: 'gnode-backup.gnode',
+      })
+      if (dest.canceled) return false
+      fs.writeFileSync(dest.filePath, protect(db.export(), a.password), {
+        mode: 0o600,
+      })
+      return true
+    }
+    case 'restore': {
+      check(!identity, 'Restore in an empty profile')
+      const src = await dialog.showOpenDialog(win, {
+        title: 'Restore backup',
+        properties: ['openFile'],
+        filters: [{ name: 'gnode backup', extensions: ['gnode'] }],
+      })
+      if (src.canceled) return false
+      const snapshot = restore(fs.readFileSync(src.filePaths[0]), a.password)
+      check(
+        snapshot.items.find(([k]) => k === 'identity'),
+        'Missing identity',
+      )
+      db.import(snapshot)
+      await init()
+      return true
+    }
+    case 'download': {
+      const dest = await dialog.showSaveDialog(win, {
+        title: 'Save attachment',
+        defaultPath:
+          a.name.replace(/[^\w .()-]/g, '_').replace(/^\.+/, '') || 'download',
+      })
+      if (!dest.canceled)
+        fs.writeFileSync(
+          dest.filePath,
+          Buffer.from(a.url.split(',')[1], 'base64'),
+        )
+      return
+    }
+    case 'stats':
+      return {
+        size: fs
+          .readdirSync(folder)
+          .filter((x) => x.startsWith('vault.sqlite'))
+          .reduce((n, x) => n + fs.statSync(path.join(folder, x)).size, 0),
+        clients: clients.size,
+        hosts: hosts.size,
+      }
+  }
+  throw Error('Unknown command')
+}
+// The renderer can die independently while the host and tray stay alive.
+// Restoring just the page keeps the database and all listening sockets open.
+let reloadPending = false
+const failures = []
+async function reloadView() {
+  if (quitting || !win || win.isDestroyed() || reloadPending) return
+  reloadPending = true
+  try {
+    await win.loadURL(page)
+  } catch (e) {
+    if (!quitting && !win.isDestroyed() && !win.webContents.isCrashed())
+      dialog.showErrorBox('Could not reload gnode', e.message)
+  } finally {
+    reloadPending = false
+  }
+}
+function showWindow() {
+  if (quitting || !win || win.isDestroyed()) return
+  if (win.webContents.isCrashed()) void reloadView()
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+function recoverView(_, details) {
+  if (quitting || win.isDestroyed() || details.reason === 'clean-exit') return
+  capture = null
+  for (const c of clients.values())
+    if (c.meta?.members[c.me]?.voice) c.request('voice').catch(() => {})
+  const now = Date.now()
+  while (failures.length && failures[0] < now - 60000) failures.shift()
+  failures.push(now)
+  console.warn('gnode window stopped', details.reason, details.exitCode)
+  if (failures.length > 2) {
+    if (win.isVisible())
+      dialog.showErrorBox(
+        'gnode window stopped repeatedly',
+        'Automatic recovery is paused. Select Reload window from the gnode tray menu to try again. Hosting is still running.',
+      )
+    return
+  }
+  setTimeout(() => {
+    if (!quitting && !win.isDestroyed() && win.webContents.isCrashed())
+      void reloadView()
+  }, 350).unref()
+}
+async function launch() {
+  const file = path.join(folder, 'key.bin')
+  check(
+    safeStorage.isEncryptionAvailable() &&
+      (process.platform !== 'linux' ||
+        safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+    'A supported OS key store is required',
+  )
+  if (!fs.existsSync(file))
+    fs.writeFileSync(file, safeStorage.encryptString(newSeed()), {
+      flag: 'wx',
+      mode: 0o600,
+    })
+  db = new Store(
+    path.join(folder, 'vault.sqlite'),
+    decode(safeStorage.decryptString(fs.readFileSync(file))),
+  )
+  await init()
+  win = new BrowserWindow({
+    width: 1260,
+    height: 810,
+    minWidth: 860,
+    minHeight: 600,
+    backgroundColor: '#101217',
+    autoHideMenuBar: true,
+    icon,
+    title: 'gnode',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+  Menu.setApplicationMenu(null)
+  win.webContents.on('render-process-gone', recoverView)
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  session.defaultSession.setPermissionRequestHandler((wc, p, cb) =>
+    cb(
+      wc === win.webContents &&
+        [
+          'media',
+          'display-capture',
+          'notifications',
+          'speaker-selection',
+          'fullscreen',
+        ].includes(p),
+    ),
+  )
+  session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {
+    const pick = capture
+    capture = null
+    try {
+      check(
+        pick &&
+          pick.expires > Date.now() &&
+          req.frame === win.webContents.mainFrame,
+      )
+      const src = (
+        await desktopCapturer.getSources({ types: ['screen', 'window'] })
+      ).find((x) => x.id === pick.id)
+      check(src)
+      cb({
+        video: src,
+        ...(pick.audio && process.platform === 'win32'
+          ? { audio: 'loopback' }
+          : {}),
+      })
+    } catch {
+      cb({})
+    }
+  })
+  ipcMain.handle('command', (e, ...args) => {
+    check(
+      e.senderFrame === win.webContents.mainFrame && e.senderFrame.url === page,
+    )
+    return command(e, ...args)
+  })
+  win.on('close', (e) => {
+    if (!quitting && prefs.tray && !isolated) {
+      e.preventDefault()
+      win.hide()
+    } else if (!quitting) app.quit()
+  })
+  if (!isolated) {
+    tray = new Tray(icon)
+    tray.setToolTip('gnode')
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Open gnode', click: showWindow },
+        {
+          label: 'Reload window',
+          click: () => {
+            void reloadView()
+            showWindow()
+          },
+        },
+        { label: 'Quit and stop hosting', click: () => app.quit() },
+      ]),
+    )
+    tray.on('click', showWindow)
+  }
+  await win.loadURL(page).catch((err) => {
+    if (!quitting && !win.isDestroyed() && !win.webContents.isCrashed())
+      throw err
+  })
+}
+function link(url) {
+  if (url) {
+    deepLink = url
+    update()
+  }
+  showWindow()
+}
+if (!isolated && !app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', (_, argv) =>
+    link(argv.find((x) => x.startsWith('gnode://'))),
+  )
+  app.on('open-url', (e, url) => {
+    e.preventDefault()
+    link(url)
+  })
+  app.on('before-quit', () => {
+    if (quitting) return
+    quitting = true
+    for (const c of clients.values()) c.stop()
+    for (const h of hosts.values()) h.stop()
+    db?.close()
+  })
+  app
+    .whenReady()
+    .then(launch)
+    .catch((e) => {
+      console.error(e)
+      if (!isolated) dialog.showErrorBox('gnode could not start', e.message)
+      app.exit(1)
+    })
+}

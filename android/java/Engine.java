@@ -1,0 +1,125 @@
+package org.gnode.mobile;
+
+import android.content.Context;
+import android.os.ParcelFileDescriptor;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.AtomicFile;
+import android.util.Base64;
+import java.io.*;
+import java.security.KeyStore;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONObject;
+
+// One embedded runtime for the lifetime of this process. The web UI never
+// receives the local vault key, identity seed, raw network traffic or an IPC port.
+final class Engine {
+    private static native int start(String script, String root, String lib, int channel);
+    private static final ExecutorService output = Executors.newSingleThreadExecutor();
+    private static OutputStream pipe;
+    private static boolean started;
+    private static volatile String fatal;
+    private static volatile Main screen;
+    private static final String ALIAS = "gnode.vault.v1";
+
+    private static byte[] key(Context ctx) throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        AtomicFile wrapped = new AtomicFile(new File(ctx.getFilesDir(), "vault.key"));
+        if (wrapped.getBaseFile().exists()) {
+            byte[] blob = wrapped.readFully();
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, ks.getKey(ALIAS,null),
+                new GCMParameterSpec(128,blob,0,12));
+            return cipher.doFinal(blob,12,blob.length-12);
+        }
+        if (new File(ctx.getFilesDir(),"vault").exists()) throw new IOException("Missing vault key");
+        KeyGenerator gen = KeyGenerator.getInstance("AES","AndroidKeyStore");
+        gen.init(new KeyGenParameterSpec.Builder(ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        SecretKey key = gen.generateKey();
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE,key);
+        byte[] plain = new byte[32];
+        new SecureRandom().nextBytes(plain);
+        FileOutputStream f = wrapped.startWrite();
+        try {
+            f.write(cipher.getIV());
+            f.write(cipher.doFinal(plain));
+            wrapped.finishWrite(f);
+        } catch (Exception ex) {
+            wrapped.failWrite(f);
+            throw ex;
+        }
+        return plain;
+    }
+
+    static synchronized void attach(Main activity) {
+        screen=activity;
+        if (started) return;
+        started=true;
+        Context ctx=activity.getApplicationContext();
+        output.execute(() -> {
+            try {
+                System.loadLibrary("gnode");
+                File entry = new File(ctx.getCodeCacheDir(),"engine.cjs");
+                try (InputStream in=ctx.getAssets().open("engine.cjs");
+                     OutputStream out=new FileOutputStream(entry)) {
+                    byte[] b=new byte[32768];
+                    for (int n;(n=in.read(b))>0;) out.write(b,0,n);
+                }
+                byte[] secret=key(ctx);
+                ParcelFileDescriptor[] pair=ParcelFileDescriptor.createSocketPair();
+                int fd=pair[1].detachFd();
+                pipe=new ParcelFileDescriptor.AutoCloseOutputStream(pair[0]);
+                InputStream input=new ParcelFileDescriptor.AutoCloseInputStream(
+                    ParcelFileDescriptor.dup(pair[0].getFileDescriptor()));
+                new Thread(() -> {
+                    int status=start(entry.getAbsolutePath(),ctx.getFilesDir().getAbsolutePath(),
+                        ctx.getApplicationInfo().nativeLibraryDir,fd);
+                    fail("Chat service stopped ("+status+"). Reopen the app.");
+                },"gnode-core").start();
+                new Thread(() -> {
+                    try (BufferedReader r=new BufferedReader(new InputStreamReader(input,"UTF-8"))) {
+                        for(String line;(line=r.readLine())!=null;) {
+                            if(line.startsWith("{\"fatal\":")) fatal=line;
+                            deliver(line);
+                        }
+                    } catch(Exception e) { fail("Chat connection lost. Reopen the app."); }
+                },"gnode-reader").start();
+                pipe.write(Base64.encode(secret,Base64.NO_WRAP));
+                pipe.write(10);
+                Arrays.fill(secret,(byte)0);
+            } catch(Throwable ex) {
+                android.util.Log.e("Gnode","Engine startup",ex);
+                fail("Could not open local storage or runtime. "+ex.getClass().getSimpleName());
+            }
+        });
+    }
+    static void detach(Main activity) { if(screen==activity) screen=null; }
+    private static void deliver(String line) {
+        Main target=screen;
+        if(target!=null)target.deliver(line);
+    }
+    private static void fail(String error) {
+        fatal="{\"fatal\":"+JSONObject.quote(error)+"}";
+        deliver(fatal);
+    }
+    static void post(String payload) {
+        if(payload==null||payload.length()>65536||payload.indexOf('\n')>=0)return;
+        output.execute(()->{
+            if(fatal!=null){deliver(fatal);return;}
+            try { pipe.write((payload+"\n").getBytes("UTF-8")); }
+            catch(Exception e) { fail("Chat engine unavailable. Restart gnode."); }
+        });
+    }
+}

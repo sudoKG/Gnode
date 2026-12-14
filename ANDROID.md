@@ -1,0 +1,37 @@
+# gnode Android 0.4.0
+
+This locally signed APK is for testing community hosting over the Internet or a private LAN with the Windows desktop app. Use a test Network. You need an ARM64 Android phone or x86-64 emulator, Android 8 or newer and a current Android System WebView. The embedded native libraries use 4 KB page alignment. Compatibility on 16 KB devices is unverified.
+
+## Try it with your desktop
+
+1. Copy **gnode-Android-0.4.0.apk** in release/android to the phone's Downloads folder by USB, then open the APK in Files. It is a development build distributed outside Google Play. For updates, install over 0.3.1 without uninstalling. Check SHA256SUMS.txt in the release folder. Clearing data or uninstalling removes the phone identity. There is no mobile backup or recovery screen yet.
+2. Use mobile data, another Wi-Fi network or the same LAN. See [Internet invites](INTERNET.md) for setup. On Windows, run **gnode 0.4.0**, open or create a test Network and leave the host running. Use Standard mode. Select **Network hosting → Community hosting → Save hosting settings**. If you prefer **Trusted members**, add the phone identity after it joins.
+3. For a new installation, enter a name such as **Keith Phone** and choose **Create identity**. This gives you a second member. Each device has its own keys. The phone receives new messages addressed to it after joining.
+4. On Windows, select **Invite people → Internet invites → Generate invite**. On Android, select **Scan desktop QR** and point the camera at the code, or use **Join with a link** and paste the whole gnode invitation. Confirm **Join Network**. Keep the invitation private.
+5. Send a new message from each device. Tap **Hosting → Host on this phone → Enable hosting**. Wait for **Ready to host** on Android and **1 ready** or more on Windows.
+6. Quit the Windows primary from its tray menu using **Quit and stop hosting**. Closing the window can leave it running. Wait for **Hosting here** on the phone. Send a new message while the desktop is off. Reopen Windows and check that the phone's message arrives once. Leave both apps running during synchronization.
+7. To stop volunteering, open **Hosting → Stop sharing**. For a Network created on this phone, use **Pause hosting** and **Resume hosting**. Pausing a primary can briefly disconnect other members. It stays paused until resumed.
+
+## What stays online
+
+An existing member must volunteer and synchronize first. Clients need a cached, signed host list. A volunteer needs to remain reachable. Authorization lasts at most seven days from the latest signed refresh. New members, invitation use and administration still need the original primary. Hosting grants no new administrative role or message keys. A host stores encrypted traffic and sees routing and membership information. Permissions in isolated groups can be stale until the grant expires. Replication is asynchronous. Keep at least one copy of outage messages available until the primary is back.
+
+This build runs a foreground service for hosting, with an optional Android notification. Android battery restrictions, sleep, Wi-Fi changes or force-stopping the app can interrupt it. Keep the phone awake for the first trial. If the phone stays on **Finding the host**, check that **Internet invites** is on and the host shows **Discovery active**, then generate a fresh invite. See [relay fallback](INTERNET.md) if UDP is blocked. Guest Wi-Fi isolation or a stale invitation address can prevent direct connections. Try a new invite after a network change.
+
+Android supports text channels, DMs, offline queues, local history, Network creation and member hosting. Android tries direct TCP, opt-in HyperDHT and an optional operator-run relay, with Noise authentication. Mobile calls, screen sharing, attachment transfer UI, advanced administration and Tor modes are outside this build. It uses the older Node.js Mobile 18.20.4 runtime. Treat this as a test release and use non-sensitive data.
+
+## Verification
+
+The 0.4.0 APK updated the previous emulator installation in place. With all direct addresses omitted from the test invite, an Android 16 emulator used public discovery to join, reply, take over and return a message to the desktop. A separate test verified relay fallback. The devices shared a PC. Independent ISPs and physical Android hardware remain untested.
+
+### Earlier 0.3.1 results
+
+- The Android 16 x86-64 emulator ran the APK with the Windows host and client protocol. A two-member trial let the phone host alone, post and return the message once to the original desktop. A separate third-client trial exchanged traffic through the Android listener, verified failback and reopened the same phone identity after process termination. The emulator used a local port forward for the third client because it runs behind a virtual router.
+- An Android-created Network accepted a desktop invitation and message with the app in the background. Primary pause and resume worked. A QR image generated with the desktop settings was decoded in a unit test. A physical camera, physical ARM64 phone, independent routers, lengthy sleep and cellular connections were not tested.
+- The Windows test suite passed 16 tests. See test/android.test.cjs, test/android-handoff.cjs and test/android-two-devices.cjs. The two emulator scripts target a disposable Android emulator on port 5574 with an existing test identity. They use test-only local hosts.
+
+## Build notes
+
+From the project root, run `npm ci` then `npm run package:android` in PowerShell on Windows. The build uses Node 22, JDK 17, Android SDK platform 35 and build-tools 35.0.0. This workstation has the Linux NDK 26.1.10909125 under the Android SDK, so the bridge is compiled via WSL with Ubuntu's patchelf. Run `pwsh -File android/build.ps1 -Native` to regenerate the libraries after a bridge change. The build pins the Android runtime archive and license by SHA-256. License notices are bundled in assets/licenses.txt.
+
+Keep .cache/mobile/local-test.p12 and .cache/mobile/local-test.pass private and backed up together for updates. They are local testing credentials. An APK signed with another key cannot update this app in place.

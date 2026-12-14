@@ -1,0 +1,11 @@
+services:
+  host:
+    build: .
+    restart: unless-stopped
+    ports: ["45821:45821"]
+    volumes: ["data:/data"]
+    environment:
+      GNODE_NAME: My Network
+      GNODE_ADDRESS: ${GNODE_ADDRESS:-}
+volumes:
+  data: {}

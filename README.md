@@ -1,101 +1,33 @@
-# Gnode
+# gnode 0.4.0
 
-> A fully decentralized communication platform using Gun.js and WebRTC.
+Experimental desktop chat for small, independently hosted groups. Each Network runs on a computer chosen by its members. No gnode account, company host or central database is required. See [release boundaries](KNOWN_LIMITATIONS.md) before trusting it with personal material.
 
-**Gnode** is a peer-to-peer chat application built on the Gun.js decentralized database protocol. It features:
+## Internet invitations
 
-## How to Run (Node Mode)
+Use **Invite people → Internet invites → Generate invite** on the primary for a fresh link that works beyond the LAN. See the [Internet setup guide](INTERNET.md) for remote handoff and optional relay setup.
 
-Every user running this application acts as a relay node, strengthening the network.
+## Try it on Android
 
-1. **Install dependencies**:
-   ```bash
-   npm install
-   ```
+Use [the phone setup and handoff guide](ANDROID.md) with the locally signed APK in release/android. Create a separate phone identity to test a Network alongside your desktop.
 
-2. **Start the app**:
-   ```bash
-   npm start
-   ```
-   - This keeps a local node running at http://localhost:3000
-   - It also exposes the app to your local network (e.g., http://192.168.1.5:3000)
-   - Other users on your Wi-Fi can connect to your IP to use the app and sync data
-   - **Gun Relay**: Running at `/gun` (synced automatically)
-   - **Signaling**: Running at `/signal`
+## Try it on Windows
 
-## Connect from Anywhere (True P2P)
+1. Open **release/0.4.0/gnode-Setup-0.4.0.exe** or **gnode-Portable-0.4.0.exe**. Both builds are unsigned. They contain the runtime, UI and host. The portable application saves local data in the same Windows profile as the installer. For a blank window see [troubleshooting](TROUBLESHOOTING.md).
+2. Enter a display name and optionally a picture. Choose **Create identity**. Save an encrypted recovery file somewhere safe. There is no password reset.
+3. Choose **Create Network** and give it a name. Direct invitations work best when both computers share a LAN. Leave public LAN joining off unless everyone on the subnet should be able to join.
+4. Choose **Invite people** and **Generate invite**. Send the link privately to another user. On their computer choose **Join with an invite**. The installed Windows application also handles gnode:// links. Confirm the sender independently.
+5. Type in general. Enter sends, Shift+Enter adds a line, Ctrl+F searches and Ctrl+, opens settings. Use the paperclip or drop a file. Right-click a message for more actions. Click a member for private messages or friend requests. Use **+** by Direct messages to select a group.
+6. Select **Lounge** on both computers to start microphones. Use camera or screen sharing and select a source. Leave with the red phone. Standard calls can expose IP addresses. Independent NATs often require your own TURN service.
+7. Use the Network title for administration. The owner can create a role and assign it from a member profile. Use the channel settings icon to restrict access. The bottom user settings include notification controls, themes, privacy, audio and backups.
 
-The app now uses **fully decentralized signaling** via public Gun.js relays.
+## Keep your Network online
 
-**You do NOT need to port forward or use tunnels.**
+Open **Network hosting** under the Network name. Choose **Trusted members**, select volunteers and save. Each volunteer must enable hosting on their own computer. Wait for **Ready to host** before quitting the primary. In Standard mode, existing members can reconnect to a reachable volunteer for chat and calls. New joins and administration need the primary. See the [member hosting guide](MEMBER_HOSTING.md) for the seven-day limit and how to test a handoff. Closing to the tray keeps hosting active. Use the tray’s Quit command to stop. For Internet use see [networking](NETWORKING.md) and [independent hosting](SELF_HOSTING.md).
 
-1. Run `npm start` on your computer.
-2. Your friends run `npm start` on their computers (anywhere in the world).
-3. **Join the same server** (share the invite code).
-4. **Join the same voice channel**.
-5. You will automatically discover each other and connect peer-to-peer!
+## Moving a profile
 
-> **Note**: This works because everyone connects to a shared public relay (like `gun-manhattan`) to find each other, then establishes direct WebRTC connections.
+In the old application choose Settings → Storage → Save encrypted backup. Quit the old instance including its tray host. In an empty profile select Restore from a backup. Use a fresh backup to include recent messages, hosts and settings. Running two copies with the same secrets can fork your data. The shared 0.2 and 0.3 Windows profile is under %APPDATA%/gnode-desktop. Initial 0.1 test builds used %APPDATA%/gnode. No other profiles are imported automatically.
 
-## Configuration
+## Project information
 
-### Public Relay
-By default, the app uses `https://gun-manhattan.herokuapp.com/gun` as the public discovery node. This is a free community relay.
-
-To use a different relay (or your own), edit `src/lib/gun.js`:
-```javascript
-const peers = [
-    `${window.location.origin}/gun`, // Keep local relay
-    'https://your-custom-relay.com/gun' // Add your relay here
-];
-```
-
-### Self-Hosting (VPS)
-If you want total control, deploy this app to a VPS (e.g. DigitalOcean, AWS):
-1. Clone the repo to your server
-2. Run `npm install` and `npm start`
-3. Point your friends to `http://your-server-ip:3000`
-Your server becomes the "public relay" for your group!
-
-```bash
-npm run dev
-```
-
-## Mobile Build (Android)
-
-Gnode uses [Capacitor](https://capacitorjs.com/) to build for Android.
-
-### Prerequisites
-- **Android Studio** installed and configured.
-- **Java JDK 17** (usually included with Android Studio).
-- **USB Cable** to connect your phone.
-
-### Running on a Real Device
-1.  **Enagle Developer Options** on your phone:
-    - Go to **Settings > About Phone**.
-    - Tap **Build Number** 7 times.
-    - Go back, find **Developer Options**, and enable **USB Debugging**.
-2.  Connect your phone to your PC via USB.
-3.  Sync the web build:
-    ```bash
-    npm run android:sync
-    ```
-4.  Open the project in Android Studio:
-    ```bash
-    npm run android:open
-    ```
-5.  In Android Studio toolbar:
-    - Select your connected device from the dropdown (instead of an emulator).
-    - Click the green **Run (Play)** button.
-    - Creating the APK and installing it might take a minute.
-
-### Troubleshooting
-- **Network**: Ensure both your PC and Phone are on the **same WiFi network** for peer discovery to work initially.
-- **Permissions**: Grant Camera/Microphone permissions when prompted for voice/video chat.
-
-## Features
-
-- **Decentralized Identity**: Keys generated locally, no central auth database.
-- **Real-time Chat**: Messages sync across all connected users via Gun.js.
-- **Voice & Video**: P2P WebRTC mesh for voice and webcam sharing.
-- **Serverless**: Users join servers by invites; server data is hosted by the members.
+[Feature inventory](FEATURE_PARITY.md) · [Acceptance tests](TESTING.md) · [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Threat model](THREAT_MODEL.md) · [Building](BUILD.md) · [Bot API](API.md) · [Troubleshooting](TROUBLESHOOTING.md) · [License](LICENSE).

@@ -1,0 +1,745 @@
+const net = require('node:net')
+const { once } = require('node:events')
+const {
+  keys,
+  id,
+  token,
+  check,
+  encode,
+  verify,
+  sign,
+  isKey,
+} = require('./crypto.cjs')
+const {
+  Noise,
+  read,
+  send,
+  endpoints,
+  dht,
+  invite,
+  address,
+} = require('./transport.cjs')
+const { register } = require('./rendezvous.cjs')
+const {
+  permission,
+  visible,
+  admin,
+  initial,
+  channel,
+  profile,
+  field,
+  audience,
+} = require('./rules.cjs')
+const hosting = require('./hosting.cjs')
+class Host {
+  constructor(db, options) {
+    this.db = db
+    this.opts = options
+    this.key = options.network || id(options.seed)
+    this.delegated = !!options.network
+    this.scope = (this.delegated ? 'copy:' : 'host:') + this.key
+    this.m =
+      db.get(this.scope) ||
+      initial(options.name, options.owner, options.template)
+    this.m.roles ??= {}
+    this.m.sharing ??= hosting.policy(options.hosting)
+    this.clients = new Set()
+    this.last = new Map()
+    this.transactions = new Map()
+    if (!this.delegated) this.save()
+  }
+  rotate() {
+    const p = this.m.sharing
+    p.version++
+    p.hosts = p.hosts.filter((x) => hosting.eligible(this.m, x.user))
+    p.allowed = p.allowed.filter((u) => this.m.members[u] && u !== this.m.owner)
+    for (const c of this.clients)
+      if (c.mirror && !hosting.eligible(this.m, c.user)) {
+        c.mirror = false
+        c.offer = null
+      }
+    this.proof = null
+  }
+  forReplica(item) {
+    if (this.delegated) return item
+    return {
+      ...item,
+      receipt: sign(
+        this.opts.seed,
+        hosting.receipt(this.key, item.event, item.time),
+      ),
+    }
+  }
+  copyTo(s, after) {
+    check(Number.isSafeInteger(after) && after >= 0, 'Invalid replica cursor')
+    s.mirror = false
+    s.more = null
+    let bytes = 0,
+      count = 0
+    for (const item of this.db.rows(this.scope, after)) {
+      if (s.destroying || s.destroyed) return
+      send(s, { copy: this.forReplica(item) })
+      bytes += item.event.data.body.length
+      if (bytes >= 7000000 || ++count >= 128) {
+        s.more = item.seq
+        return { more: item.seq }
+      }
+    }
+    s.mirror = true
+    send(s, { copied: true })
+  }
+  save() {
+    this.db.set(this.scope, this.m)
+    if (this.synced) send(this.secondary, { state: this.m })
+  }
+  send(s, obj) {
+    if (this.batch) {
+      this.batch.push([s, obj])
+      return true
+    }
+    return send(s, obj)
+  }
+  attachSecondary(s) {
+    check(
+      this.opts.secondary &&
+        encode(s.remotePublicKey) === this.opts.secondary &&
+        !this.secondary &&
+        !this.db.get('fenced:' + this.key),
+      'Replica not authorized',
+    )
+    this.secondary = s
+    s.setKeepAlive(1000)
+    s.setTimeout(6000)
+    s.on('close', () => {
+      this.synced = false
+      this.transactions.clear()
+      for (const c of this.clients) c.destroy()
+    })
+    send(s, { begin: this.opts.seed, state: this.m })
+    for (const event of this.db.rows(this.scope)) send(s, { event })
+    send(s, { ready: true })
+  }
+  replicaAck(r) {
+    if (r.synced && !this.synced) {
+      this.db.set('fenced:' + this.key, true)
+      this.synced = true
+      return
+    }
+    const batch = this.transactions.get(r.commit)
+    check(batch, 'Unknown commit')
+    this.transactions.delete(r.commit)
+    for (const [target, frame] of batch) send(target, frame)
+  }
+  commit() {
+    if (!this.batch) return
+    const uid = token()
+    this.transactions.set(uid, this.batch)
+    this.batch = null
+    send(this.secondary, { commit: uid })
+  }
+  async start() {
+    this.server = net.createServer((raw) => {
+      raw.on('error', () => {})
+      raw.setNoDelay(true)
+      const stream = new Noise(false, raw, { keyPair: keys(this.opts.seed) })
+      stream.addressSeen = raw.remoteAddress?.replace(/^::ffff:/, '')
+      this.accept(stream)
+    })
+    this.server.maxConnections = 80
+    this.server.listen(this.opts.port || 0, this.opts.bind || '::')
+    await once(this.server, 'listening')
+    this.opts.port = this.server.address().port
+    this.server.on('error', () => {
+      this.fault = 'TCP listener error'
+    })
+    if (this.opts.lan)
+      try {
+        this.lan = await require('./discovery.cjs').advertise(this)
+      } catch {
+        this.fault = 'LAN discovery unavailable'
+      }
+    if (this.opts.internet) await this.configureInternet(true, this.opts.bridge)
+    if (!this.delegated)
+      this.renewal = setInterval(() => {
+        if (this.m.sharing.hosts.length) {
+          this.proof = null
+          this.broadcast()
+        }
+      }, 3600000).unref()
+    return this
+  }
+  async configureInternet(on, bridge = '') {
+    const target = on && bridge ? address(bridge) : null
+    this.opts.internet = !!on
+    this.opts.bridge = target ? bridge : ''
+    this.unregister?.()
+    this.unregister = null
+    if (target)
+      this.unregister = register(
+        target,
+        this.opts.seed,
+        (raw) => {
+          if (this.stopping || !this.opts.internet) return raw.destroy()
+          const s = new Noise(false, raw, { keyPair: keys(this.opts.seed) })
+          s.viaBridge = true
+          this.accept(s)
+        },
+        (ready) => {
+          this.relayReady = ready
+          this.onRouting?.()
+        },
+      )
+    this.discoveryError = false
+    clearTimeout(this.reannounce)
+    if (!on) {
+      const old = this.dht
+      this.dht = this.inet = null
+      this.announced = false
+      for (const s of this.clients) if (s.viaBridge) s.destroy()
+      if (old) await old.destroy({ force: true })
+    } else if (!this.dht) this.announce()
+    this.onRouting?.()
+  }
+  async announce() {
+    if (this.stopping || !this.opts.internet || this.dht) return
+    let node
+    try {
+      node = this.dht = dht(this.opts)
+      this.inet = node.createServer((s) => this.accept(s))
+      await this.inet.listen(keys(this.opts.seed))
+      if (this.dht !== node || this.stopping) return
+      this.announced = true
+      this.discoveryError = false
+    } catch {
+      if (this.dht !== node || this.stopping) return
+      this.discoveryError = true
+      this.dht = this.inet = null
+      if (node) await node.destroy({ force: true }).catch(() => {})
+      if (!this.stopping && this.opts.internet)
+        this.reannounce = setTimeout(() => this.announce(), 30000).unref()
+    }
+    this.onRouting?.()
+  }
+  route() {
+    return {
+      key: this.key,
+      hosts: this.opts.advertise || endpoints(this.opts.port),
+      publicDht: !!this.opts.internet,
+      ...(this.opts.internet && this.opts.bridge
+        ? { bridge: this.opts.bridge }
+        : {}),
+    }
+  }
+  makeInvite(days = 7, uses = 10, role = 'member') {
+    check(
+      Number.isInteger(days) &&
+        days >= 1 &&
+        days <= 365 &&
+        Number.isInteger(uses) &&
+        uses > 0 &&
+        uses <= 500,
+      'Invalid invitation limits',
+    )
+    const code = token()
+    const now = Date.now()
+    for (const [k, v] of Object.entries(this.m.invites))
+      if (v.expires <= now || !v.uses) delete this.m.invites[k]
+    check(
+      Object.keys(this.m.invites).length < 100,
+      'Too many active invitations',
+    )
+    this.m.invites[code] = {
+      uses,
+      expires: now + days * 86400000,
+      role: role === 'reader' ? 'reader' : 'member',
+    }
+    this.save()
+    return invite(this.route(), code)
+  }
+  accept(s) {
+    s.on('error', () => {})
+    if (this.clients.size >= 80) return s.destroy()
+    this.clients.add(s)
+    s.setTimeout(15000)
+    s.setKeepAlive(4000)
+    const login = setTimeout(() => s.destroy(), 12000)
+    let budget = 60,
+      time = Date.now()
+    s.on('close', () => {
+      clearTimeout(login)
+      this.clients.delete(s)
+      if (s.user && !this.stopping) this.broadcast()
+    })
+    s.on('data', (buf) => {
+      let rid
+      try {
+        budget = Math.min(60, budget + (Date.now() - time) / 200)
+        time = Date.now()
+        if (s !== this.secondary) budget -= 1 + buf.length / 1048576
+        check(budget >= 0, 'Too many requests')
+        if (!s.user) check(buf.length < 60000)
+        const req = read(buf)
+        if (s === this.secondary) return this.replicaAck(req)
+        check(typeof req.rid === 'string' && req.rid.length <= 32)
+        rid = req.rid
+        if (!s.user && req.op === 'available') {
+          const user = encode(s.remotePublicKey)
+          const available =
+            req.network === this.key &&
+            (this.delegated
+              ? this.m.members[user] &&
+                this.proof &&
+                this.m.version >= req.minVersion
+              : (!this.opts.secondary || this.synced) &&
+                this.m.sharing.version >= req.minVersion)
+          send(s, { available: !!available })
+          s.end()
+          return
+        }
+        if (!s.user && req.op === 'replica') {
+          this.attachSecondary(s)
+          clearTimeout(login)
+          return
+        }
+        if (this.opts.secondary) {
+          if (!this.synced || this.transactions.size >= 64) {
+            s.destroy()
+            return
+          }
+          this.batch = []
+        }
+        if (!s.user) {
+          check(req.op === 'hello')
+          this.login(s, req)
+          clearTimeout(login)
+          return
+        }
+        const result = this.handle(s, req)
+        this.send(s, { rid, result: result ?? true })
+      } catch (e) {
+        const message =
+          e instanceof TypeError ? 'Malformed request' : e.message.slice(0, 160)
+        if (!s.user) {
+          s.end(Buffer.from(JSON.stringify({ reject: message })))
+          return
+        }
+        if (!rid || budget < -5) s.destroy()
+        else send(s, { rid, error: message })
+      } finally {
+        this.commit()
+      }
+    })
+  }
+  login(s, r) {
+    const user = encode(s.remotePublicKey),
+      m = this.m
+    check(!m.bans[user], 'This identity is banned')
+    const p = profile(r.profile)
+    check(Number.isSafeInteger(r.after) && r.after >= 0)
+    if (!m.members[user]) {
+      check(Object.keys(m.members).length < 96, 'Network is full')
+      let role = 'member'
+      if (user !== m.owner) {
+        const entry =
+          typeof r.code === 'string' &&
+          /^[\w-]{24}$/.test(r.code) &&
+          m.invites[r.code]
+        check(
+          entry && entry.uses && entry.expires > Date.now(),
+          'Invalid, expired or revoked invitation',
+        )
+        entry.uses--
+        role = entry.role
+        if (!m.owner) m.owner = user
+      }
+      m.members[user] = { role }
+      this.log(user, 'joined')
+      this.rotate()
+    }
+    Object.assign(m.members[user], p)
+    this.proof = null
+    this.save()
+    s.user = user
+    this.broadcast()
+    for (const item of this.db.rows(this.scope, r.after)) {
+      const e = item.event
+      if (e.data.boxes[user] && this.allowed(user, e.data.room))
+        this.send(s, { item })
+    }
+    this.send(s, { ready: true })
+  }
+  allowed(user, room) {
+    try {
+      return audience(this.m, room, user).includes(user)
+    } catch {
+      return false
+    }
+  }
+  view(user) {
+    const { name, owner, members, channels, bans, invites, audit } = this.m
+    const staff = admin(this.m, user)
+    const social = (this.m.social || []).filter(
+      (x) => x.from === user || x.to === user,
+    )
+    const people = {}
+    for (const [u, p] of Object.entries(members)) {
+      const live = [...this.clients].filter((c) => c.user === u)
+      const voice = live.find(
+        (c) => c.voice && this.allowed(user, c.voice),
+      )?.voice
+      people[u] = {
+        ...p,
+        presence:
+          live.length && p.presence !== 'invisible' ? p.presence : 'offline',
+        voice,
+      }
+    }
+    return {
+      key: this.key,
+      name,
+      owner,
+      social,
+      sharing: {
+        ...this.m.sharing,
+        dedicated: !!this.opts.dedicated,
+        paired: !!this.opts.secondary,
+        ready: [...this.clients]
+          .filter(
+            (c) =>
+              c.mirror &&
+              c.user &&
+              this.m.sharing.hosts.some((x) => x.user === c.user),
+          )
+          .map((c) => c.user),
+      },
+      roles: this.m.roles,
+      members: people,
+      channels: channels.filter((c) => visible(this.m, c, user)),
+      ...(staff ? { bans, invites, audit } : {}),
+    }
+  }
+  broadcast() {
+    for (const s of this.clients)
+      if (s.user && this.m.members[s.user]) {
+        if (
+          s.voice &&
+          (!this.allowed(s.user, s.voice) ||
+            !permission(this.m, s.user, 'voice') ||
+            this.m.members[s.user]?.until > Date.now())
+        )
+          s.voice = null
+        const state = this.view(s.user)
+        this.send(s, {
+          state,
+          sig: sign(this.opts.seed, state),
+          proof: this.m.sharing.hosts.length
+            ? (this.proof ??= hosting.snapshot(this))
+            : undefined,
+        })
+      }
+  }
+  log(user, op, target = '') {
+    this.m.audit.unshift({ user, op, target, time: Date.now() })
+    this.m.audit.length = Math.min(this.m.audit.length, 150)
+  }
+  handle(s, r) {
+    const u = s.user,
+      m = this.m,
+      member = m.members[u],
+      op = r.op
+    check(member, 'Membership required')
+    check(
+      typeof op === 'string' &&
+        op.length <= 16 &&
+        (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
+    )
+    if (op === 'post') return this.post(s, r.event)
+    if (['hosting', 'offer', 'publish', 'withdraw', 'more'].includes(op))
+      return hosting.settings(this, s, r)
+    if (op === 'merge') return this.merge(s, r.event)
+    if (op === 'friend') {
+      const v = r.user
+      check(isKey(v) && m.members[v] && v !== u, 'Unknown user')
+      const list = (m.social ??= [])
+      const item = list.find(
+        (x) => (x.from === u && x.to === v) || (x.from === v && x.to === u),
+      )
+      if (r.action === 'remove') m.social = list.filter((x) => x !== item)
+      else if (r.action === 'accept') {
+        check(item?.to === u, 'No incoming request')
+        item.accepted = true
+      } else {
+        check(!item && list.length < 500, 'Request already sent or list full')
+        list.push({ from: u, to: v, note: field(r.note || '', 120) })
+      }
+      this.save()
+      this.broadcast()
+      return
+    }
+    if (op === 'typing') {
+      const users = audience(m, r.room, u)
+      for (const c of this.clients)
+        if (c !== s && users.includes(c.user))
+          send(c, { typing: u, room: r.room })
+      return
+    }
+    if (op === 'voice') {
+      if (r.room) {
+        check(
+          permission(m, u, 'voice') && !(member.until > Date.now()),
+          'Voice access denied',
+        )
+        audience(m, r.room, u)
+        check(
+          r.room.startsWith('dm:') ||
+            m.channels.some((x) => x.id === r.room && x.type === 'voice'),
+        )
+        check(
+          [...this.clients].filter((c) => c.voice === r.room).length <
+            (m.channels.find((x) => x.id === r.room)?.limit || 8),
+          'Call is full',
+        )
+      }
+      s.voice = r.room || null
+      this.broadcast()
+      return
+    }
+    if (op === 'profile') {
+      Object.assign(member, profile(r.profile))
+      this.proof = null
+      this.save()
+      this.broadcast()
+      return
+    }
+    if (op === 'leave') check(m.owner !== u, 'Transfer ownership first')
+    else check(admin(m, u), 'Administrator permission required')
+    let result
+    if (op === 'invite') result = this.makeInvite(r.days, r.uses, r.role)
+    else if (op === 'revoke') {
+      check(typeof r.code === 'string')
+      delete m.invites[r.code]
+    } else if (op === 'customRole') {
+      check(m.owner === u, 'Owner permission required')
+      check(
+        Object.keys(m.roles).length < 24 && /^#[a-f0-9]{6}$/i.test(r.color),
+        'Invalid role or too many roles',
+      )
+      const name = field(r.name, 32, true)
+      check(
+        !Object.values(m.roles).some((x) => x.name === name),
+        'Duplicate role',
+      )
+      result = token()
+      m.roles[result] = {
+        name,
+        color: r.color,
+        post: !!r.post,
+        voice: !!r.voice,
+      }
+    } else if (op === 'dropRole') {
+      check(
+        m.owner === u && Object.hasOwn(m.roles, r.id),
+        'Owner permission required',
+      )
+      for (const p of Object.values(m.members))
+        if (p.role === r.id) p.role = 'reader'
+      for (const c of m.channels) if (c.allow === r.id) c.allow = ''
+      delete m.roles[r.id]
+    } else if (op === 'rename') m.name = field(r.name, 48, true)
+    else if (op === 'channel') {
+      const c = channel(r.channel)
+      check(
+        !c.allow ||
+          (typeof c.allow === 'string' && Object.hasOwn(m.roles, c.allow)),
+        'Unknown role',
+      )
+      if (r.id) {
+        const existing = m.channels.find((x) => x.id === r.id)
+        check(existing && existing.type === c.type)
+        Object.assign(existing, c)
+        result = r.id
+      } else {
+        check(m.channels.length < 100)
+        result = token()
+        m.channels.push({ ...c, id: result })
+      }
+    } else if (op === 'remove' || op === 'move') {
+      const idx = m.channels.findIndex((x) => x.id === r.id)
+      check(idx >= 0)
+      if (op === 'remove') {
+        check(m.channels.length > 1, 'Keep at least one channel')
+        m.channels.splice(idx, 1)
+      } else {
+        const to = idx + (r.up ? -1 : 1)
+        check(m.channels[to])
+        ;[m.channels[idx], m.channels[to]] = [m.channels[to], m.channels[idx]]
+      }
+    } else if (op === 'unban') {
+      check(isKey(r.user))
+      delete m.bans[r.user]
+    } else if (
+      ['role', 'transfer', 'kick', 'ban', 'timeout', 'leave'].includes(op)
+    ) {
+      const target = op === 'leave' ? u : r.user
+      check(
+        isKey(target) && target !== m.owner && m.members[target],
+        'Protected or unknown member',
+      )
+      check(
+        u === m.owner ||
+          op === 'leave' ||
+          (!admin(m, target) && !['role', 'transfer'].includes(op)),
+        'Owner permission required',
+      )
+      if (op === 'role') {
+        check(
+          typeof r.role === 'string' &&
+            (['member', 'reader', 'admin'].includes(r.role) ||
+              Object.hasOwn(m.roles, r.role)),
+        )
+        m.members[target].role = r.role
+      } else if (op === 'transfer') {
+        m.owner = target
+        member.role = 'admin'
+        m.members[target].role = 'member'
+      } else if (op === 'timeout')
+        m.members[target].until = r.clear ? 0 : Date.now() + 600000
+      else {
+        if (op === 'ban') m.bans[target] = m.members[target].name
+        delete m.members[target]
+        m.social = m.social?.filter((x) => x.from !== target && x.to !== target)
+        for (const c of this.clients)
+          if (c.user === target) {
+            c.user = null
+            this.send(c, { reject: 'Membership ended' })
+            if (!this.batch) c.end()
+          }
+      }
+    } else throw Error('Unknown action')
+    if (!['invite', 'revoke'].includes(op)) this.rotate()
+    this.log(
+      u,
+      op,
+      typeof r.user === 'string' ? r.user.slice(0, 43) : r.id || '',
+    )
+    this.save()
+    this.broadcast()
+    return result
+  }
+  merge(s, event) {
+    const author = event.data.author
+    check(
+      event.data.kind !== 'signal' &&
+        this.m.members[author] &&
+        (author === s.user ||
+          this.m.sharing.hosts.some((x) => x.user === s.user)),
+      'Not a recognized sender or replica',
+    )
+    return this.post({ user: author }, event)
+  }
+  post(s, event) {
+    const u = s.user,
+      m = this.m,
+      p = m.members[u]
+    const { data: d, sig } = event
+    check(
+      d.v === 1 &&
+        d.author === u &&
+        d.network === this.key &&
+        typeof d.uid === 'string' &&
+        /^[\w-]{24}$/.test(d.uid) &&
+        verify(u, d, sig),
+      'Invalid signature',
+    )
+    check(
+      typeof d.body === 'string' &&
+        typeof d.ref === 'string' &&
+        d.ref.length <= 64,
+    )
+    check(!p.until || p.until <= Date.now(), 'Member timed out')
+    const users = audience(m, d.room, u)
+    const channel = m.channels.find((c) => c.id === d.room)
+    const recipients = Object.keys(d.boxes)
+    check(
+      recipients.length &&
+        recipients.every(
+          (x) =>
+            users.includes(x) &&
+            typeof d.boxes[x] === 'string' &&
+            d.boxes[x].length === 107,
+        ),
+      'Recipient list changed',
+    )
+    if (d.kind === 'signal') {
+      check(
+        s.voice === d.room && recipients.length === 1 && d.body.length < 200000,
+      )
+      for (const c of this.clients)
+        if (c.voice === d.room && c.user === recipients[0])
+          send(c, { signal: event })
+      return
+    }
+    check(recipients.includes(u), 'Missing sender')
+    check(
+      permission(m, u, 'post') &&
+        (channel?.type !== 'announcement' || admin(m, u)),
+      'Read-only channel',
+    )
+    if (this.db.event(this.scope, d.uid)) return
+    if (d.kind === 'message') {
+      const k = u + ':' + d.room
+      check(
+        admin(m, u) ||
+          !channel?.slow ||
+          !this.last.has(k) ||
+          Date.now() - this.last.get(k) >= channel.slow * 1000,
+        'Slow mode is active',
+      )
+      this.last.set(k, Date.now())
+    } else {
+      check(
+        ['edit', 'delete', 'pin', 'reaction', 'vote'].includes(d.kind),
+        'Invalid action',
+      )
+      const original = this.db.event(this.scope, d.ref)?.event.data
+      check(
+        original?.kind === 'message' &&
+          original.room === d.room &&
+          original.boxes[u],
+        'Original message unavailable',
+      )
+      if (d.kind === 'edit' || d.kind === 'delete')
+        check(
+          original.author === u ||
+            (d.kind === 'delete' && channel && admin(m, u)),
+          'Only the author can do that',
+        )
+      if (d.kind === 'pin' && channel)
+        check(admin(m, u), 'Administrator permission required')
+    }
+    const item = {
+      event: { data: d, sig },
+      time: Date.now(),
+      branch: this.delegated,
+    }
+    this.db.append(this.scope, d.uid, item)
+    item.seq = this.db.event(this.scope, d.uid).seq
+    if (this.synced) send(this.secondary, { event: item })
+    this.record?.(item)
+    for (const c of this.clients) {
+      if (c.mirror && c.user) this.send(c, { copy: this.forReplica(item) })
+      if (recipients.includes(c.user)) this.send(c, { item })
+    }
+  }
+  async stop() {
+    this.stopping = true
+    clearTimeout(this.reannounce)
+    this.unregister?.()
+    clearInterval(this.renewal)
+    for (const s of this.clients) s.destroy()
+    this.server?.close()
+    this.lan?.close()
+    if (this.dht) await this.dht.destroy({ force: true })
+  }
+}
+module.exports = Host

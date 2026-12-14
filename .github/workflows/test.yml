@@ -1,0 +1,27 @@
+name: gnode
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix android --ignore-scripts
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --omit=dev
+      - if: runner.os == 'Windows'
+        run: |
+          node -p "require('electron')"
+          npm run package
+          npm run package:host
+          node test/binary.cjs

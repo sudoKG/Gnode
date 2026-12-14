@@ -1,0 +1,17 @@
+# Privacy boundaries
+
+|Party|Information available|
+|---|---|
+|Message recipients|Content, file bytes, author key, timestamps and room context. They can copy everything. Deletion is a display event and cannot recall prior copies.|
+|Volunteer host|Encrypted messages and files for the Network, member names, roles, channel access rules, event metadata and peer addresses. Restricted titles and topics are masked in the signed snapshot. The host shares its address with members. Hosting adds no recipient keys. See [member hosting](MEMBER_HOSTING.md).|
+|Primary host and paired CLI secondary|Network membership, profiles, invites, roles, friend graph and request notes, conversations, timestamps, reactions as event types, presence, voice participation and ciphertext sizes. A host running a chat identity can read everything addressed to that identity. A malicious host controls future channel membership.|
+|Rendezvous relay|Transport public key, peer addresses, timing and traffic sizes. An Internet invite can include a relay address. Review the address and sender before joining.|
+|TCP relay|Source and upstream IP, destination port, timing and encrypted traffic sizes.|
+|HyperDHT/bootstrap peers|IP addresses, timing and lookup or announcement metadata. Optional, including on the joiner's device.|
+|LAN peers|If public discovery is enabled, anyone reachable on the LAN may obtain a join code, Network name, key and address. A scan broadcasts a random challenge.|
+|WebRTC peers|Media, device-generated session descriptions and possibly direct IPs in Standard. TURN operators learn endpoints and traffic patterns. Screen audio may include other apps.|
+|Local OS|Tray activity, OS notifications, device use, vault location, file sizes, exported downloads, recent files and possible system logs. Disable notifications or hide sender names in settings.|
+
+No mandatory telemetry, ads, central accounts, remote fonts or automatic link previews. External web links use the system browser in Standard mode. Clipboard and downloads leave the encrypted vault. Block locally filters display and calls, not delivery at the host. Invisible hides ordinary presence but activity and voice participation can still reveal you.
+
+Protected modes apply to joining remote Networks. Local listeners remain active. No anonymity guarantee. Read [transport rules](NETWORKING.md) before enabling privacy settings.

@@ -1,0 +1,67 @@
+# Test record • 2026-12-13
+
+Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
+
+## 0.4.0 • Internet invitations
+
+Windows and Ubuntu under WSL each passed all 18 automated tests. The isolated HyperDHT handoff test also passed on Windows. The relay test blocked direct and UDP attempts and verified join, standby takeover, message return and disabling the relay.
+
+- Packaged Windows profiles published an existing Network, generated an Internet invite and joined with all direct addresses omitted. A message arrived over public HyperDHT. Discovery persisted across restart and could be turned off while retaining the Network key. Run `node test/internet-ui.cjs` to repeat this public test with temporary profiles.
+- On the Android 16 x86-64 emulator, the updated APK reused the old identity. Public discovery with no direct route delivered messages in both directions. The phone took over and the restarted desktop recovered its message. A second run with an isolated primary used the TCP relay. These live trials use `node test/android-internet.cjs` and the `--relay` flag, with a disposable identity on emulator-5574.
+- Packaged Windows three-profile hosting, voice reconnection, upgrade and renderer recovery tests passed. The portable launcher and standalone Windows and Linux host message tests passed. The Debian package was inspected. The Linux GUI remains untested due to missing libraries.
+- No physical ARM64 device, cellular plan, separate household or long-running public relay deployment was tested. Public discovery contacts external peers. These explicit tests are separate from npm test.
+
+## 0.3.0 • Automatic member hosting
+
+- **13/13 integration tests passed on Windows and 13/13 on Ubuntu.** Run `npm test`. The four new cases cover two successive volunteer takeovers, return to the primary, duplicate suppression, private messages, role and access checks, expired or stale data, opt-out, 260 history entries and recovery after all hosts disconnect. See test-output/windows-030.tap in the build workspace.
+- **Three-client Windows desktop test passed.** The owner process exited abruptly after synchronization. The two remaining profiles exchanged a message through a volunteer and reconnected voice with virtual microphones. The owner restarted and the test checked reconciliation and opt-out. Run `npm run test:hosting`. This simulates a lost process on one machine. A physical power cut and independent ISPs remain untested.
+- **Discovery passed** on Windows and Ubuntu with five isolated local HyperDHT bootstrap nodes. Run `node --test test/distributed.cjs`. This does not exercise the public Internet.
+- **Upgrade passed** with a disposable Windows 0.2.0 profile opened by 0.3.0. Identity, Network key, existing history and new hosting preferences were checked. Run `node test/upgrade.cjs` with both packaged versions available. The test allows time for the old app to clear the draft after sending.
+- **Packaging passed within these limits.** The extracted Windows installer payload matched the built app.asar. Both desktop suites ran against the payload, including chat, attachments, audio, video, screen sharing, accessibility checks and restart. The Windows portable launcher created an identity. Both standalone x64 hosts handled a claim, invitation, join and message. The Debian package passed metadata inspection. Linux desktop libraries were missing under WSL. No in-place installer, uninstaller, Linux GUI, macOS, Docker or physical media test was performed.
+
+### 0.3.0 Windows loopback benchmark
+
+One process, independent in-memory SQLite stores, TCP loopback, sequential 128-character messages and rotating senders. RSS covers the process. These are local delivery measurements. Handoff time and public Internet performance were not measured.
+
+|Clients|Messages|Connect all|Median|p95|1 MiB to all|RSS|
+|---:|---:|---:|---:|---:|---:|---:|
+|2|80|12.50 ms|0.98 ms|2.14 ms|91.70 ms|93.29 MiB|
+|8|320|19.73 ms|2.71 ms|4.92 ms|246.62 ms|158.18 MiB|
+
+## Historical 0.2.0 results
+
+- **9/9 integration tests passed on Windows and 9/9 under Ubuntu.** Run `npm test`. Tests use actual Noise connections, SQLite, libsodium, local UDP, an isolated HyperDHT swarm, a forwarding relay and a bot process. Windows TAP is retained in test-output/final-windows.tap.
+- **Desktop end-to-end passed** with two real Electron processes, separate temporary user folders and keys. The test ran against the extracted installer payload. It created a Network, joined via invitation, sent chat in both directions, attached a file, created, renamed and removed a channel across both UIs, opened WebRTC, observed remote live audio tracks and nonzero decoded video dimensions on both ends, selected a gnode window and saw a second video stream on the receiver, then restarted the joining profile and verified history. Tests use Chromium virtual media devices and muted system playback. The screen test verifies stream arrival, not pixel equivalence to a hardware desktop. The initial implementation created duplicate transceivers on answer and failed this test. The corrected negotiation passed.
+- **Accessibility** — axe-core WCAG 2 A, AA and 2.1 AA scans of the populated identity and chat screens returned zero violations after correcting a contrast issue. Other screens, keyboard-only paths and actual assistive technologies remain unverified.
+- **Packaging** — Windows portable wrapper launched into an isolated profile and created an identity. Windows installer embedded archive extracted, app.asar matched the packaged build and the payload passed desktop tests. The installer UI, shell registration, shortcuts, uninstaller, Windows 11 and a clean VM were not tested. An earlier executable was active, so the installer was never run against the user's profile. Both standalone host binaries passed an actual first claim, one-use invitation, second join and message exchange. Windows postject warned about the invalidated upstream signature. Linux postject warned about ELF sections. Both host executables started. The Linux desktop .deb passed dpkg-deb metadata inspection. WSL lacked libnspr4, libnss3, libnssutil3, libsmime3 and libasound, preventing a GUI run. Docker and macOS unavailable.
+- **0.1 → 0.2 recovery** — the migration test created a disposable profile in a copy extracted from the earlier installer, created a Network and message, saved a password-protected backup, quit, restored in a blank 0.2 profile and compared the identity key, message and reconnected local host. Only native save/open path selection was substituted with temporary paths. The running user's files were not used.
+- **Runtime dependencies** — npm audit --omit=dev returned zero known vulnerabilities during the build. This does not audit application code, Electron, bundled executables or the protocol.
+
+### 0.2.0 local performance baseline
+
+Targets for a small loopback regression check are p95 delivery under 50 ms and 1 MiB fanout under 1 s. Run `npm run benchmark`. Windows results use one Node process with independent in-memory SQLite stores and real TCP loopback sockets. Each timed 128-character message waited for all clients to decrypt it. Senders rotated. RSS covers the whole test process. Results are from a single sequential run, not a throughput or Internet estimate.
+
+|Clients|Messages|Connect all|Median|p95|1 MiB to all|RSS|
+|---:|---:|---:|---:|---:|---:|---:|
+|2|80|10.24 ms|0.85 ms|1.95 ms|84.87 ms|90.17 MiB|
+|8|320|20.10 ms|2.25 ms|4.11 ms|197.54 ms|163.13 MiB|
+
+### 0.2.0 acceptance scenarios
+
+|Brief IDs|Observed outcome|
+|---|---|
+|1–5|Two identities connected, created, invited, joined and exchanged messages.|
+|6|File payloads exercised through UI and private event tests. No cross-machine filesystem comparison.|
+|7–10|Real WebRTC transport with virtual devices and screen track. No physical quality or speaker verification.|
+|11–12|Channel creation, rename, ordering, private visibility, deletion, role restrictions and forged action refusal tested.|
+|13–15|Disconnect, offline queue replay, restart, persisted identity/history and forced process exit after durable writes tested.|
+|16|Host key failed to decrypt private payload. Wrong recipients, altered metadata, cross-Network replay and damaged backup rejected.|
+|17–19|Invalid or revoked codes and banned keys refused. A different key is a new identity.|
+|20|Paired second host took over on primary shutdown with invite use count, channel, prior message and subsequent delivery preserved.|
+|21–23|Ownership transfer and host restore into new encrypted storage passed. Tests operated without public services.|
+|24–25|Explicit relay and failed-direct fallback passed. Tor-only route selection and missing-route refusal tested. No live Tor, ICE leak test or TURN traversal.|
+|26|Installer payload and portable launcher ran without a development server.|
+|27|Untested on a clean OS without development tools.|
+|28|Client retained history and queued an offline message. Delivery resumed after reconnect. Long outages untested.|
+
+The tests do not prove safety against every malicious input, confidentiality against compromised endpoints, sustained uptime, production scale or feature parity.

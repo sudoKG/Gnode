@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">Gnode</string>
-    <string name="title_activity_main">Gnode</string>
-    <string name="package_name">com.gnode.app</string>
-    <string name="custom_url_scheme">com.gnode.app</string>
-</resources>
