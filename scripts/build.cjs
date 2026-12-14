@@ -1,0 +1,38 @@
+const fs = require('node:fs')
+const sharp = require('sharp')
+async function build() {
+  fs.mkdirSync('dist', { recursive: true })
+  const mark = fs.readFileSync('assets/mark.svg')
+  fs.copyFileSync('assets/mark.svg', 'dist/mark.svg')
+  const tile = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" rx="128" fill="#111a24"/><g transform="translate(48 48) scale(4.16)">' +
+      mark.toString().replace(/<svg[^>]+>|<\/svg>/g, '') +
+      '</g></svg>',
+  )
+  await sharp(tile).png().toFile('dist/icon.png')
+  const ico = (await import('png-to-ico')).default
+  fs.writeFileSync('dist/icon.ico', await ico('dist/icon.png'))
+  fs.copyFileSync('ui/index.html', 'dist/index.html')
+  for (const f of ['inter', 'manrope'])
+    fs.copyFileSync(
+      'node_modules/@fontsource-variable/' +
+        f +
+        '/files/' +
+        f +
+        '-latin-wght-normal.woff2',
+      'dist/' + f + '.woff2',
+    )
+  await require('esbuild').build({
+    entryPoints: ['ui/app.jsx'],
+    external: ['*.woff2'],
+    bundle: true,
+    outfile: 'dist/app.js',
+    minify: true,
+    jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  })
+}
+build().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

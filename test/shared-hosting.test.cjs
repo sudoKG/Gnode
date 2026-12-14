@@ -1,0 +1,216 @@
+const test = require('node:test'),
+  assert = require('node:assert/strict')
+const { newSeed, id, decode, open, seal } = require('../core/crypto.cjs')
+const { parse } = require('../core/transport.cjs')
+const { verifyProof, allowedPacket } = require('../core/hosting.cjs')
+const Host = require('../core/host.cjs'),
+  Client = require('../core/client.cjs'),
+  Store = require('../core/store.cjs')
+const db = () => new Store(':memory:', decode(newSeed()))
+const wait = async (fn, time = 15000) => {
+  for (let end = Date.now() + time; Date.now() < end;) {
+    if (fn()) return
+    await new Promise((r) => setTimeout(r, 30))
+  }
+  throw Error('Timed out waiting for ' + fn)
+}
+async function setup(t) {
+  const hostdb = db(),
+    seed = newSeed(),
+    owner = newSeed()
+  const options = { owner: id(owner), seed, name: 'Shared', bind: '127.0.0.1' }
+  const start = async () => {
+    const host = await new Host(hostdb, options).start()
+    t.after(() => host.stop())
+    return host
+  }
+  const h = await start()
+  const route = parse(h.makeInvite(1, 12))
+  route.hosts = route.hosts.slice(-1)
+  async function client(seed = newSeed(), store = db()) {
+    const c = new Client(store, seed, { name: 'User' }, route).start()
+    t.after(() => c.stop())
+    await wait(() => c.status === 'Connected')
+    return c
+  }
+  const a = await client(owner),
+    b = await client(),
+    c = await client(),
+    d = await client()
+  await wait(() => a.meta.members[d.me])
+  const room = h.m.channels[0].id
+  return { a, b, c, d, h, hostdb, client, room, start }
+}
+test('synchronized members take two turns hosting, keep DMs private, reconcile and rejoin primary', async (t) => {
+  const { a, b, c, d, h, room, start, client } = await setup(t)
+  await assert.rejects(b.pool.volunteer(true), /permission/)
+  await assert.rejects(
+    b.request('hosting', { mode: 'community', allowed: [] }),
+    /owner/,
+  )
+  await a.request('hosting', { mode: 'trusted', allowed: [b.me, c.me] })
+  await wait(() => b.meta.sharing.allowed.includes(b.me))
+  const dm = 'dm:' + [a.me, d.me].sort().join(',')
+  const secret = a.post(dm, { text: 'Only two people' })
+  await wait(() => d.messages.has(secret))
+  await b.pool.volunteer(true)
+  await c.pool.volunteer(true)
+  await wait(() =>
+    [b, c, d].every((x) => x.pool.proof?.data.hosts.length === 2),
+  )
+  const snapshot = b.pool.proof
+  assert(!JSON.stringify(snapshot).includes(h.opts.seed))
+  assert(!JSON.stringify(snapshot).includes(d.route.code))
+  assert(!JSON.stringify(b.db.export()).includes(h.opts.seed))
+  assert(!b.messages.has(secret))
+  assert.throws(() =>
+    open(b.seed, h.key, b.db.event(b.pool.copy, secret).event),
+  )
+  const fake = structuredClone(snapshot)
+  fake.data.owner = b.me
+  assert.throws(() => verifyProof(h.key, fake))
+  const uid = d.post(room, { text: 'before shutdown' })
+  await wait(() => c.db.event(c.pool.copy, uid) && b.db.event(b.pool.copy, uid))
+  await a.stop()
+  await h.stop()
+  await wait(() =>
+    [b, c, d].every((x) => x.status === 'Connected' && x.meta.standby === b.me),
+  )
+  await assert.rejects(
+    b.request('channel', { channel: { type: 'text', name: 'bypass' } }),
+    /primary/,
+  )
+  assert.equal(b.meta.owner, a.me)
+  assert.equal(b.meta.members[b.me].role, 'member')
+  const first = d.post(room, { text: 'on first standby' })
+  await wait(() => b.messages.has(first) && c.db.event(c.pool.copy, first))
+  await b.stop()
+  await wait(() =>
+    [c, d].every((x) => x.status === 'Connected' && x.meta.standby === c.me),
+  )
+  const second = c.post(room, {
+    text: 'on second standby',
+    file: { name: 'note.txt', url: 'data:text/plain;base64,dHdv' },
+  })
+  await wait(() => d.messages.get(second)?.file?.name === 'note.txt')
+  await d.stop()
+  const restarted = await client(d.seed, d.db)
+  assert.equal(restarted.meta.standby, c.me)
+  assert(restarted.messages.has(second))
+  const root = await start()
+  const returned = await client(a.seed, a.db)
+  await wait(
+    () => returned.messages.has(first) && returned.messages.has(second),
+  )
+  await wait(() =>
+    [c, restarted].every((x) => x.status === 'Connected' && !x.meta.standby),
+  )
+  assert.equal(root.m.owner, a.me)
+  assert.equal(
+    [...root.db.rows(root.scope)].filter((r) => r.event.data.uid === first)
+      .length,
+    1,
+  )
+  const back = returned.post(room, { text: 'back online' })
+  await wait(() => restarted.messages.has(back) && c.messages.has(back))
+})
+test('community consent, opt out, access removal and stale or protected routes', async (t) => {
+  const { a, b, c, d, h } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [] })
+  await wait(() => b.meta.sharing.mode === 'community')
+  assert.equal(b.pool.listener, undefined)
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.proof)
+  assert(!c.pool.listener)
+  assert.equal(b.meta.members[b.me].role, 'member')
+  const old = d.pool.proof
+  assert(d.pool.candidates().some((x) => x.host))
+  for (const prefs of [
+    { mode: 'relay', relay: '127.0.0.1:1234' },
+    { mode: 'tor', onion: 'a'.repeat(56) + '.onion:1234' },
+  ]) {
+    d.prefs = prefs
+    assert(!d.pool.candidates().some((x) => x.host))
+  }
+  d.prefs = {}
+  await b.pool.volunteer(false)
+  await wait(() => !d.pool.proof)
+  assert.equal(b.pool.listener, null)
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.proof)
+  assert.throws(() => verifyProof(h.key, old, d.pool.proof.data.version))
+  await a.request('hosting', { mode: 'owner', allowed: [] })
+  await wait(() => !b.pool.listener && !d.pool.proof)
+  assert(!b.db.get(b.pool.slot))
+  assert(!d.pool.candidates().some((x) => x.host))
+  await assert.rejects(b.request('publish'), /authorized/)
+})
+test('chunked history, restricted rooms, stale role checks and offline opt-out', async (t) => {
+  const { a, b, c, d, h, room, start, client } = await setup(t)
+  const hidden = await a.request('channel', {
+    channel: { name: 'secret-admin-room', type: 'text', private: true },
+  })
+  const old = []
+  for (let i = 0; i < 260; i++) {
+    const event = seal(
+      a.seed,
+      h.key,
+      room,
+      'message',
+      '',
+      [a.me, b.me, c.me, d.me],
+      { text: 'history ' + i },
+    )
+    h.post({ user: a.me }, event)
+    old.push(event.data.uid)
+  }
+  await a.request('hosting', { mode: 'trusted', allowed: [b.me, c.me] })
+  await wait(() => b.meta.sharing.mode === 'trusted')
+  await b.pool.volunteer(true)
+  assert.equal([...b.db.rows(b.pool.copy)].length, 260)
+  await c.pool.volunteer(true)
+  assert.equal([...c.db.rows(c.pool.copy)].length, 260)
+  assert(!JSON.stringify(b.pool.proof).includes('secret-admin-room'))
+  const forbidden = seal(b.seed, h.key, hidden, 'message', '', [b.me, a.me], {
+    text: 'forged',
+  })
+  assert(!allowedPacket(b.pool.proof, { event: forbidden }, a.me))
+  await a.request('role', { user: b.me, role: 'reader' })
+  await wait(
+    () =>
+      c.meta.members[b.me].role === 'reader' &&
+      b.meta.members[b.me].role === 'reader',
+  )
+  const unauthorized = seal(b.seed, h.key, room, 'message', '', [b.me, d.me], {
+    text: 'read only',
+  })
+  assert(!allowedPacket(c.pool.proof, { event: unauthorized }, d.me))
+  await h.stop()
+  await a.stop()
+  await wait(() => b.meta.standby === b.me && c.meta.standby === b.me)
+  await b.pool.volunteer(false)
+  await wait(() => d.meta.standby === c.me)
+  assert(!b.pool.listener)
+  const back = await start()
+  await wait(() => !back.m.sharing.hosts.some((x) => x.user === b.me))
+  assert.equal(back.m.sharing.hosts.length, 1)
+})
+test('all hosts offline queues a post until a volunteer restarts', async (t) => {
+  const { a, b, c, d, h, room, client } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [] })
+  await wait(() => b.meta.sharing.mode === 'community')
+  await b.pool.volunteer(true)
+  await wait(() => c.pool.proof && d.pool.proof)
+  await a.stop()
+  await b.stop()
+  await h.stop()
+  await wait(() => d.status !== 'Connected')
+  const queued = d.post(room, { text: 'all offline' })
+  assert.equal(d.pending.length, 1)
+  const back = await client(b.seed, b.db)
+  await wait(
+    () =>
+      !d.pending.length && back.messages.has(queued) && c.messages.has(queued),
+  )
+  assert.equal(back.meta.standby, b.me)
+})

@@ -1,68 +1,48 @@
 {
   "name": "gnode",
-  "version": "1.0.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/gard0137/Gnode.git"
-  },
-  "keywords": [
-    "p2p",
-    "decentralized",
-    "chat",
-    "webrtc",
-    "gun"
-  ],
-  "license": "ISC",
-  "bugs": {
-    "url": "https://github.com/gard0137/Gnode/issues"
-  },
-  "homepage": "https://github.com/gard0137/Gnode#readme",
-  "author": "Gnode Team",
-  "description": "A fully decentralized chat application using Gun.js and WebRTC",
-  "type": "module",
-  "main": "electron-main.cjs",
+  "productName": "gnode",
+  "version": "0.4.0",
+  "license": "MIT",
+  "description": "Independent encrypted chat networks",
+  "author": "gnode contributors",
+  "main": "desktop/main.cjs",
+  "private": true,
   "scripts": {
-    "dev": "concurrently \"node server.js\" \"vite\"",
-    "build": "vite build",
-    "start": "vite build && node server.js",
-    "share": "concurrently \"npm start\" \"npx localtunnel --port 4200\"",
-    "electron:dev": "npm run build && electron .",
-    "electron:build": "npm run build && electron-builder",
-    "electron:pack": "npm run build && npx electron-packager . --overwrite --platform=win32 --arch=x64 --out=dist-packager-v7 --ignore=^/dist-app --ignore=^/dist-electron --ignore=^/dist-final --ignore=^/dist-packager.*",
-    "android:sync": "npm run build && npx cap sync android",
-    "android:open": "npx cap open android"
-  },
-  "build": {
-    "appId": "com.gnode.app",
-    "productName": "Gnode",
-    "win": {
-      "target": "dir"
-    },
-    "asar": false,
-    "directories": {
-      "output": "dist-final"
-    }
+    "build": "node scripts/notices.cjs && node scripts/build.cjs",
+    "start": "npm run build && electron .",
+    "test": "node --test test/*.test.cjs",
+    "package": "npm run build && electron-builder --win --x64",
+    "host": "node host/index.cjs",
+    "e2e": "node test/ui.cjs",
+    "test:hosting": "node test/hosting-ui.cjs",
+    "package:android": "npm run build && pwsh -NoProfile -File android/build.ps1",
+    "benchmark": "node test/benchmark.cjs",
+    "package:host": "node scripts/host-build.cjs",
+    "notices": "node scripts/notices.cjs"
   },
   "dependencies": {
-    "@capacitor/android": "^8.1.0",
-    "@capacitor/cli": "^8.1.0",
-    "@capacitor/core": "^8.1.0",
-    "buffer": "^6.0.3",
-    "express": "^4.18.2",
-    "gun": "^0.2020.1240",
-    "localtunnel": "^2.0.2",
-    "process": "^0.11.10",
-    "readable-stream": "^4.7.0",
-    "simple-peer": "^9.11.1",
-    "stream-browserify": "^3.0.0",
-    "trystero": "^0.22.0",
-    "ws": "^8.16.0"
+    "@hyperswarm/secret-stream": "6.9.2",
+    "hyperdht": "6.37.0",
+    "qrcode": "1.5.4",
+    "socks": "2.8.11",
+    "sodium-native": "5.2.2"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
-    "electron": "^40.4.0",
-    "electron-builder": "^26.7.0",
-    "electron-packager": "^17.1.2",
-    "vite": "^5.4.2"
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/manrope": "5.3.2",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.91.0",
+    "playwright": "1.66.0",
+    "png-to-ico": "3.0.2",
+    "postject": "1.0.0-alpha.6",
+    "prettier": "3.10.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "sharp": "0.35.6"
   }
 }

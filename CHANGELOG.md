@@ -1,0 +1,31 @@
+# Changelog
+
+## 0.4.0 • Internet invitations
+
+- Enabled opt-in HyperDHT on Android and Internet access changes for existing Windows and Android Networks. Use a fresh [Internet invite](INTERNET.md).
+- Added optional outbound TCP relay pairing to primary and volunteer hosts. The relay operator supplies a reachable server. No public relay is included.
+- Added connection status and preserved direct-only and protected route options. Android version code 2 uses the same local testing certificate as the first APK.
+
+## 0.3.1 • Windows window recovery
+
+- Recover the desktop view automatically after a renderer crash while keeping the host running. Two automatic retries are allowed per minute.
+- Added **Reload window** in the tray menu and a recovery screen for rendering errors.
+- Tested a forced renderer crash after opening an isolated 0.2.0 profile in the unpacked Windows build. The replacement renderer showed the existing chat and composer with the same identity, Network key and listening port. Run `node test/upgrade.cjs` with both builds.
+
+## 0.3.0 • Member hosting test release
+
+- Added opt-in hosting for trusted members or the whole community, with a ready count, active host display and local withdrawal.
+- Added signed, expiring host lists, encrypted history replication, automatic reconnection and reconciliation when the primary returns.
+- Added call recovery after short handoffs. Screen sharing requires a manual restart.
+- Preserved the Windows 0.2.0 profile and defaulted existing Networks to owner-only hosting. See [setup](MEMBER_HOSTING.md).
+
+## 0.2.0 • Windows test release
+
+- Isolated the desktop user data directory from other products named gnode.
+- Added LAN discovery, role-controlled channels, friend requests, group conversations, reply threads, favorites, TCP forwarding and a headless secondary handoff.
+- Added standalone Windows and Linux host artifacts, a Debian desktop package and packaged test coverage.
+- Corrected WebRTC answer transceiver mapping and onboarding button contrast.
+
+## 0.1.0 • Initial development build
+
+Introduced local signing identities, encrypted SQLite records, invited Networks, channels, direct messages, media sessions and desktop distribution. Use a recovery export to transfer this build's profile.

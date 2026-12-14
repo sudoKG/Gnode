@@ -1,0 +1,100 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const { createHash } = require('node:crypto')
+const { lock, unlock, bytes, check } = require('../core/crypto.cjs')
+
+function hash(name) {
+  return createHash('sha256').update(name).digest('hex')
+}
+
+// Android's embedded runtime predates node:sqlite. One authenticated file per
+// event keeps a new arrival independent of the size of the existing history.
+class MobileStore {
+  constructor(root, key) {
+    this.root = root
+    this.key = key
+    this.index = new Map()
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 })
+  }
+  write(file, name, value) {
+    const data = lock(this.key, bytes([name, value]))
+    const tmp = file + '.new'
+    const fd = fs.openSync(tmp, 'w', 0o600)
+    try {
+      fs.writeFileSync(fd, data)
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    fs.renameSync(tmp, file)
+  }
+  read(file, name) {
+    const [label, value] = JSON.parse(unlock(this.key, fs.readFileSync(file)))
+    check(label === name, 'Mismatched local record')
+    return value
+  }
+  slot(k) {
+    return path.join(this.root, 'v-' + hash(k))
+  }
+  get(k) {
+    const f = this.slot(k)
+    return fs.existsSync(f) ? this.read(f, k) : undefined
+  }
+  set(k, v) {
+    this.write(this.slot(k), k, v)
+  }
+  del(k) {
+    fs.rmSync(this.slot(k), { force: true })
+  }
+  table(scope) {
+    if (this.index.has(scope)) return this.index.get(scope)
+    const dir = path.join(this.root, 'e-' + hash(scope))
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const t = { dir, last: 0, records: new Map() }
+    for (const file of fs.readdirSync(dir).sort()) {
+      if (!/^\d{16}-[a-f0-9]{64}$/.test(file)) continue
+      const seq = Number(file.slice(0, 16))
+      t.last = seq
+      t.records.set(file.slice(17), { seq, file: path.join(dir, file) })
+    }
+    this.index.set(scope, t)
+    return t
+  }
+  append(scope, uid, value) {
+    const t = this.table(scope),
+      key = hash(uid)
+    if (t.records.has(key)) return false
+    const seq = ++t.last
+    const file = path.join(t.dir, String(seq).padStart(16, '0') + '-' + key)
+    this.write(file, scope + ':' + seq + ':' + key, value)
+    t.records.set(key, { seq, file })
+    return true
+  }
+  event(scope, uid) {
+    const key = hash(uid),
+      record = this.table(scope).records.get(key)
+    if (record) return this.row(scope, key, record)
+  }
+  row(scope, key, { seq, file }) {
+    return { ...this.read(file, scope + ':' + seq + ':' + key), seq }
+  }
+  *rows(scope, after = 0) {
+    for (const [key, record] of this.table(scope).records)
+      if (record.seq > after) yield this.row(scope, key, record)
+  }
+  remove(scope, uid) {
+    const t = this.table(scope),
+      key = hash(uid),
+      record = t.records.get(key)
+    if (record) {
+      fs.unlinkSync(record.file)
+      t.records.delete(key)
+    }
+  }
+  clear(scope) {
+    const t = this.table(scope)
+    for (const { file } of t.records.values()) fs.unlinkSync(file)
+    t.records.clear()
+  }
+}
+module.exports = MobileStore

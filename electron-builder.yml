@@ -1,0 +1,44 @@
+appId: org.gnode.desktop
+productName: gnode
+directories:
+  output: release/0.4.0
+files:
+  - desktop/**
+  - core/**
+  - dist/**
+  - LICENSE
+  - THIRD_PARTY.md
+  - "!**/prebuilds/**/*.bare"
+  - "!**/prebuilds/{android*,ios*}/**"
+asar: true
+asarUnpack:
+  - "**/*.node"
+npmRebuild: false
+compression: normal
+electronDist: node_modules/electron/dist
+protocols:
+  - name: gnode invitations
+    schemes: [gnode]
+win:
+  icon: dist/icon.ico
+  signExecutable: false
+  target: [nsis, portable]
+nsis:
+  include: build/installer.nsh
+  artifactName: gnode-Setup-${version}.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+portable:
+  artifactName: gnode-Portable-${version}.exe
+linux:
+  icon: dist/icon.png
+  category: Network
+  target: [AppImage, deb]
+mac:
+  target: [dmg]
+  extendInfo:
+    NSCameraUsageDescription: Share your camera in a call.
+    NSMicrophoneUsageDescription: Speak in calls and record voice messages.

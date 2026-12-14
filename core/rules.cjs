@@ -1,0 +1,108 @@
+const { check, isKey, token } = require('./crypto.cjs')
+function field(s, n, required = false) {
+  check(
+    typeof s === 'string' && s.length <= n && (!required || s.trim()),
+    'Invalid or missing text',
+  )
+  return s.trim()
+}
+function profile(p) {
+  const avatar = p.avatar || ''
+  check(
+    !avatar ||
+      (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) &&
+        avatar.length < 36000),
+    'Invalid avatar',
+  )
+  return {
+    name: field(p.name, 32, true),
+    bio: field(p.bio || '', 300),
+    pronouns: field(p.pronouns || '', 32),
+    status: field(p.status || '', 64),
+    avatar,
+    presence: ['idle', 'busy', 'invisible'].includes(p.presence)
+      ? p.presence
+      : 'online',
+  }
+}
+function channel(p) {
+  check(
+    ['text', 'voice', 'announcement', 'forum'].includes(p.type),
+    'Invalid channel type',
+  )
+  return {
+    name: field(p.name, 40, true),
+    type: p.type,
+    topic: field(p.topic || '', 150),
+    category: field(p.category || '', 32),
+    private: !!p.private || !!p.allow,
+    allow: p.allow || '',
+    limit: Math.min(8, Math.max(1, Math.floor(Number(p.limit) || 8))),
+    slow: Math.min(3600, Math.max(0, Math.floor(Number(p.slow) || 0))),
+  }
+}
+function initial(name, owner, template) {
+  const list = [
+    ['general', 'text'],
+    ['Lounge', 'voice'],
+  ]
+  if (template === 'gaming')
+    list.push(['looking-for-group', 'text'], ['Squad', 'voice'])
+  if (template === 'community')
+    list.unshift(['announcements', 'announcement'], ['ideas', 'forum'])
+  return {
+    name: field(name, 48, true),
+    owner,
+    members: {},
+    bans: {},
+    invites: {},
+    audit: [],
+    channels: list.map(([name, type]) => ({
+      ...channel({ name, type }),
+      id: token(),
+    })),
+  }
+}
+const admin = (meta, user) =>
+  meta.owner === user || meta.members[user]?.role === 'admin'
+function visible(meta, c, user) {
+  return (
+    !c.private ||
+    admin(meta, user) ||
+    (!!c.allow && meta.members[user]?.role === c.allow)
+  )
+}
+function permission(meta, user, key) {
+  const role = meta.members[user]?.role
+  return (
+    admin(meta, user) || role === 'member' || meta.roles?.[role]?.[key] === true
+  )
+}
+function audience(meta, room, me) {
+  check(typeof room === 'string' && room.length <= 800)
+  if (room.startsWith('dm:')) {
+    const users = room.slice(3).split(',')
+    check(
+      users.length >= 2 &&
+        users.length <= 16 &&
+        users.every((u) => isKey(u) && meta.members[u]) &&
+        users.includes(me) &&
+        [...new Set(users)].sort().join(',') === room.slice(3),
+      'Private conversation unavailable',
+    )
+    return users
+  }
+  const c = meta.channels.find((x) => x.id === room)
+  check(c && visible(meta, c, me), 'Channel unavailable')
+  return Object.keys(meta.members).filter((u) => visible(meta, c, u))
+}
+module.exports = {
+  visible,
+  permission,
+  admin,
+  initial,
+  channel,
+  profile,
+  field,
+  audience,
+}

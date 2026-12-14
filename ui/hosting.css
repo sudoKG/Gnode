@@ -1,0 +1,76 @@
+.hosting {
+  gap: 16px;
+}
+.hosting .stack {
+  gap: 12px;
+}
+.hosting p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hosting .grow {
+  overflow-wrap: anywhere;
+}
+.host-summary {
+  border-radius: 13px;
+  background: var(--tint);
+  padding: 15px;
+}
+.host-glyph {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background: var(--side);
+  color: var(--accent);
+  border-radius: 12px;
+}
+.host-summary strong,
+.host-summary .availability {
+  color: var(--accent);
+}
+.host-summary .availability {
+  font-size: 12px;
+  font-weight: 650;
+}
+.choices {
+  display: grid;
+  gap: 6px;
+}
+.choices button {
+  padding: 11px 14px;
+  text-align: left;
+  border: 1px solid var(--line);
+}
+.choices [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.choices [aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.host-people {
+  max-height: 172px;
+  overflow: auto;
+  background: var(--side);
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+.host-people label,
+.host-row {
+  padding: 7px 4px;
+}
+.host-people label {
+  cursor: pointer;
+}
+.host-people label p,
+.host-row span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.host-row {
+  border-bottom: 1px solid var(--line);
+}
+.hosting [role='alert'] {
+  color: #ff907e;
+}

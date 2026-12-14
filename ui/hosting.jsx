@@ -1,0 +1,371 @@
+import { useState } from 'react'
+import {
+  Server,
+  Users,
+  Globe,
+  Check,
+  Radio,
+  ShieldCheck,
+  HardDrive,
+} from 'lucide-react'
+import { api, safe, Modal, Avatar, notice, Toggle, Input } from './shared'
+import './hosting.css'
+export function Hosting({ net, me, ask, prefs, close }) {
+  const m = net.meta,
+    p = m?.sharing,
+    pool = net.pool || {}
+  const [mode, setMode] = useState(p?.mode || 'owner'),
+    [allowed, setAllowed] = useState(p?.allowed || []),
+    [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [internet, setInternet] = useState(!!net.publicDht)
+  const [bridge, setBridge] = useState(net.bridge || '')
+  const owner = m.owner === me,
+    connected = net.status === 'Connected',
+    primary = connected && !m.standby
+  const members = Object.entries(m.members).filter(([id]) => id !== m.owner)
+  const eligible =
+    p &&
+    (p.mode === 'community' || (p.mode === 'trusted' && p.allowed.includes(me)))
+  const host = m.standby,
+    activeName =
+      host === me
+        ? 'This device'
+        : host
+          ? m.members[host]?.name
+          : net.local
+            ? 'This device'
+            : p?.dedicated
+              ? 'Dedicated host'
+              : 'Primary computer'
+  const choices = [
+    [
+      'owner',
+      p?.dedicated ? 'Dedicated host only' : 'Owner only',
+      p?.dedicated
+        ? 'Only the standalone host serves this Network.'
+        : 'Chat waits for the primary computer to return.',
+      Server,
+    ],
+    [
+      'trusted',
+      'Trusted members',
+      'Only members you select can volunteer.',
+      ShieldCheck,
+    ],
+    [
+      'community',
+      'Community hosting',
+      'Any member can choose to host a copy.',
+      Globe,
+    ],
+  ]
+  const run = (fn) =>
+    safe(async () => {
+      setBusy(true)
+      try {
+        await fn()
+      } finally {
+        setBusy(false)
+      }
+    })
+  const ready = p?.ready?.length || 0
+  const volunteer = run(async () => {
+    await api('volunteer', { key: net.key, on: !pool.enabled })
+    setConfirm(false)
+    notice(pool.enabled ? 'Sharing stopped' : 'Hosting enabled')
+  })
+  const save = run(async () => {
+    await ask('hosting', {
+      mode,
+      allowed: mode === 'trusted' ? allowed.filter((u) => m.members[u]) : [],
+    })
+    notice('Hosting settings saved')
+  })
+  const dirty =
+    mode !== p?.mode ||
+    (mode === 'trusted' &&
+      JSON.stringify(allowed) !== JSON.stringify(p?.allowed))
+  return (
+    <Modal title="Network hosting" close={close} wide>
+      <div className="stack hosting">
+        <section className="host-summary">
+          <div className="line">
+            <div className="host-glyph">
+              <Radio size={21} />
+            </div>
+            <div className="grow">
+              <strong>{connected ? activeName : 'Waiting for a host'}</strong>
+              <p>
+                {connected
+                  ? host
+                    ? 'Member host · Primary unavailable'
+                    : p?.dedicated
+                      ? 'Dedicated primary'
+                      : 'Primary host'
+                  : 'Messages will queue on this device.'}
+              </p>
+            </div>
+            {primary && p && (
+              <span className="availability">{ready} ready</span>
+            )}
+          </div>
+        </section>
+        {net.local && prefs.mode === 'standard' && (
+          <section className="stack">
+            <Toggle checked={internet} onChange={setInternet}>
+              Internet invites
+            </Toggle>
+            <p>
+              Connect across networks. Discovery peers see your IP. Send fresh
+              links after changes, including to existing volunteer hosts.
+            </p>
+            {internet && (
+              <Input
+                label="Optional gnode relay"
+                value={bridge}
+                onChange={setBridge}
+                placeholder="relay.example.org:45821"
+                maxLength={260}
+              />
+            )}
+            {net.publicDht && (
+              <p>
+                {net.announced
+                  ? 'Internet discovery active'
+                  : net.discoveryError
+                    ? 'Discovery unavailable · retrying'
+                    : 'Starting discovery…'}{' '}
+                {net.bridge &&
+                  (net.relayReady ? '· Relay ready' : '· Relay pending')}
+              </p>
+            )}
+            {(internet !== !!net.publicDht ||
+              (internet && bridge !== (net.bridge || ''))) && (
+              <button
+                disabled={busy}
+                className="secondary"
+                onClick={run(async () => {
+                  await api('reach', { key: net.key, on: internet, bridge })
+                  setBridge(internet ? bridge.trim() : '')
+                  notice('Access saved. Generate a new invite.')
+                })}
+              >
+                Save Internet access
+              </button>
+            )}
+          </section>
+        )}
+        {!net.local && connected && (
+          <p>
+            Connection · {net.via}
+            {pool.announced ? ' · Hosting via HyperDHT' : ''}
+            {pool.relayReady ? ' · Relay ready' : ''}
+          </p>
+        )}
+        {host && (
+          <p>
+            Existing members can chat and start calls. The primary must return
+            to accept new members or change settings.
+          </p>
+        )}
+        {!p ? (
+          <p>The primary needs an update to support member hosting.</p>
+        ) : p.paired ? (
+          <p>
+            This dedicated Network uses a separately configured secondary host.
+          </p>
+        ) : (
+          <>
+            {owner && primary ? (
+              <section className="stack">
+                <div className="eyebrow">Who can keep this Network online?</div>
+                <div className="choices">
+                  {choices.map(([key, label, description, Icon]) => (
+                    <button
+                      key={key}
+                      aria-pressed={mode === key}
+                      className="line"
+                      onClick={() => setMode(key)}
+                    >
+                      <Icon size={18} />
+                      <div className="grow">
+                        <strong>{label}</strong>
+                        <p>{description}</p>
+                      </div>
+                      {mode === key && <Check size={18} />}
+                    </button>
+                  ))}
+                </div>
+                {mode === 'trusted' && (
+                  <div className="host-people">
+                    {members.length ? (
+                      members.map(([id, p]) => (
+                        <label className="line" key={id}>
+                          <Avatar user={p} size={30} />
+                          <div className="grow">
+                            {p.name}
+                            <p>{id.slice(0, 14)}…</p>
+                          </div>
+                          <input
+                            type="checkbox"
+                            aria-label={'Trust ' + p.name}
+                            checked={allowed.includes(id)}
+                            onChange={() =>
+                              setAllowed((a) =>
+                                a.includes(id)
+                                  ? a.filter((u) => u !== id)
+                                  : [...a, id],
+                              )
+                            }
+                          />
+                        </label>
+                      ))
+                    ) : (
+                      <p>Invite members to choose who can host.</p>
+                    )}
+                  </div>
+                )}
+                {mode !== 'owner' && (
+                  <p>
+                    Members must opt in on their own devices. Hosts see routing
+                    metadata and store encrypted traffic. Their roles stay the
+                    same. Offline copies may retain their last access rules for
+                    up to seven days.
+                  </p>
+                )}
+                <button
+                  className="primary"
+                  disabled={!dirty || busy}
+                  onClick={save}
+                >
+                  Save hosting settings
+                </button>
+              </section>
+            ) : (
+              !owner && (
+                <>
+                  <div className="eyebrow">
+                    <Users size={15} />
+                    {choices.find((x) => x[0] === p.mode)?.[1]}
+                  </div>
+                  {pool.enabled ? (
+                    <div className="stack">
+                      <div className="line">
+                        <HardDrive />
+                        <div className="grow">
+                          <strong>
+                            {pool.syncing
+                              ? 'Synchronizing…'
+                              : pool.ready
+                                ? host === me
+                                  ? 'Hosting now'
+                                  : 'Ready to host'
+                                : 'Sharing paused'}
+                          </strong>
+                          <p>
+                            {pool.port ? 'TCP ' + pool.port + ' · ' : ''}
+                            {pool.expires
+                              ? 'Authorization expires ' +
+                                new Date(pool.expires).toLocaleString()
+                              : 'Waiting for synchronization'}
+                          </p>
+                        </div>
+                      </div>
+                      {host === me && (
+                        <p>
+                          Stopping may disconnect members if no other host is
+                          reachable.
+                        </p>
+                      )}
+                      <button
+                        className="danger"
+                        onClick={volunteer}
+                        disabled={busy}
+                      >
+                        Stop sharing
+                      </button>
+                    </div>
+                  ) : net.local ? (
+                    <p>This computer already runs the primary.</p>
+                  ) : !eligible ? (
+                    <p>The owner has not enabled hosting for your identity.</p>
+                  ) : prefs.mode !== 'standard' ? (
+                    <p>
+                      Hosting requires Standard mode. Direct connections are
+                      disabled in your current privacy mode.
+                    </p>
+                  ) : !primary ? (
+                    <p>Connect to the primary to start hosting.</p>
+                  ) : (
+                    <>
+                      <p>
+                        Keep chat available when the primary goes offline. Your
+                        computer will store an encrypted copy, use disk space
+                        and bandwidth, and share its network address with
+                        members. Keep gnode running in the tray.
+                      </p>
+                      {confirm ? (
+                        <>
+                          <p>
+                            Other members can connect directly to this device.
+                            This applies whenever you run gnode in Standard mode
+                            until you stop sharing.
+                          </p>
+                          <button
+                            className="primary"
+                            disabled={busy}
+                            onClick={volunteer}
+                          >
+                            {busy ? 'Synchronizing…' : 'Enable hosting'}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          className="primary"
+                          onClick={() => setConfirm(true)}
+                        >
+                          <Server />
+                          Host on this device
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
+              )
+            )}
+            {pool.problem && <p role="alert">{pool.problem}</p>}
+            {p.hosts.length > 0 && (
+              <section>
+                <div className="eyebrow">
+                  Member hosts · in connection order
+                </div>
+                {p.hosts.map(({ user, key }, i) => (
+                  <div key={key} className="line host-row">
+                    <span>{i + 1}</span>
+                    <Avatar user={m.members[user]} size={30} />
+                    <strong className="grow">
+                      {m.members[user]?.name}
+                      {user === me ? ' (you)' : ''}
+                    </strong>
+                    <p>
+                      {!connected
+                        ? 'Unknown'
+                        : host === user
+                          ? 'Active'
+                          : host
+                            ? 'Registered'
+                            : p.ready?.includes(user)
+                              ? 'Ready'
+                              : 'Offline'}
+                    </p>
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
