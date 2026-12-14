@@ -1,13 +1,13 @@
 # Join gnode from another network
 
-Use gnode 0.4.0 on the primary computer and Android. You can join for the first time on mobile data or another Wi-Fi network. The primary needs to be running when you first join.
+Use gnode 0.4.2 on the primary computer and Android. You can join for the first time on mobile data or another Wi-Fi network. The primary needs to be running when you first join.
 
 ## Start with a desktop Network
 
-1. Back up your desktop profile, quit the older build from its tray menu, then open 0.4.0. The new build reuses the existing desktop profile.
+1. Back up your desktop profile, quit the older build from its tray menu, then open 0.4.2. The new build reuses the existing desktop profile.
 2. On the primary, open **Invite people**, check **Internet invites**, leave the optional relay blank and choose **Generate invite**. This turns on discovery for that Network. An existing Network keeps its key, roles, channels and history. **Network hosting → Internet invites → Save Internet access** also controls this setting. Use Standard mode.
 3. Wait for **Discovery active**. Send the fresh link privately or show its QR code. Previous direct links do not contain the discovery flag. For existing members and volunteers, opening a fresh invite updates their stored route. They keep their identity.
-4. On Android, install **gnode-Android-0.4.0.apk** over 0.3.1. Keep the app installed during the upgrade. Uninstalling or clearing storage removes the identity and local messages. Cancel any old pending join. Select **Join with a link** or **Scan desktop QR**, leave **Use Internet discovery** checked, and choose **Join Network**. For additional Networks, use **Menu → Add a Network**.
+4. On Android, install **gnode-Android-0.4.2.apk** over the existing app. Keep the app installed during the upgrade. Uninstalling or clearing storage removes the identity and local messages. Cancel any old pending join. Select **Join with a link** or **Scan desktop QR**, leave **Use Internet discovery** checked, and choose **Join Network**. For additional Networks, use **Menu → Add a Network**.
 5. Send a new message in both directions. Open **Hosting** to check the connection. **Direct** uses a reachable TCP endpoint. **HyperDHT** uses peer discovery and UDP. **Relay** uses a configured intermediary. The invitation contains an access code and may include private network addresses. Treat it as confidential.
 
 ## Host from Android and test handoff
@@ -24,7 +24,7 @@ Handoff is for existing members with a cached, valid signed host list. New joins
 - A direct address can time out before discovery begins. Allow time for retries. If using a custom desktop bootstrap network, use the default public bootstrap for compatibility with this phone build or supply your own reachable relay.
 - Strict NAT, blocked UDP or a mobile carrier can prevent direct Internet connections. To add an alternate path, run the optional gnode relay below. After changes, share a fresh invite with every device, especially volunteers.
 - To stop discovery for a primary, uncheck **Internet invites** and save. Existing direct routes and authorizations remain. Stop sharing on member devices to withdraw their volunteer registrations. Disabling discovery does not revoke a member or an invitation code.
-- Voice and video on desktop use separate WebRTC media connections. TURN can still be needed. Android currently supports text and hosting.
+- [Voice and video](ANDROID.md#join-a-voice-or-video-call) use WebRTC. In Standard mode, if direct calls stall, 0.4.2 clients can use their existing connection to a 0.4.2 host. Both callers and the active primary or volunteer must be updated. No new invite or separate TURN service is needed for this path.
 
 ## Optional self-hosted fallback
 

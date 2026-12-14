@@ -41,6 +41,7 @@ class Peer {
     })
     this.clients.set(c.key, c)
     c.on('change', () => this.update())
+    c.on('signal', (data) => this.send({ signal: { key: c.key, data } }))
     c.on('warning', (message) => this.send({ notice: String(message) }))
     if (!route.local || this.hosts.has(route.key)) c.start()
   }
@@ -98,6 +99,7 @@ class Peer {
         id,
         name: u.name,
         online: u.presence !== 'offline',
+        voice: u.voice,
         role: u.role,
       }))
       Object.assign(state, {
@@ -122,6 +124,7 @@ class Peer {
         standby: m?.standby,
         pool: c.pool.report,
         channels,
+        voiceChannels: m?.channels.filter((x) => x.type === 'voice') || [],
         dms,
         people,
         more: rows.length > this.limit,
@@ -140,8 +143,28 @@ class Peer {
     }
     this.send({ state })
   }
-  async run({ op, key, room, text, name, link, on, uid, internet, bridge }) {
+  async run({
+    op,
+    key,
+    room,
+    text,
+    name,
+    link,
+    on,
+    uid,
+    internet,
+    bridge,
+    to,
+    value,
+    localIce,
+  }) {
     const c = this.clients.get(key)
+    if (op === 'leaveCalls') {
+      for (const client of this.clients.values())
+        if (client.meta?.members[client.me]?.voice)
+          client.request('voice').catch(() => {})
+      return
+    }
     if (op === 'refresh') return this.emit()
     if (op === 'identity') {
       check(!this.identity, 'An identity already exists')
@@ -193,6 +216,14 @@ class Peer {
         this.select(route.key)
       } else {
         check(c, 'Select a Network')
+        if (op === 'voice') {
+          if (room)
+            check(this.selected.key === key, 'Select this Network first')
+          await c.request('voice', { room })
+          return this.emit()
+        }
+        if (op === 'signal') return c.signal(room, to, value)
+        if (op === 'media') return c.media.start(room, to, localIce)
         if (op === 'select') this.select(key, room)
         else if (op === 'more') this.limit = Math.min(500, this.limit + 80)
         else if (op === 'reach') {

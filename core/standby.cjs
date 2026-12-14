@@ -63,7 +63,7 @@ class Standby extends Host {
       )
         send(s, { item })
     }
-    send(s, { ready: true })
+    send(s, { ready: true, mediaReady: true })
   }
   broadcast() {
     if (!this.proof) return

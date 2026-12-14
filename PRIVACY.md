@@ -9,6 +9,7 @@
 |TCP relay|Source and upstream IP, destination port, timing and encrypted traffic sizes.|
 |HyperDHT/bootstrap peers|IP addresses, timing and lookup or announcement metadata. Optional, including on the joiner's device.|
 |LAN peers|If public discovery is enabled, anyone reachable on the LAN may obtain a join code, Network name, key and address. A scan broadcasts a random challenge.|
+|Network host during call fallback|In Standard mode, if direct media stalls, the active host may forward encrypted media. It can see participants, timing, sizes and volume. Gnode does not store forwarded media in message history or replicas.|
 |WebRTC peers|Media, device-generated session descriptions and possibly direct IPs in Standard. TURN operators learn endpoints and traffic patterns. Screen audio may include other apps.|
 |Local OS|Tray activity, OS notifications, device use, vault location, file sizes, exported downloads, recent files and possible system logs. Disable notifications or hide sender names in settings.|
 

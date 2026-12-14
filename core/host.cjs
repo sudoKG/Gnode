@@ -31,6 +31,7 @@ const {
   audience,
 } = require('./rules.cjs')
 const hosting = require('./hosting.cjs')
+const { forward } = require('./media.cjs')
 class Host {
   constructor(db, options) {
     this.db = db
@@ -273,12 +274,14 @@ class Host {
     s.on('data', (buf) => {
       let rid
       try {
+        if (!s.user) check(buf.length < 60000)
+        const req = read(buf)
+        if (s.user && typeof req.media === 'string')
+          return forward(this, s, req, buf.length)
         budget = Math.min(60, budget + (Date.now() - time) / 200)
         time = Date.now()
         if (s !== this.secondary) budget -= 1 + buf.length / 1048576
         check(budget >= 0, 'Too many requests')
-        if (!s.user) check(buf.length < 60000)
-        const req = read(buf)
         if (s === this.secondary) return this.replicaAck(req)
         check(typeof req.rid === 'string' && req.rid.length <= 32)
         rid = req.rid
@@ -366,7 +369,7 @@ class Host {
       if (e.data.boxes[user] && this.allowed(user, e.data.room))
         this.send(s, { item })
     }
-    this.send(s, { ready: true })
+    this.send(s, { ready: true, mediaReady: true })
   }
   allowed(user, room) {
     try {

@@ -334,6 +334,8 @@ async function command(_event, op, a = {}) {
       if (next.internet !== prefs.internet)
         for (const n of networks) if (!n.options) delete n.internet
       prefs = next
+      if (prefs.mode !== 'standard')
+        for (const client of clients.values()) client.media.prune(true)
       db.set('prefs', prefs)
       if (reset)
         for (const n of networks)
@@ -392,6 +394,9 @@ async function command(_event, op, a = {}) {
       return c.request(a.op, a.args)
     case 'send':
       return c.post(a.room, a.body, a.kind, a.ref)
+    case 'media':
+      check(prefs.mode === 'standard' && !prefs.blocked?.includes(a.to))
+      return c.media.start(a.room, a.to, a.localIce)
     case 'signal':
       check(
         prefs.mode === 'standard' ||

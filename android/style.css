@@ -528,13 +528,109 @@ aside {
 .waiting p {
   margin: 12px 0 24px;
 }
-video {
+.scan video {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
   border: 2px solid var(--cyan);
   border-radius: 25px;
   margin: 40px 0 18px;
+}
+.mediaSettings summary {
+  color: var(--muted);
+  padding: 16px 0;
+}
+.ring {
+  color: var(--cyan);
+  background: #142e38;
+  overflow-wrap: anywhere;
+  max-height: 72px;
+  overflow: auto;
+}
+.call {
+  flex: none;
+  background: #121822;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  max-height: 45vh;
+}
+.tiles {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.tile {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: 1 0 46%;
+  height: clamp(92px, 25vh, 280px);
+  background: var(--tile);
+  border-radius: 16px;
+  overflow: hidden;
+  scroll-snap-align: start;
+}
+.tile.talk {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+.tile video {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.tiletools {
+  position: absolute;
+  inset: auto 0 0;
+  background: linear-gradient(transparent, #080b12da);
+  font-size: 12px;
+  padding: 16px 10px 7px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.callbar {
+  color: var(--green);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  padding-top: 8px;
+}
+.callbar span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.callbar button {
+  border-radius: 50%;
+  color: white;
+  background: #2a3341;
+  min-height: 44px;
+}
+.callbar .active {
+  background: var(--cyan);
+  color: #0c2430;
+}
+.callbar button:last-child {
+  background: #bf3549;
+}
+@media (max-height: 460px) {
+  .chat:has(.call) .status {
+    display: none;
+  }
+  .call {
+    max-height: none;
+    padding-block: 4px;
+  }
+  .tile {
+    height: 21vh;
+  }
+  .callbar {
+    padding-top: 4px;
+  }
 }
 @media (max-height: 560px) {
   .art {

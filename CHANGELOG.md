@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 • Calls across networks
+
+- Added automatic encrypted media forwarding through the current primary or volunteer for Standard calls when direct WebRTC stalls. Update both callers and the active host.
+- Added Android voice channels, direct calls, video, microphone and camera permissions, and foreground call controls from Android 0.4.1.
+- Added forced fallback tests for desktop and Android.
+
 ## 0.4.0 • Internet invitations
 
 - Enabled opt-in HyperDHT on Android and Internet access changes for existing Windows and Android Networks. Use a fresh [Internet invite](INTERNET.md).
