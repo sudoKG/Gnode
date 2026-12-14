@@ -81,15 +81,20 @@ public final class Main extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onPermissionRequest(PermissionRequest p){
-                if(!"https://gnode.invalid".equals(p.getOrigin().toString().replaceFirst("/$",""))||
-                   !Arrays.equals(p.getResources(),new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE})){
+                if(!visible || pending!=null || !"https://gnode.invalid".equals(p.getOrigin().toString().replaceFirst("/$",""))
+                   || p.getResources().length!=1){
                     p.deny();return;
                 }
-                if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)
+                String resource=p.getResources()[0];
+                String permission;
+                if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource))permission=Manifest.permission.CAMERA;
+                else if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource))permission=Manifest.permission.RECORD_AUDIO;
+                else {p.deny();return;}
+                if(checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED)
                     p.grant(p.getResources());
                 else {
                     pending=p;
-                    requestPermissions(new String[]{Manifest.permission.CAMERA},10);
+                    requestPermissions(new String[]{permission},10);
                 }
             }
             @Override public void onPermissionRequestCanceled(PermissionRequest p){
@@ -102,9 +107,10 @@ public final class Main extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
         if(code==10&&pending!=null){
-            if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)pending.grant(pending.getResources());
-            else pending.deny();
+            PermissionRequest p=pending;
             pending=null;
+            if(results.length==1&&results[0]==PackageManager.PERMISSION_GRANTED)p.grant(p.getResources());
+            else p.deny();
         }
     }
     void receive(Intent i){
@@ -132,7 +138,13 @@ public final class Main extends Activity {
         if(ready)web.evaluateJavascript("window.stopScan?.()",null);
         super.onPause();
     }
+    @Override public void onStop(){
+        if(ready)web.evaluateJavascript("window.endCall?.()",null);
+        super.onStop();
+    }
     @Override public void onDestroy(){
+        if(pending!=null){pending.deny();pending=null;}
+        Engine.post("{\"op\":\"leaveCalls\"}");
         ready=false;
         Engine.detach(this);
         web.destroy();

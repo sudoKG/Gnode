@@ -8,7 +8,7 @@ For automatic takeover and return, use [member hosting](MEMBER_HOSTING.md) with 
 
 ## Standalone host
 
-Open release/0.4.0/gnode-host.exe in a writable folder on Windows or run gnode-host-linux-x64 on Linux. The process prints an initial one-use owner invitation. Claim it privately in the desktop client. The first successful join becomes owner. Anyone who obtains this first link can claim the Network. Keep service output and container logs private. Restart before a claim to replace the initial link. After claiming, use the desktop for management. Keep the process running and back up its entire data directory while stopped.
+Open release/0.4.2/gnode-host.exe in a writable folder on Windows or run gnode-host-linux-x64 on Linux. The process prints an initial one-use owner invitation. Claim it privately in the desktop client. The first successful join becomes owner. Anyone who obtains this first link can claim the Network. Keep service output and container logs private. Restart before a claim to replace the initial link. After claiming, use the desktop for management. Keep the process running and back up its entire data directory while stopped.
 
 |Environment variable|Effect|
 |---|---|
@@ -40,4 +40,4 @@ This is a single handoff, intended for small fresh pairs. There is no automatic 
 
 ## Optional media infrastructure
 
-Use an independently operated TURN service with restricted access and credentials. Configure its TURN URL, username and credential in Settings → Voice on each client. The application has no service to distribute TURN credentials. Never enable an open relay. An SFU for larger sessions has not been integrated.
+Standard calls can relay through this host automatically. Allow for additional upload and download usage per participant. For an optional dedicated media relay, use an independently operated TURN service with restricted access and credentials. Configure its TURN URL, username and credential in Settings → Voice on each client. The application has no service to distribute TURN credentials. Never enable an open relay. An SFU for larger sessions has not been integrated.

@@ -13,8 +13,17 @@ import {
   PictureInPicture2,
   Radio,
 } from 'lucide-react'
-import { api, on, Icon, Modal, Toggle, notice, safe, Avatar } from './shared'
-function Tile({ stream, name, user, video, quiet, self, output }) {
+import {
+  api as desktopApi,
+  on as desktopOn,
+  Icon,
+  Modal,
+  Toggle,
+  notice,
+  safe,
+  Avatar,
+} from './shared'
+function Tile({ stream, name, user, video, quiet, self, output, mobile }) {
   const ref = useRef(),
     [talk, setTalk] = useState(false)
   useEffect(() => {
@@ -48,7 +57,7 @@ function Tile({ stream, name, user, video, quiet, self, output }) {
       {!video && <Avatar user={user} size={54} />}
       <div className="tiletools">
         <span>{name}</span>
-        {!self && (
+        {!self && !mobile && (
           <input
             type="range"
             min="0"
@@ -59,7 +68,7 @@ function Tile({ stream, name, user, video, quiet, self, output }) {
             onChange={(e) => (ref.current.volume = +e.target.value)}
           />
         )}
-        {video && (
+        {video && !mobile && (
           <>
             <Icon
               icon={Maximize}
@@ -78,7 +87,8 @@ function Tile({ stream, name, user, video, quiet, self, output }) {
   )
 }
 const stop = (s) => s?.getTracks().forEach((t) => t.stop())
-export function Call({ call, exit, net, me, prefs }) {
+export function Call({ call, exit, net, me, prefs, mobile }) {
+  const { api, on } = mobile || { api: desktopApi, on: desktopOn }
   const { key, room } = call,
     people = net?.meta?.members || {}
   const pcs = useRef(new Map()).current
@@ -91,6 +101,8 @@ export function Call({ call, exit, net, me, prefs }) {
     [pick, P] = useState(null),
     [audio, A] = useState(false)
   const recovery = useRef({ needed: false, timer: null, joined: false })
+  const alive = useRef(false)
+  const [opening, setOpening] = useState(false)
   const relay = prefs.mode !== 'standard'
   const ask = (op, args) => api('request', { key, op, args })
   const signal = (to, value) =>
@@ -106,6 +118,7 @@ export function Call({ call, exit, net, me, prefs }) {
         screen: p.screen,
         state: p.state,
         connected: p.connectionState === 'connected',
+        route: p.route,
       })),
     )
   }
@@ -135,9 +148,34 @@ export function Call({ call, exit, net, me, prefs }) {
     const p = pcs.get(u)
     pcs.delete(u)
     if (p) {
+      clearTimeout(p.fallback)
       p.close()
       refresh()
     }
+  }
+  function armFallback(p, user) {
+    if (relay || p.fallback || p.connectionState === 'connected') return
+    p.fallback = setTimeout(async () => {
+      if (pcs.get(user) !== p || p.connectionState === 'connected') return
+      p.route = 'Trying host'
+      refresh()
+      try {
+        await api('media', { key, room, to: user, localIce: p.localIce })
+      } catch {
+        if (pcs.get(user) === p) notice('Could not start the host connection.')
+      }
+    }, 3500)
+  }
+  async function showRoute(p) {
+    const stats = await p.getStats()
+    const transport = [...stats.values()].find(
+      (s) => s.type === 'transport' && s.selectedCandidatePairId,
+    )
+    const pair = stats.get(transport?.selectedCandidatePairId)
+    const remote = stats.get(pair?.remoteCandidateId)
+    if (remote && p.hostPorts.has(remote.port)) p.route = 'Via host'
+    else p.route = ''
+    refresh()
   }
   function make(u) {
     if (pcs.has(u)) return pcs.get(u)
@@ -152,6 +190,7 @@ export function Call({ call, exit, net, me, prefs }) {
       : []
     const p = new RTCPeerConnection({
       iceServers,
+      bundlePolicy: 'max-bundle',
       iceTransportPolicy: relay ? 'relay' : 'all',
     })
     pcs.set(u, p)
@@ -159,6 +198,8 @@ export function Call({ call, exit, net, me, prefs }) {
     p.cam = new MediaStream()
     p.screen = new MediaStream()
     p.queue = []
+    p.localIce = []
+    p.hostPorts = new Set()
     if (me < u)
       ['audio', 'video', 'video', 'audio'].forEach((kind, i) => {
         const tx = p.addTransceiver(kind, { direction: 'sendrecv' })
@@ -171,12 +212,39 @@ export function Call({ call, exit, net, me, prefs }) {
       refresh()
     }
     p.onicecandidate = (e) => {
+      if (e.candidate?.type === 'host' && e.candidate.protocol === 'udp')
+        p.localIce.push({
+          address: e.candidate.address,
+          port: e.candidate.port,
+        })
       if (e.candidate) signal(u, { ice: e.candidate.toJSON() }).catch(() => {})
     }
     p.onconnectionstatechange = () => {
+      if (pcs.get(u) !== p) return
+      if (p.connectionState === 'connected') {
+        clearTimeout(p.fallback)
+        p.fallback = null
+        p.route = ''
+        showRoute(p).catch(() => {})
+      } else if (p.connectionState === 'disconnected') armFallback(p, u)
       refresh()
-      if (p.connectionState === 'failed' && me < u)
-        offer(u, true).catch(() => notice('Call connection failed'))
+      if (p.connectionState === 'failed') {
+        if (p.retried) {
+          p.route = 'Failed'
+          refresh()
+          notice(
+            relay
+              ? 'Check your TURN settings.'
+              : 'Call failed. Update both apps and the Network host, or try TURN.',
+          )
+          return
+        }
+        p.retried = true
+        clearTimeout(p.fallback)
+        p.fallback = null
+        p.route = 'Retrying'
+        if (me < u) offer(u, true).catch(() => notice('Call connection failed'))
+      }
     }
     refresh()
     return p
@@ -187,11 +255,17 @@ export function Call({ call, exit, net, me, prefs }) {
     await signal(u, { sdp: p.localDescription.toJSON(), state: state() })
   }
   useEffect(() => {
-    let alive = true
+    alive.current = true
     ;(async () => {
       if (relay && (prefs.mode === 'tor' || !/^turns?:/.test(prefs.ice)))
         throw Error(
           'Calls are disabled in this mode without an allowed TURN relay.',
+        )
+      if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection)
+        throw Error(
+          mobile
+            ? 'Calls unavailable. Update Android System WebView and try again.'
+            : 'Media capture is unavailable.',
         )
       const mic = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -201,19 +275,33 @@ export function Call({ call, exit, net, me, prefs }) {
           autoGainControl: !prefs.raw,
         },
       })
-      if (!alive) return stop(mic)
+      if (!alive.current) return stop(mic)
       tracks.mic = mic
+      mic.getAudioTracks()[0].onended = () => {
+        notice('Microphone disconnected')
+        exit()
+      }
       update()
       await ask('voice', { room })
-      if (alive) start(true)
+      if (!alive.current) return
+      start(true)
+      if (call.video) camera()
     })().catch((e) => {
-      notice(e.message)
+      if (!alive.current) return
+      notice(
+        e.name === 'NotAllowedError'
+          ? 'Allow microphone access to join a call.'
+          : e.message,
+      )
       exit()
     })
     return () => {
-      alive = false
+      alive.current = false
       clearTimeout(recovery.current.timer)
-      for (const p of pcs.values()) p.close()
+      for (const p of pcs.values()) {
+        clearTimeout(p.fallback)
+        p.close()
+      }
       pcs.clear()
       Object.values(tracks).forEach(stop)
       ask('voice', {}).catch(() => {})
@@ -287,6 +375,8 @@ export function Call({ call, exit, net, me, prefs }) {
             refresh()
           }
           if (v.ice) {
+            if (v.ice.candidate?.startsWith('candidate:731105 '))
+              p.hostPorts.add(Number(v.ice.candidate.split(' ')[5]))
             if (p.remoteDescription) await p.addIceCandidate(v.ice)
             else p.queue.push(v.ice)
           }
@@ -306,6 +396,7 @@ export function Call({ call, exit, net, me, prefs }) {
                 state: state(),
               })
             }
+            armFallback(p, from)
           }
         })()
       }),
@@ -337,15 +428,30 @@ export function Call({ call, exit, net, me, prefs }) {
     update()
   }
   const camera = safe(async () => {
-    if (local.camera) return off('camera')
-    tracks.camera = await navigator.mediaDevices.getUserMedia({
-      video: {
-        deviceId: prefs.camera ? { exact: prefs.camera } : undefined,
-        width: { ideal: 1280 },
-      },
-    })
-    tracks.camera.getVideoTracks()[0].onended = () => off('camera')
-    update()
+    if (tracks.camera) return off('camera')
+    setOpening(true)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          deviceId: prefs.camera ? { exact: prefs.camera } : undefined,
+          facingMode: mobile ? { ideal: 'user' } : undefined,
+          width: { ideal: mobile ? 640 : 1280 },
+        },
+      })
+      if (!alive.current) return stop(stream)
+      tracks.camera = stream
+      stream.getVideoTracks()[0].onended = () => off('camera')
+      update()
+    } catch (e) {
+      if (alive.current)
+        notice(
+          e.name === 'NotAllowedError'
+            ? 'Allow camera access to enable video. Voice is still on.'
+            : 'Camera unavailable. Voice is still on.',
+        )
+    } finally {
+      setOpening(false)
+    }
   })
   const share = safe(async (src) => {
     P(null)
@@ -365,6 +471,7 @@ export function Call({ call, exit, net, me, prefs }) {
       <div className="tiles">
         {local.mic && (
           <Tile
+            mobile={mobile}
             self
             user={people[me]}
             name="You"
@@ -377,6 +484,7 @@ export function Call({ call, exit, net, me, prefs }) {
         )}
         {remotes.flatMap((p) => [
           <Tile
+            mobile={mobile}
             key={p.user}
             stream={p.cam}
             quiet={deaf}
@@ -384,12 +492,13 @@ export function Call({ call, exit, net, me, prefs }) {
             user={people[p.user]}
             name={
               (people[p.user]?.name || 'Peer') +
-              (p.connected ? '' : ' · Connecting')
+              (p.route ? ' · ' + p.route : p.connected ? '' : ' · Connecting')
             }
             video={p.state.camera}
           />,
           p.state.screen && (
             <Tile
+              mobile={mobile}
               key={p.user + 'screen'}
               stream={p.screen}
               video
@@ -402,13 +511,17 @@ export function Call({ call, exit, net, me, prefs }) {
       </div>
       <div className="line callbar">
         <Radio size={16} />
-        {net?.status !== 'Connected'
-          ? 'Reconnecting call…'
-          : ready
-            ? prefs.ptt
-              ? 'Hold right Ctrl'
-              : 'Voice connected'
-            : 'Connecting'}
+        <span>
+          {net?.status !== 'Connected'
+            ? 'Reconnecting call…'
+            : ready
+              ? prefs.ptt
+                ? 'Hold right Ctrl'
+                : mobile
+                  ? call.name
+                  : 'Voice connected'
+              : 'Connecting'}
+        </span>
         <div className="grow" />
         <Icon
           label={mute ? 'Unmute' : 'Mute'}
@@ -424,19 +537,23 @@ export function Call({ call, exit, net, me, prefs }) {
         />
         <Icon
           label="Camera"
+          disabled={opening || !ready}
+          aria-pressed={!!local.camera}
           icon={local.camera ? VideoOff : Video}
           active={!!local.camera}
           onClick={camera}
         />
-        <Icon
-          disabled={net?.status !== 'Connected'}
-          label="Share screen"
-          icon={local.screen ? ScreenShareOff : ScreenShare}
-          active={!!local.screen}
-          onClick={safe(async () =>
-            local.screen ? off('screen') : P(await api('sources')),
-          )}
-        />
+        {!mobile && (
+          <Icon
+            disabled={net?.status !== 'Connected'}
+            label="Share screen"
+            icon={local.screen ? ScreenShareOff : ScreenShare}
+            active={!!local.screen}
+            onClick={safe(async () =>
+              local.screen ? off('screen') : P(await api('sources')),
+            )}
+          />
+        )}
         <Icon label="Disconnect" icon={PhoneOff} onClick={exit} />
       </div>
       {pick && (

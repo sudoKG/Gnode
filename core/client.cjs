@@ -3,6 +3,7 @@ const { id, token, check, verify, seal, open, encode } = require('./crypto.cjs')
 const { allowedPacket } = require('./hosting.cjs')
 const { read, send, dial, dht } = require('./transport.cjs')
 const Pool = require('./pool.cjs')
+const { Media } = require('./media.cjs')
 const { audience } = require('./rules.cjs')
 function cleanBody(body) {
   const text = typeof body.text === 'string' ? body.text.slice(0, 8000) : ''
@@ -33,6 +34,7 @@ class Client extends EventEmitter {
     this.scope = 'client:' + this.key
     this.home = this.meta = db.get(this.scope)
     this.pool = new Pool(this)
+    this.media = new Media(this)
     this.afterByPeer = db.get('cursors:' + this.key) || {}
     this.pending = db.get('pending:' + this.key) || []
     this.status = 'Offline'
@@ -106,6 +108,7 @@ class Client extends EventEmitter {
     s.on('close', () => {
       clearTimeout(timer)
       if (this.s !== s) return
+      this.media.prune(true)
       this.pool.disconnected()
       for (const [, cb] of this.calls) cb({ error: 'Disconnected' })
       this.calls.clear()
@@ -127,6 +130,7 @@ class Client extends EventEmitter {
         }
         if (host && r.live) {
           this.pool.delegated(host, r.proof, r.live)
+          this.media.prune()
           verified = true
           this.emit('change')
         } else if (!host && r.state) {
@@ -135,12 +139,15 @@ class Client extends EventEmitter {
             'Network signature mismatch',
           )
           this.pool.primary(r.state, r.proof)
+          this.media.prune()
           verified = true
           this.emit('change')
         } else if (!verified) return s.destroy()
+        else if (r.media) this.media.receive(r)
         else if (r.copy) this.pool.receive(r.copy, host)
         else if (r.copied) this.pool.copied(host)
         else if (r.ready) {
+          s.mediaReady = r.mediaReady === true
           clearTimeout(timer)
           this.attempt = 0
           this.via = target.dht
@@ -185,7 +192,12 @@ class Client extends EventEmitter {
           this.emit('signal', {
             from: data.author,
             room: data.room,
-            value: open(this.seed, this.key, r.signal),
+            value: this.media.describe(
+              data.room,
+              data.author,
+              open(this.seed, this.key, r.signal),
+              false,
+            ),
           })
         } else if (r.rid) this.calls.get(r.rid)?.(r)
       } catch (e) {
@@ -262,6 +274,7 @@ class Client extends EventEmitter {
     }
   }
   request(op, args = {}) {
+    if (op === 'voice' && !args.room) this.media.prune(true)
     return new Promise((resolve, reject) => {
       check(this.status === 'Connected', 'Network is offline')
       const rid = token()
@@ -278,6 +291,7 @@ class Client extends EventEmitter {
     })
   }
   signal(room, to, value) {
+    value = this.media.describe(room, to, value, true)
     return this.request('post', {
       event: seal(this.seed, this.key, room, 'signal', '', [to], value),
     })
@@ -333,6 +347,7 @@ class Client extends EventEmitter {
     }))
   }
   async stop() {
+    this.media.prune(true)
     this.closed = true
     clearTimeout(this.timer)
     this.s?.destroy()

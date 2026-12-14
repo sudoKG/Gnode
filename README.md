@@ -1,4 +1,4 @@
-# gnode 0.4.0
+# gnode 0.4.2
 
 Experimental desktop chat for small, independently hosted groups. Each Network runs on a computer chosen by its members. No gnode account, company host or central database is required. See [release boundaries](KNOWN_LIMITATIONS.md) before trusting it with personal material.
 
@@ -8,16 +8,16 @@ Use **Invite people → Internet invites → Generate invite** on the primary fo
 
 ## Try it on Android
 
-Use [the phone setup and handoff guide](ANDROID.md) with the locally signed APK in release/android. Create a separate phone identity to test a Network alongside your desktop.
+Use [the phone setup and handoff guide](ANDROID.md) with Android 0.4.2 in release/android. Create a separate phone identity to test a Network alongside your desktop. Tap the phone in the chat header to join voice or video in **Lounge** or a direct message.
 
 ## Try it on Windows
 
-1. Open **release/0.4.0/gnode-Setup-0.4.0.exe** or **gnode-Portable-0.4.0.exe**. Both builds are unsigned. They contain the runtime, UI and host. The portable application saves local data in the same Windows profile as the installer. For a blank window see [troubleshooting](TROUBLESHOOTING.md).
+1. Open **release/0.4.2/gnode-Setup-0.4.2.exe**. This unsigned Windows build contains the runtime, UI and host. For a blank window see [troubleshooting](TROUBLESHOOTING.md).
 2. Enter a display name and optionally a picture. Choose **Create identity**. Save an encrypted recovery file somewhere safe. There is no password reset.
 3. Choose **Create Network** and give it a name. Direct invitations work best when both computers share a LAN. Leave public LAN joining off unless everyone on the subnet should be able to join.
 4. Choose **Invite people** and **Generate invite**. Send the link privately to another user. On their computer choose **Join with an invite**. The installed Windows application also handles gnode:// links. Confirm the sender independently.
 5. Type in general. Enter sends, Shift+Enter adds a line, Ctrl+F searches and Ctrl+, opens settings. Use the paperclip or drop a file. Right-click a message for more actions. Click a member for private messages or friend requests. Use **+** by Direct messages to select a group.
-6. Select **Lounge** on both computers to start microphones. Use camera or screen sharing and select a source. Leave with the red phone. Standard calls can expose IP addresses. Independent NATs often require your own TURN service.
+6. Select **Lounge** on both computers to start microphones. Use camera or screen sharing and select a source. Leave with the red phone. Standard calls can expose IP addresses. If direct media stalls, updated participants can use the Network host automatically. Look for **Via host**.
 7. Use the Network title for administration. The owner can create a role and assign it from a member profile. Use the channel settings icon to restrict access. The bottom user settings include notification controls, themes, privacy, audio and backups.
 
 ## Keep your Network online

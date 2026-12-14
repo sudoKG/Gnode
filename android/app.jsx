@@ -18,7 +18,12 @@ import {
   Wifi,
   Check,
   MessageSquare,
+  Phone as PhoneIcon,
+  Video,
+  Volume2,
+  Mic,
 } from 'lucide-react'
+import { Call } from '../ui/call'
 import { Scan } from './scan'
 import { inviteInfo } from '../ui/invite-info'
 import './style.css'
@@ -27,9 +32,24 @@ let seq = 0
 function ask(op, data = {}) {
   const rid = ++seq
   return new Promise((resolve, reject) => {
+    const payload = JSON.stringify({ ...data, op, rid })
+    if (payload.length > 65536) return reject(Error('Request too large'))
     waiting.set(rid, { resolve, reject })
-    Phone.send(JSON.stringify({ ...data, op, rid }))
+    Phone.send(payload)
   })
+}
+const mobile = {
+  api(op, data) {
+    if (op === 'request' && data.op === 'voice')
+      return ask('voice', { key: data.key, room: data.args.room })
+    if (op === 'signal' || op === 'media') return ask(op, data)
+    return Promise.reject(Error('Unsupported call operation'))
+  },
+  on(type, receive) {
+    const handler = (e) => receive(e.detail)
+    window.addEventListener(type, handler)
+    return () => window.removeEventListener(type, handler)
+  },
 }
 const mark = (
   <div className="brand">
@@ -83,6 +103,14 @@ function MapArt() {
 function App() {
   const [s, S] = useState({}),
     [panel, P] = useState(''),
+    [call, setCall] = useState(null),
+    [target, setTarget] = useState(''),
+    [media, setMedia] = useState({
+      mode: 'standard',
+      ice: '',
+      turnUser: '',
+      turnPass: '',
+    }),
     [name, N] = useState(''),
     [link, L] = useState(''),
     [allow, allowInternet] = useState(true),
@@ -109,8 +137,12 @@ function App() {
     P('join')
   }
   useEffect(() => {
+    window.endCall = () => setCall(null)
     window.receive = (d) => {
+      if (d.signal)
+        window.dispatchEvent(new CustomEvent('signal', { detail: d.signal }))
       if (d.state) {
+        setCall((prev) => (prev?.key === d.state.key ? prev : null))
         S(d.state)
         Phone.hosting(!!d.state.serving)
       }
@@ -130,6 +162,7 @@ function App() {
       }
     }
     Phone.send('{"op":"refresh"}')
+    return mobile.on('notice', notify)
   }, [])
   window.goBack = () => {
     if (!panel) return false
@@ -142,6 +175,7 @@ function App() {
     room,
     people = [],
     channels = [],
+    voiceChannels = [],
     messages = [],
     networks = [],
     pool = {},
@@ -160,6 +194,74 @@ function App() {
     ? dmTitle(room)
     : channels.find((x) => x.id === room)?.name
   const connected = s.status === 'Connected'
+  const dm = room?.startsWith('dm:')
+  const rooms = [
+    ...new Set(
+      people
+        .filter((p) => p.id !== me)
+        .map((p) => p.voice)
+        .filter((id) => id?.startsWith('dm:')),
+    ),
+  ]
+  const ongoing =
+    rooms[0] ||
+    voiceChannels.find((c) =>
+      people.some((p) => p.id !== me && p.voice === c.id),
+    )?.id
+  function scan() {
+    if (call) return notify('Disconnect before using the QR scanner.')
+    P('scan')
+  }
+  const callName = (id) =>
+    id.startsWith('dm:')
+      ? dmTitle(id)
+      : voiceChannels.find((c) => c.id === id)?.name
+  function chooseCall(id) {
+    if (call) return notify('Disconnect from your current call first.')
+    setTarget(id)
+    P('calls')
+  }
+  function begin(video) {
+    if (!connected || !callName(target)) return
+    if (media.ice && !/^(stun|turn|turns):[^\s/]+$/.test(media.ice))
+      return notify(
+        'Enter a STUN or TURN URL, or leave it empty for direct calls.',
+      )
+    try {
+      if (media.ice)
+        new RTCPeerConnection({
+          iceServers: [
+            {
+              urls: media.ice,
+              username: media.turnUser,
+              credential: media.turnPass,
+            },
+          ],
+        }).close()
+    } catch {
+      return notify('Check the media server URL and credentials.')
+    }
+    close()
+    setCall({ key, room: target, name: callName(target), video })
+  }
+  const voiceRow = (id) => {
+    const members = people.filter((p) => p.voice === id).map((p) => p.name)
+    return (
+      <button
+        key={id}
+        className={'row ' + (call?.room === id ? 'chosen' : '')}
+        onClick={() => chooseCall(id)}
+        disabled={!connected || !!call}
+      >
+        {id.startsWith('dm:') ? <PhoneIcon /> : <Volume2 />}
+        <span className="grow">
+          {callName(id)}
+          {members.length > 0 && <small>{members.join(', ')}</small>}
+        </span>
+        <ChevronRight />
+      </button>
+    )
+  }
   const info = inviteInfo(link)
   const active = s.standby === me && !!me && connected
   const status = s.paused
@@ -220,7 +322,7 @@ function App() {
   )
   const add = (
     <div className="stack">
-      <button className="primary" onClick={() => P('scan')}>
+      <button className="primary" onClick={scan}>
         <ScanLine />
         Scan desktop QR
       </button>
@@ -455,6 +557,91 @@ function App() {
     </>
   )
   const panels = {
+    calls: [
+      callName(target) || 'Voice & video',
+      callName(target) ? (
+        <>
+          <p>
+            Calls can reveal your IP address to participants. Keep gnode open
+            during the call.
+          </p>
+          <button
+            className="primary"
+            disabled={!connected}
+            onClick={() => begin(false)}
+          >
+            <Mic />
+            Join voice
+          </button>
+          <button
+            className="secondary"
+            disabled={!connected}
+            onClick={() => begin(true)}
+          >
+            <Video />
+            Join video
+          </button>
+          <details className="mediaSettings">
+            <summary>Optional STUN or TURN server</summary>
+            <p>
+              Gnode tries the Network host automatically when a direct call
+              fails. You can also use your own TURN server. These settings last
+              until the app closes.
+            </p>
+            <label>
+              Server URL
+              <input
+                type="text"
+                autoCapitalize="none"
+                autoComplete="off"
+                placeholder="turns:relay.example.org:5349"
+                value={media.ice}
+                onChange={(e) =>
+                  setMedia({ ...media, ice: e.target.value.trim() })
+                }
+              />
+            </label>
+            {/^turns?:/.test(media.ice) && (
+              <>
+                <label>
+                  TURN username
+                  <input
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    value={media.turnUser}
+                    onChange={(e) =>
+                      setMedia({ ...media, turnUser: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  TURN credential
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={media.turnPass}
+                    onChange={(e) =>
+                      setMedia({ ...media, turnPass: e.target.value })
+                    }
+                  />
+                </label>
+              </>
+            )}
+          </details>
+        </>
+      ) : (
+        <>
+          {rooms.map(voiceRow)}
+          {voiceChannels.map((x) => voiceRow(x.id))}
+          {!voiceChannels.length && !rooms.length && (
+            <p>
+              Open a direct message to call a member, or ask the owner to create
+              a voice channel on desktop.
+            </p>
+          )}
+        </>
+      ),
+    ],
     reach: [
       'Internet invites',
       <>
@@ -518,7 +705,7 @@ function App() {
             }),
           !link.trim(),
         )}
-        <button className="plain" onClick={() => P('scan')}>
+        <button className="plain" onClick={scan}>
           <ScanLine />
           Scan desktop QR
         </button>
@@ -634,7 +821,9 @@ function App() {
           <Plus />
           Add a Network
         </button>
-        <label>Channels</label>
+        {!!voiceChannels.length && <label>Voice &amp; video</label>}
+        {voiceChannels.map((x) => voiceRow(x.id))}
+        <label>Text channels</label>
         {channels.map((x) => (
           <button
             className={'row ' + (room === x.id ? 'chosen' : '')}
@@ -699,6 +888,24 @@ function App() {
                 {title || 'Connecting'}
               </span>
             </button>
+            {s.network && !call && (
+              <button
+                aria-label="Voice and video"
+                className="accent"
+                disabled={!connected}
+                onClick={() =>
+                  chooseCall(
+                    dm
+                      ? room
+                      : voiceChannels.length === 1 && !rooms.length
+                        ? voiceChannels[0].id
+                        : '',
+                  )
+                }
+              >
+                <PhoneIcon />
+              </button>
+            )}
             <button aria-label="Members" onClick={() => P('people')}>
               <Users />
             </button>
@@ -714,6 +921,30 @@ function App() {
             Hosting
             <ChevronRight />
           </button>
+          {call && call.key === key && (
+            <Call
+              call={call}
+              exit={() => setCall(null)}
+              me={me}
+              prefs={media}
+              mobile={mobile}
+              net={{
+                status: s.status,
+                meta: {
+                  channels: voiceChannels,
+                  members: Object.fromEntries(people.map((p) => [p.id, p])),
+                },
+              }}
+            />
+          )}
+          {!call && connected && ongoing && (
+            <button className="ring" onClick={() => chooseCall(ongoing)}>
+              <PhoneIcon />
+              {ongoing.startsWith('dm:')
+                ? 'Join call with ' + dmTitle(ongoing)
+                : 'Join voice or video · ' + callName(ongoing)}
+            </button>
+          )}
           {!s.network ? (
             <div className="waiting">
               <Wifi />

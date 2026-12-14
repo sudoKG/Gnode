@@ -18,7 +18,7 @@ export const api = async (op, data) => {
     throw Error(e.message.split('Error: ').at(-1))
   }
 }
-export const on = window.gnode.on
+export const on = window.gnode?.on
 export function notice(message) {
   window.dispatchEvent(new CustomEvent('notice', { detail: message }))
 }

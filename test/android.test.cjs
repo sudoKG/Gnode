@@ -99,6 +99,57 @@ test('phone primary pauses and resumes, queued messages return, private replies 
   assert(state.serving)
 })
 
+test('Android and desktop join voice and DM calls and exchange ephemeral signals', async (t) => {
+  let state, url, received
+  const phone = new Peer(storage(), (d) => {
+    if (d.state) state = d.state
+    if (d.invite) url = d.invite
+    if (d.signal) received = d.signal
+  })
+  t.after(async () => {
+    for (const c of phone.clients.values()) await c.stop()
+    for (const h of phone.hosts.values()) await h.stop()
+  })
+  await phone.start()
+  await phone.run({ op: 'identity', name: 'Phone' })
+  await phone.run({ op: 'create', name: 'Voice test' })
+  await wait(() => state.status === 'Connected')
+  const { key, me, room: text, voiceChannels } = state
+  const lounge = voiceChannels.find((x) => x.name === 'Lounge').id
+  assert(!state.channels.some((x) => x.id === lounge))
+  await assert.rejects(phone.run({ op: 'voice', key, room: text }))
+  await phone.run({ op: 'invite', key })
+  const route = parse(url)
+  route.hosts = route.hosts.slice(-1)
+  const desktop = new Client(
+    new Store(':memory:', decode(newSeed())),
+    newSeed(),
+    { name: 'Desktop' },
+    route,
+  ).start()
+  t.after(() => desktop.stop())
+  await wait(() => desktop.status === 'Connected')
+  for (const room of [lounge, 'dm:' + [desktop.me, me].sort().join(',')]) {
+    await desktop.request('voice', { room })
+    await phone.run({ op: 'voice', key, room })
+    await wait(() => state.people.filter((x) => x.voice === room).length === 2)
+    assert.equal(state.room, text)
+    const value = { state: { camera: true, screen: false } }
+    const reply = require('node:events').once(desktop, 'signal')
+    await phone.run({ op: 'signal', key, room, to: desktop.me, value })
+    assert.deepEqual((await reply)[0], { from: me, room, value })
+    await desktop.signal(room, me, value)
+    await wait(() => received?.data.room === room)
+    assert.deepEqual(received, { key, data: { from: desktop.me, room, value } })
+    await phone.run({ op: 'voice', key })
+    await wait(() => !desktop.meta.members[me].voice)
+    await assert.rejects(
+      phone.run({ op: 'signal', key, room, to: desktop.me, value }),
+    )
+    assert.equal(state.messages.length, 0)
+  }
+})
+
 test(
   'mobile QR decoder accepts the desktop invite format',
   {
