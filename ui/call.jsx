@@ -25,9 +25,11 @@ import {
 } from './shared'
 function Tile({ stream, name, user, video, quiet, self, output, mobile }) {
   const ref = useRef(),
+    [playing, setPlaying] = useState(false),
     [talk, setTalk] = useState(false)
   useEffect(() => {
     const el = ref.current
+    setPlaying(false)
     el.srcObject = stream
     if (output && el.setSinkId)
       el.setSinkId(output).catch(() => notice('Speaker unavailable'))
@@ -52,9 +54,11 @@ function Tile({ stream, name, user, video, quiet, self, output, mobile }) {
         muted={self || quiet}
         playsInline
         autoPlay
-        style={{ opacity: video ? 1 : 0 }}
+        onPlaying={() => setPlaying(true)}
+        onResize={(e) => setPlaying(e.target.videoWidth > 0)}
+        style={{ opacity: video && playing ? 1 : 0 }}
       />
-      {!video && <Avatar user={user} size={54} />}
+      {(!video || !playing) && <Avatar user={user} size={54} />}
       <div className="tiletools">
         <span>{name}</span>
         {!self && !mobile && (
@@ -277,6 +281,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
       })
       if (!alive.current) return stop(mic)
       tracks.mic = mic
+      mobile?.calling(true)
       mic.getAudioTracks()[0].onended = () => {
         notice('Microphone disconnected')
         exit()
@@ -304,6 +309,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
       }
       pcs.clear()
       Object.values(tracks).forEach(stop)
+      mobile?.calling(false)
       ask('voice', {}).catch(() => {})
     }
   }, [])
@@ -427,6 +433,14 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
     delete tracks[key]
     update()
   }
+  useEffect(() => {
+    if (!mobile) return
+    const background = () => {
+      if (tracks.camera) off('camera')
+    }
+    window.addEventListener('background', background)
+    return () => window.removeEventListener('background', background)
+  }, [])
   const camera = safe(async () => {
     if (tracks.camera) return off('camera')
     setOpening(true)
@@ -434,11 +448,11 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           deviceId: prefs.camera ? { exact: prefs.camera } : undefined,
-          facingMode: mobile ? { ideal: 'user' } : undefined,
-          width: { ideal: mobile ? 640 : 1280 },
+          facingMode: mobile ? { ideal: prefs.facing || 'user' } : undefined,
+          width: { ideal: mobile ? Number(prefs.width) || 640 : 1280 },
         },
       })
-      if (!alive.current) return stop(stream)
+      if (!alive.current || (mobile && document.hidden)) return stop(stream)
       tracks.camera = stream
       stream.getVideoTracks()[0].onended = () => off('camera')
       update()

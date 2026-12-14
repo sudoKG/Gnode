@@ -27,13 +27,14 @@ const {
   initial,
   channel,
   profile,
+  networkPhoto,
   field,
   audience,
 } = require('./rules.cjs')
 const hosting = require('./hosting.cjs')
 const { forward } = require('./media.cjs')
 class Host {
-  constructor(db, options) {
+  constructor(db, options, photo) {
     this.db = db
     this.opts = options
     this.key = options.network || id(options.seed)
@@ -41,7 +42,7 @@ class Host {
     this.scope = (this.delegated ? 'copy:' : 'host:') + this.key
     this.m =
       db.get(this.scope) ||
-      initial(options.name, options.owner, options.template)
+      initial(options.name, options.owner, options.template, photo)
     this.m.roles ??= {}
     this.m.sharing ??= hosting.policy(options.hosting)
     this.clients = new Set()
@@ -400,6 +401,7 @@ class Host {
     return {
       key: this.key,
       name,
+      photo: this.m.photo || '',
       owner,
       social,
       sharing: {
@@ -548,6 +550,10 @@ class Host {
         if (p.role === r.id) p.role = 'reader'
       for (const c of m.channels) if (c.allow === r.id) c.allow = ''
       delete m.roles[r.id]
+    } else if (op === 'networkPhoto') {
+      const photo = networkPhoto(r.photo)
+      if (r.name !== undefined) m.name = field(r.name, 48, true)
+      m.photo = photo
     } else if (op === 'rename') m.name = field(r.name, 48, true)
     else if (op === 'channel') {
       const c = channel(r.channel)

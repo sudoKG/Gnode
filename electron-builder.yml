@@ -1,7 +1,7 @@
 appId: org.gnode.desktop
 productName: gnode
 directories:
-  output: release/0.4.2
+  output: release/0.4.3
 files:
   - desktop/**
   - core/**

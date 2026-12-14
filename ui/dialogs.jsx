@@ -1,4 +1,5 @@
 import { Hosting } from './hosting'
+import { NetworkIcon, PhotoPicker } from './photo'
 import { inviteInfo } from './invite-info'
 import { useState, useEffect } from 'react'
 import {
@@ -69,7 +70,18 @@ export function Dialogs({
     [devices, dev] = useState([]),
     [stats, st] = useState({}),
     [qr, Q] = useState(),
-    [busy, B] = useState(false)
+    [busy, B] = useState(false),
+    [preparing, prepare] = useState(false)
+  const photoPicker = (
+    <PhotoPicker
+      name={v.name}
+      photo={v.photo ?? (type === 'network' ? m?.photo : '')}
+      change={(photo) => update('photo', photo)}
+      busy={preparing}
+      onBusy={prepare}
+      disabled={busy}
+    />
+  )
   useEffect(() => {
     if (type === 'settings') {
       api('stats').then(st)
@@ -114,7 +126,7 @@ export function Dialogs({
           className="stack"
           onSubmit={safe(async (e) => {
             e.preventDefault()
-            if (busy) return
+            if (busy || preparing) return
             B(true)
             try {
               if ((await fn()) !== false) close()
@@ -125,7 +137,7 @@ export function Dialogs({
         >
           {children}
           {button && (
-            <button disabled={busy} className="primary">
+            <button disabled={busy || preparing} className="primary">
               {button}
               <ArrowRight />
             </button>
@@ -203,6 +215,7 @@ export function Dialogs({
               Start a Network on this computer. Members you authorize can help
               keep it online.
             </p>
+            {photoPicker}
             {input('name', 'Network name', {
               required: true,
               autoFocus: true,
@@ -724,8 +737,19 @@ export function Dialogs({
     return form(
       'Network settings',
       staff ? 'Save changes' : null,
-      () => ask('rename', { name: v.name }),
+      () =>
+        v.photo === undefined
+          ? ask('rename', { name: v.name })
+          : ask('networkPhoto', { name: v.name, photo: v.photo }),
       <>
+        {staff ? (
+          photoPicker
+        ) : (
+          <div className="line">
+            <NetworkIcon name={m.name} photo={m.photo} size={54} />
+            <strong>{m.name}</strong>
+          </div>
+        )}
         {staff &&
           input('name', 'Network name', { maxLength: 48, required: true })}
         <div className="key">

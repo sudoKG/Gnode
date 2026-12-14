@@ -4,7 +4,7 @@ const fs = require('node:fs'),
   path = require('node:path')
 const folder = fs.mkdtempSync(path.resolve('test-output/portable-'))
 const app = spawn(
-  path.resolve('release/0.4.2/gnode-Portable-0.4.2.exe'),
+  path.resolve('release/0.4.3/gnode-Portable-0.4.3.exe'),
   [
     '--user-data-dir=' + folder,
     '--remote-debugging-port=0',

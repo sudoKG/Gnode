@@ -2,20 +2,20 @@
 set -euo pipefail
 runtime="$PWD/.cache/runtime/node_modules/node-linux-x64/bin/node"
 "$runtime" scripts/host-build.cjs
-chmod +x release/0.4.2/gnode-host-linux-x64
-GNODE_BIND=127.0.0.1 GNODE_SELF_TEST=1 GNODE_DATA="$(mktemp -d)" release/0.4.2/gnode-host-linux-x64 | sed -n '1p'
+chmod +x release/0.4.3/gnode-host-linux-x64
+GNODE_BIND=127.0.0.1 GNODE_SELF_TEST=1 GNODE_DATA="$(mktemp -d)" release/0.4.3/gnode-host-linux-x64 | sed -n '1p'
 "$runtime" --test test/*.test.cjs
 stage="$(mktemp -d)"
 root="$stage/opt/gnode"
 mkdir -p "$root" "$stage/DEBIAN" "$stage/usr/share/applications" "$stage/usr/share/icons/hicolor/512x512/apps"
 unzip -q .cache/electron-linux.zip -d "$root"
 mv "$root/electron" "$root/gnode"
-cp release/0.4.2/win-unpacked/resources/app.asar "$root/resources/"
-cp -r release/0.4.2/win-unpacked/resources/app.asar.unpacked "$root/resources/"
+cp release/0.4.3/win-unpacked/resources/app.asar "$root/resources/"
+cp -r release/0.4.3/win-unpacked/resources/app.asar.unpacked "$root/resources/"
 cp dist/icon.png "$stage/usr/share/icons/hicolor/512x512/apps/gnode.png"
 cat >"$stage/DEBIAN/control" <<'END'
 Package: gnode-desktop
-Version: 0.4.2
+Version: 0.4.3
 Architecture: amd64
 Section: net
 Priority: optional
@@ -35,6 +35,6 @@ MimeType=x-scheme-handler/gnode;
 END
 chmod 4755 "$root/chrome-sandbox"
 chmod 755 "$stage" "$stage/opt" "$root" "$root/gnode"
-dpkg-deb --root-owner-group -Zgzip -z4 --build "$stage" release/0.4.2/gnode-desktop-0.4.2-amd64.deb
-dpkg-deb --info release/0.4.2/gnode-desktop-0.4.2-amd64.deb
+dpkg-deb --root-owner-group -Zgzip -z4 --build "$stage" release/0.4.3/gnode-desktop-0.4.3-amd64.deb
+dpkg-deb --info release/0.4.3/gnode-desktop-0.4.3-amd64.deb
 ldd "$root/gnode" | grep 'not found' || true

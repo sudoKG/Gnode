@@ -106,6 +106,10 @@ final class Engine {
         });
     }
     static void detach(Main activity) { if(screen==activity) screen=null; }
+    static void hangUp() {
+        post("{\"op\":\"leaveCalls\"}");
+        deliver("{\"endCall\":true}");
+    }
     private static void deliver(String line) {
         Main target=screen;
         if(target!=null)target.deliver(line);

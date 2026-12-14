@@ -1,4 +1,4 @@
-# gnode 0.4.2
+# gnode 0.4.3
 
 Experimental desktop chat for small, independently hosted groups. Each Network runs on a computer chosen by its members. No gnode account, company host or central database is required. See [release boundaries](KNOWN_LIMITATIONS.md) before trusting it with personal material.
 
@@ -8,11 +8,15 @@ Use **Invite people → Internet invites → Generate invite** on the primary fo
 
 ## Try it on Android
 
-Use [the phone setup and handoff guide](ANDROID.md) with Android 0.4.2 in release/android. Create a separate phone identity to test a Network alongside your desktop. Tap the phone in the chat header to join voice or video in **Lounge** or a direct message.
+Use [the phone setup and handoff guide](ANDROID.md) with Android 0.4.3 in release/android. Create a separate phone identity to test a Network alongside your desktop. Tap the phone in the chat header to join voice or video in **Lounge** or a direct message.
+
+Open the left drawer for Networks and channels or the right drawer for members. Your profile and settings are at the bottom of both. Voice stays connected when you switch apps or lock the screen. Your camera turns off. Allow notifications to return or hang up from Android.
+
+Network owners and admins can change a Network photo from the Network title on desktop or under **☰ → Network photo** on Android. The primary host must support 0.4.3 for edits.
 
 ## Try it on Windows
 
-1. Open **release/0.4.2/gnode-Setup-0.4.2.exe**. This unsigned Windows build contains the runtime, UI and host. For a blank window see [troubleshooting](TROUBLESHOOTING.md).
+1. Open **release/0.4.3/gnode-Setup-0.4.3.exe**. This unsigned Windows build contains the runtime, UI and host. For a blank window see [troubleshooting](TROUBLESHOOTING.md).
 2. Enter a display name and optionally a picture. Choose **Create identity**. Save an encrypted recovery file somewhere safe. There is no password reset.
 3. Choose **Create Network** and give it a name. Direct invitations work best when both computers share a LAN. Leave public LAN joining off unless everyone on the subnet should be able to join.
 4. Choose **Invite people** and **Generate invite**. Send the link privately to another user. On their computer choose **Join with an invite**. The installed Windows application also handles gnode:// links. Confirm the sender independently.

@@ -22,11 +22,20 @@ import {
   Video,
   Volume2,
   Mic,
+  Settings,
+  Camera,
+  Ellipsis,
+  Pencil,
+  Reply,
+  Trash2,
 } from 'lucide-react'
+import { Avatar, SettingsScreen, presenceNames, defaults } from './settings'
+import { NetworkIcon, PhotoPicker } from '../ui/photo'
 import { Call } from '../ui/call'
 import { Scan } from './scan'
 import { inviteInfo } from '../ui/invite-info'
 import './style.css'
+import './navigation.css'
 const waiting = new Map()
 let seq = 0
 function ask(op, data = {}) {
@@ -39,6 +48,7 @@ function ask(op, data = {}) {
   })
 }
 const mobile = {
+  calling: (active) => Phone.calling(active),
   api(op, data) {
     if (op === 'request' && data.op === 'voice')
       return ask('voice', { key: data.key, room: data.args.room })
@@ -57,24 +67,8 @@ const mark = (
     gnode
   </div>
 )
-const initials = (name) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((x) => x[0])
-    .join('')
-    .toUpperCase()
 const clock = (n) =>
   new Date(n).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-function Avatar({ name, online }) {
-  return (
-    <span className={'avatar tint' + (name.charCodeAt(0) % 5)}>
-      {initials(name)}
-      {online && <i />}
-    </span>
-  )
-}
 function MapArt() {
   return (
     <div className="art" aria-hidden="true">
@@ -117,8 +111,15 @@ function App() {
     [remote, setRemote] = useState(false),
     [bridge, setBridge] = useState(''),
     [network, T] = useState(''),
+    [photo, changePhoto] = useState(''),
+    [preparing, prepare] = useState(false),
+    [storage, setStorage] = useState(),
+    [member, setMember] = useState(''),
     [invite, I] = useState(''),
     [drafts, D] = useState({}),
+    [messageId, setMessageId] = useState(''),
+    [editing, setEditing] = useState(''),
+    [reply, setReply] = useState(null),
     [busy, B] = useState(false),
     [note, A] = useState(''),
     [fatal, F] = useState('')
@@ -126,6 +127,27 @@ function App() {
     toast = useRef(),
     pin = useRef(true),
     before = useRef(0)
+  const swipe = useRef(null)
+  const composer = useRef()
+  const prefs = { ...defaults, ...s.prefs }
+  const settingsPage = panel && /^[A-Z]/.test(panel)
+  const drawer = panel === 'menu' ? 'left' : panel === 'people' ? 'right' : ''
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.theme = prefs.theme
+    root.dataset.accent = prefs.accent
+    root.classList.toggle('compact', prefs.compact)
+    root.classList.toggle('reduced', prefs.reduced)
+    root.style.setProperty('--message-size', prefs.size + 'px')
+  }, [prefs.theme, prefs.accent, prefs.compact, prefs.reduced, prefs.size])
+  useEffect(() => {
+    setMedia({
+      mode: 'standard',
+      ice: prefs.ice,
+      turnUser: prefs.turnUser,
+      turnPass: prefs.turnPass,
+    })
+  }, [prefs.ice, prefs.turnUser, prefs.turnPass])
   function notify(msg) {
     A(msg)
     clearTimeout(toast.current)
@@ -133,20 +155,29 @@ function App() {
   }
   const close = () => P('')
   function join(link) {
+    allowInternet(prefs.discovery)
     L(link)
     P('join')
   }
   useEffect(() => {
-    window.endCall = () => setCall(null)
     window.receive = (d) => {
+      if (d.endCall || d.fatal) setCall(null)
       if (d.signal)
         window.dispatchEvent(new CustomEvent('signal', { detail: d.signal }))
       if (d.state) {
-        setCall((prev) => (prev?.key === d.state.key ? prev : null))
+        setCall((prev) =>
+          prev && d.state.networks.some((n) => n.key === prev.key)
+            ? prev
+            : null,
+        )
         S(d.state)
         Phone.hosting(!!d.state.serving)
       }
-      if (d.link) join(d.link)
+      if (d.storage) setStorage(d.storage)
+      if (d.link) {
+        L(d.link)
+        P('join')
+      }
       if (d.invite) {
         I(d.invite)
         P('invite')
@@ -164,8 +195,15 @@ function App() {
     Phone.send('{"op":"refresh"}')
     return mobile.on('notice', notify)
   }, [])
+  useEffect(() => {
+    if (panel === 'join') allowInternet(prefs.discovery)
+  }, [panel, prefs.discovery])
   window.goBack = () => {
     if (!panel) return false
+    if (settingsPage) {
+      P(panel === 'Settings' ? (s.key ? 'menu' : '') : 'Settings')
+      return true
+    }
     P(panel === 'scan' ? 'join' : panel === 'consent' ? 'hosting' : '')
     return true
   }
@@ -181,6 +219,19 @@ function App() {
     pool = {},
   } = s
   const current = key + '-' + room
+  const selected = messages.find((m) => m.id === messageId)
+  const replying =
+    reply?.current === current && messages.find((m) => m.id === reply.id)
+  const selectedNetwork = networks.find((n) => n.key === key)
+  const person = (id) =>
+    id === me
+      ? { ...people.find((x) => x.id === id), ...s.profile }
+      : people.find((x) => x.id === id)
+  const viewed = person(member)
+  const showProfile = (id) => {
+    setMember(id)
+    P(id === me ? 'Profile' : 'member')
+  }
   const draft = drafts[current] || ''
   const who = (id) => people.find((x) => x.id === id)?.name || 'Former member'
   const dmTitle = (id) =>
@@ -218,6 +269,7 @@ function App() {
       : voiceChannels.find((c) => c.id === id)?.name
   function chooseCall(id) {
     if (call) return notify('Disconnect from your current call first.')
+    Phone.notifications()
     setTarget(id)
     P('calls')
   }
@@ -245,21 +297,33 @@ function App() {
     setCall({ key, room: target, name: callName(target), video })
   }
   const voiceRow = (id) => {
-    const members = people.filter((p) => p.voice === id).map((p) => p.name)
+    const members = people.filter((p) => connected && p.voice === id)
     return (
-      <button
-        key={id}
-        className={'row ' + (call?.room === id ? 'chosen' : '')}
-        onClick={() => chooseCall(id)}
-        disabled={!connected || !!call}
-      >
-        {id.startsWith('dm:') ? <PhoneIcon /> : <Volume2 />}
-        <span className="grow">
-          {callName(id)}
-          {members.length > 0 && <small>{members.join(', ')}</small>}
-        </span>
-        <ChevronRight />
-      </button>
+      <div key={id} className="voiceGroup">
+        <button
+          className={'row ' + (call?.room === id ? 'chosen' : '')}
+          onClick={() => chooseCall(id)}
+          disabled={!connected || !!call}
+        >
+          {id.startsWith('dm:') ? <PhoneIcon /> : <Volume2 />}
+          <span className="grow">{callName(id)}</span>
+          {!!members.length && <small>{members.length}</small>}
+          <ChevronRight />
+        </button>
+        {members.map((p) => (
+          <button
+            className="voicePerson"
+            key={p.id}
+            onClick={() => showProfile(p.id)}
+          >
+            <Avatar person={person(p.id)} online={false} />
+            <span className="grow">
+              {p.name}
+              {p.id === me ? ' (you)' : ''}
+            </span>
+          </button>
+        ))}
+      </div>
     )
   }
   const info = inviteInfo(link)
@@ -283,6 +347,7 @@ function App() {
   useLayoutEffect(() => {
     pin.current = true
     before.current = 0
+    setReply(null)
   }, [current])
   useLayoutEffect(() => {
     const el = scroller.current
@@ -310,9 +375,11 @@ function App() {
     e.preventDefault()
     if (!draft.trim() || busy) return
     pin.current = true
-    doIt('post', { room, text: draft }, () =>
-      D((old) => (old[current] === draft ? { ...old, [current]: '' } : old)),
-    )
+    doIt('post', { room, text: draft, reply: replying?.id }, () => {
+      setReply(null)
+      D((old) => (old[current] === draft ? { ...old, [current]: '' } : old))
+      composer.current?.focus()
+    })
   }
   const primary = (label, click, disabled = false) => (
     <button className="primary" disabled={disabled || busy} onClick={click}>
@@ -330,7 +397,13 @@ function App() {
         <Link2 />
         Join with a link
       </button>
-      <button className="plain" onClick={() => P('create')}>
+      <button
+        className="plain"
+        onClick={() => {
+          changePhoto('')
+          P('create')
+        }}
+      >
         <Plus />
         Create a Network
       </button>
@@ -556,14 +629,168 @@ function App() {
       </small>
     </>
   )
+  const picker = (
+    <PhotoPicker
+      name={panel === 'create' ? network : s.network}
+      photo={photo}
+      change={changePhoto}
+      onBusy={prepare}
+      busy={preparing}
+      disabled={busy || !!call}
+    />
+  )
+  const act = (op, msg, args = {}) =>
+    doIt(op, { room, uid: msg.id, ...args }, close)
+  const summary = (msg) =>
+    msg?.text || msg?.file || (msg?.poll ? 'Poll' : 'Message unavailable')
   const panels = {
+    message: [
+      selected ? who(selected.author) : 'Message unavailable',
+      selected && (
+        <>
+          <p className="excerpt">{summary(selected)}</p>
+          <div className="quickReactions">
+            {['👍', '❤️', '😂', '🎉', '😮', '😢'].map((text) => (
+              <button
+                key={text}
+                aria-pressed={!!selected.reactions?.[text]?.includes(me)}
+                onClick={() => act('reaction', selected, { text })}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          <button
+            className="row"
+            onClick={() => {
+              setReply({ current, id: selected.id })
+              close()
+              composer.current?.focus()
+            }}
+          >
+            <Reply />
+            Reply
+          </button>
+          {selected.author === me && (
+            <>
+              <button
+                className="row"
+                onClick={() => {
+                  setEditing(selected.text)
+                  P('edit')
+                }}
+              >
+                <Pencil />
+                Edit message
+              </button>
+              <button className="row danger" onClick={() => P('delete')}>
+                <Trash2 />
+                Delete message
+              </button>
+            </>
+          )}
+        </>
+      ),
+    ],
+    edit: [
+      'Edit message',
+      selected && (
+        <>
+          <textarea
+            aria-label="Edit message"
+            maxLength={8000}
+            rows={5}
+            autoFocus
+            value={editing}
+            onChange={(e) => setEditing(e.target.value)}
+          />
+          {primary(
+            'Save changes',
+            () => act('edit', selected, { text: editing }),
+            !editing.trim(),
+          )}
+        </>
+      ),
+    ],
+    delete: [
+      'Delete message?',
+      selected && (
+        <>
+          <p className="excerpt">{summary(selected)}</p>
+          <p>
+            Members will see the deletion when they sync. Copies already saved
+            on their devices can remain.
+          </p>
+          <button
+            className="secondary danger"
+            disabled={busy}
+            onClick={() => act('delete', selected)}
+          >
+            Delete message
+          </button>
+          <button className="plain" onClick={close}>
+            Cancel
+          </button>
+        </>
+      ),
+    ],
+    networkPhoto: [
+      'Network photo',
+      <>
+        {picker}
+        <p>
+          All members will see this photo. Choose a PNG, JPG or WebP image. The
+          preview shows the square crop.
+        </p>
+        {call && <p>Disconnect before choosing a picture.</p>}
+        {primary(
+          'Save changes',
+          () => doIt('networkPhoto', { photo }, close),
+          preparing || !connected || !s.canEditPhoto,
+        )}
+      </>,
+    ],
+    member: [
+      'Member profile',
+      viewed && (
+        <>
+          <div className="row accountRow">
+            <Avatar person={viewed} />
+            <div className="grow">
+              <b>{viewed.name}</b>
+              <small>{viewed.pronouns || presenceNames[viewed.presence]}</small>
+            </div>
+          </div>
+          {viewed.status && <p>{viewed.status}</p>}
+          {viewed.bio && (
+            <>
+              <h3>About me</h3>
+              <p>{viewed.bio}</p>
+            </>
+          )}
+          {primary('Send message', () =>
+            select('dm:' + [me, viewed.id].sort().join(',')),
+          )}
+        </>
+      ),
+    ],
     calls: [
       callName(target) || 'Voice & video',
       callName(target) ? (
         <>
+          <div className="callRoster">
+            {people
+              .filter((p) => p.voice === target)
+              .map((p) => (
+                <div key={p.id}>
+                  <Avatar person={person(p.id)} online={false} />
+                  {p.name}
+                </div>
+              ))}
+          </div>
           <p>
-            Calls can reveal your IP address to participants. Keep gnode open
-            during the call.
+            Calls can reveal your IP address to participants. Voice stays on in
+            the background. Your camera turns off when you leave the app.
           </p>
           <button
             className="primary"
@@ -585,8 +812,8 @@ function App() {
             <summary>Optional STUN or TURN server</summary>
             <p>
               Gnode tries the Network host automatically when a direct call
-              fails. You can also use your own TURN server. These settings last
-              until the app closes.
+              fails. Save defaults in Settings under Voice &amp; video. Changes
+              here last until the app closes.
             </p>
             <label>
               Server URL
@@ -714,6 +941,7 @@ function App() {
     create: [
       'Create a Network',
       <>
+        {picker}
         <p>
           This phone will host. Members can opt in to keep chat online. Hosting
           uses battery, storage and data and shares your network address.
@@ -731,11 +959,15 @@ function App() {
         {primary(
           'Create and host',
           () =>
-            doIt('create', { name: network, internet: remote, bridge }, () => {
-              T('')
-              close()
-            }),
-          !network.trim(),
+            doIt(
+              'create',
+              { name: network, photo, internet: remote, bridge },
+              () => {
+                T('')
+                close()
+              },
+            ),
+          !network.trim() || preparing,
         )}
       </>,
     ],
@@ -786,20 +1018,28 @@ function App() {
       'Members · ' + people.length,
       <>
         {people.map((p) => (
-          <button
-            className="row"
-            key={p.id}
-            disabled={p.id === me}
-            onClick={() => select('dm:' + [me, p.id].sort().join(','))}
-          >
-            <Avatar name={p.name} online={p.online} />
-            <span className="grow">
-              {p.name}
-              {p.id === me ? ' (you)' : ''}
-              <small>{p.online ? 'Online' : 'Offline'}</small>
-            </span>
-            {p.id !== me && <MessageSquare />}
-          </button>
+          <div key={p.id} className="memberRow">
+            <button className="row" onClick={() => showProfile(p.id)}>
+              <Avatar person={person(p.id)} online={p.online} />
+              <span className="grow">
+                {p.name}
+                {p.id === me ? ' (you)' : ''}
+                <small>
+                  {p.status ||
+                    presenceNames[p.presence] ||
+                    (p.online ? 'Online' : 'Offline')}
+                </small>
+              </span>
+            </button>
+            {p.id !== me && (
+              <button
+                aria-label={'Message ' + p.name}
+                onClick={() => select('dm:' + [me, p.id].sort().join(','))}
+              >
+                <MessageSquare />
+              </button>
+            )}
+          </div>
         ))}
       </>,
     ],
@@ -812,11 +1052,24 @@ function App() {
             key={n.key}
             onClick={() => select(null, n.key)}
           >
-            <Network />
+            <NetworkIcon name={n.name} photo={n.photo} />
             <span className="grow">{n.name}</span>
             {key === n.key && <Check />}
           </button>
         ))}
+        {s.canEditPhoto && (
+          <button
+            className="row"
+            disabled={!connected}
+            onClick={() => {
+              changePhoto(selectedNetwork?.photo || '')
+              P('networkPhoto')
+            }}
+          >
+            <Camera />
+            Network photo
+          </button>
+        )}
         <button className="row accent" onClick={() => P('add')}>
           <Plus />
           Add a Network
@@ -855,10 +1108,6 @@ function App() {
             Invite a member
           </button>
         )}
-        <div className="identity">
-          <Avatar name={s.name} />
-          {s.name}
-        </div>
       </>,
     ],
   }
@@ -867,6 +1116,13 @@ function App() {
       {!key ? (
         <main className="start">
           {mark}
+          <button
+            className="startSettings"
+            aria-label="Settings"
+            onClick={() => P('Settings')}
+          >
+            <Settings />
+          </button>
           <MapArt />
           <h1>Hi, {s.name}.</h1>
           <p>
@@ -881,6 +1137,19 @@ function App() {
             <button aria-label="Networks" onClick={() => P('menu')}>
               <Menu />
             </button>
+            {selectedNetwork?.photo && (
+              <button
+                className="headerPhoto"
+                aria-label="Current Network"
+                onClick={() => P('menu')}
+              >
+                <NetworkIcon
+                  photo={selectedNetwork.photo}
+                  name={selectedNetwork.name}
+                  size={34}
+                />
+              </button>
+            )}
             <button className="network" onClick={() => P('menu')}>
               <b>{s.network || 'Joining Network'}</b>
               <span>
@@ -921,20 +1190,31 @@ function App() {
             Hosting
             <ChevronRight />
           </button>
-          {call && call.key === key && (
+          {call && (
             <Call
               call={call}
               exit={() => setCall(null)}
               me={me}
-              prefs={media}
+              prefs={{ ...prefs, ...media }}
               mobile={mobile}
-              net={{
-                status: s.status,
-                meta: {
-                  channels: voiceChannels,
-                  members: Object.fromEntries(people.map((p) => [p.id, p])),
-                },
-              }}
+              net={
+                call.key !== key
+                  ? s.otherCall?.key === call.key
+                    ? s.otherCall
+                    : null
+                  : {
+                      status: s.status,
+                      meta: {
+                        channels: voiceChannels,
+                        members: Object.fromEntries(
+                          people.map((p) => [
+                            p.id,
+                            p.id === me ? { ...p, ...s.profile } : p,
+                          ]),
+                        ),
+                      },
+                    }
+              }
             />
           )}
           {!call && connected && ongoing && (
@@ -996,23 +1276,82 @@ function App() {
                   </div>
                 )}
                 {messages.map((m) => (
-                  <article key={m.id}>
-                    <Avatar name={who(m.author)} />
+                  <article
+                    key={m.id}
+                    onContextMenu={(e) => {
+                      if (m.pending) return
+                      e.preventDefault()
+                      setMessageId(m.id)
+                      P('message')
+                    }}
+                  >
+                    <button
+                      className="authorPhoto"
+                      aria-label={'Profile of ' + who(m.author)}
+                      disabled={!person(m.author)}
+                      onClick={() => showProfile(m.author)}
+                    >
+                      <Avatar
+                        person={person(m.author)}
+                        name={who(m.author)}
+                        online={false}
+                      />
+                    </button>
                     <div className="grow">
+                      {!m.pending && (
+                        <button
+                          className="messageOptions"
+                          aria-label="Message actions"
+                          onClick={() => {
+                            setMessageId(m.id)
+                            P('message')
+                          }}
+                        >
+                          <Ellipsis />
+                        </button>
+                      )}
                       <b>{who(m.author)}</b>
                       {m.author === me && <em>You</em>}
                       <time>{m.pending ? 'Queued' : clock(m.time)}</time>
+                      {m.reply && (
+                        <small className="quoted">
+                          <Reply />
+                          {summary(messages.find((x) => x.id === m.reply))}
+                        </small>
+                      )}
                       <div className="copy">
                         {m.text}
                         {m.edited && <time>edited</time>}
                       </div>
                       {m.file && <small>Attachment · {m.file}</small>}
+                      {m.poll?.map((option, index) => (
+                        <button
+                          className="pollOption"
+                          key={index}
+                          aria-pressed={m.votes?.[me] === index}
+                          onClick={() => act('vote', m, { index })}
+                        >
+                          <span className="grow">{option}</span>
+                          {
+                            Object.values(m.votes || {}).filter(
+                              (v) => v === index,
+                            ).length
+                          }
+                        </button>
+                      ))}
                       {Object.entries(m.reactions || {}).map(
                         ([emoji, ids]) =>
                           ids.length > 0 && (
-                            <em key={emoji}>
+                            <button
+                              className="reaction"
+                              key={emoji}
+                              aria-pressed={ids.includes(me)}
+                              onClick={() =>
+                                act('reaction', m, { text: emoji })
+                              }
+                            >
                               {emoji} {ids.length}
-                            </em>
+                            </button>
                           ),
                       )}
                       {m.failed && (
@@ -1027,9 +1366,24 @@ function App() {
                   </article>
                 ))}
               </section>
+              {replying && (
+                <div className="replying">
+                  <Reply />
+                  <span className="grow">
+                    Replying to {who(replying.author)}
+                  </span>
+                  <button
+                    aria-label="Cancel reply"
+                    onClick={() => setReply(null)}
+                  >
+                    <X />
+                  </button>
+                </div>
+              )}
               {room && (
                 <form onSubmit={submit}>
                   <input
+                    ref={composer}
                     aria-label="Message"
                     value={draft}
                     onChange={(e) =>
@@ -1050,16 +1404,68 @@ function App() {
           )}
         </main>
       )}
+      {settingsPage && (
+        <SettingsScreen
+          key={panel}
+          page={panel}
+          go={P}
+          {...{ s, close, notify, doIt, busy, storage, call }}
+        />
+      )}
       {panel && panels[panel] && (
-        <div className="scrim" onClick={close}>
-          <aside role="dialog" onClick={(e) => e.stopPropagation()}>
+        <div key={panel} className={'scrim ' + drawer} onClick={close}>
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={panels[panel][0]}
+            onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => {
+              swipe.current = e.touches[0]
+            }}
+            onTouchEnd={(e) => {
+              if (!drawer || !swipe.current) return
+              const dx = e.changedTouches[0].clientX - swipe.current.clientX,
+                dy = e.changedTouches[0].clientY - swipe.current.clientY
+              if (
+                dx * (drawer === 'left' ? -1 : 1) > 65 &&
+                Math.abs(dx) > Math.abs(dy) * 1.6
+              )
+                close()
+              swipe.current = null
+            }}
+          >
             <div className="bar">
               <h2>{panels[panel][0]}</h2>
               <button aria-label="Close" onClick={close}>
                 <X />
               </button>
             </div>
-            {panels[panel][1]}
+            {drawer ? (
+              <div className="drawerBody">{panels[panel][1]}</div>
+            ) : (
+              panels[panel][1]
+            )}
+            {drawer && (
+              <div className="drawerFoot">
+                <button
+                  onClick={() => P('Profile')}
+                  className="row"
+                  aria-label="Edit profile"
+                >
+                  <Avatar
+                    person={s.profile}
+                    online={s.profile.presence !== 'invisible'}
+                  />
+                  <span className="grow">
+                    {s.name}
+                    <small>Edit profile</small>
+                  </span>
+                </button>
+                <button aria-label="Settings" onClick={() => P('Settings')}>
+                  <Settings />
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       )}
