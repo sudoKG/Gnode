@@ -191,7 +191,7 @@ export function SettingsScreen({
               <ChevronRight />
             </button>
           ))}
-          <small className="version">gnode for Android · 0.4.3</small>
+          <small className="version">gnode for Android · 0.4.4</small>
         </>
       )}
       {page === 'Profile' && (

@@ -2,6 +2,17 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.5 • Copy message text
+
+- Packaged Windows UI tests passed for the hover button, right-click menu, original Markdown and DM copying. Tests intercepted Electron clipboard writes to avoid overwriting the system clipboard.
+- The mobile UI suite passed in headless Edge with a simulated Android clipboard bridge. Tests covered an edited reply with emoji and a line break and a DM sent through a different Network. The Android APK compiled and passed signature verification. Native clipboard behavior on a physical phone remains untested.
+
+## 0.4.4 • Android and Windows
+
+- All 25 integration tests passed, including owner self-assignment, role permission checks, shared DM history, group isolation, blocking and loss of a shared Network. The standalone host test passed.
+- Packaged Windows tests covered role colors, DM routing across two Networks, the hosting guide, messaging, calls, screen sharing, restart, hosting takeover and return, profile upgrade and renderer recovery. The installed 0.4.4 app matched the tested package and resumed listening on all three previous hosting ports.
+- The Android web bundle passed headless Edge tests with two desktop clients. These exercised the drawer, role changes, single-Network warning, creation guide and sending through each shared Network. This run did not include a physical Android phone.
+
 ## 0.4.3 • Android and Windows
 
 - All 23 Windows integration tests passed, including profile storage, a call while switching Networks, photo permissions and signed handoff. The standalone host test passed.

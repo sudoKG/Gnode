@@ -33,6 +33,8 @@ import { api, on, Icon, Avatar, Welcome, safe, notice } from './shared'
 import { Dialogs, toggle } from './dialogs'
 import { Call } from './call'
 import { NetworkIcon } from './photo'
+import { roleColor } from './roles'
+import { InboxList, Connections, sharedPaths, dmName } from './direct'
 import { Chat } from './chat'
 import './style.css'
 const icons = {
@@ -53,7 +55,6 @@ function App() {
     [pins, I] = useState(false),
     [saved, B] = useState(false),
     [call, C] = useState(),
-    [dms, M] = useState([]),
     [unread, U] = useState({}),
     [person, A] = useState('')
   const searchRef = useRef(),
@@ -64,7 +65,6 @@ function App() {
   const choose = (k) => {
     K(k)
     R(null)
-    M([])
     A('')
   }
   const net = s?.networks.find((n) => n.key === key) || s?.networks[0],
@@ -73,19 +73,20 @@ function App() {
     prefs = s?.prefs
   const dm = room?.startsWith('dm:'),
     channel = m?.channels.find((c) => c.id === room) || m?.channels[0]
-  const active = dm ? room : channel?.id
+  const inInbox = dm || room === 'inbox'
+  const active = inInbox ? room : channel?.id
+  const paths = dm && s ? sharedPaths(s.inbox, room, me) : []
+  const route = paths.find((p) => p.key === net?.key)
+  const selectDM = (id, network) => {
+    K(network || net.key)
+    R(id)
+    A('')
+  }
   const owner = m && m.owner === me,
     staff = !m?.standby && (owner || m?.members[me]?.role === 'admin')
   const ask = (op, args) => api('request', { key: net.key, op, args })
   const pref = safe((a) => api('prefs', a))
-  const title = (r) =>
-    r
-      .slice(3)
-      .split(',')
-      .filter((id) => id !== me)
-      .map((id) => m.members[id]?.name || 'Former member')
-      .join(', ')
-  const name = dm ? title(room) : channel?.name
+  const name = dm ? dmName(s.inbox, room, me) : channel?.name
   const rings = Object.entries(m?.members || {}).filter(
     ([u, p]) =>
       u !== me &&
@@ -94,8 +95,8 @@ function App() {
       !call,
   )
   const requests = m?.social?.filter((x) => x.to === me && !x.accepted).length
-  const favorites = (prefs?.favorites || []).filter((r) =>
-    r.startsWith('dm:') ? dms.includes(r) : m?.channels.some((c) => c.id === r),
+  const favorites = (prefs?.favorites || []).filter(
+    (r) => !r.startsWith('dm:') && m?.channels.some((c) => c.id === r),
   )
   const startCall = (room) => {
     if (call) throw Error('Disconnect from your current call first.')
@@ -117,8 +118,12 @@ function App() {
         R(room)
       }),
       on('incoming', ({ key, room }) => {
-        if (key !== view.current.key || room !== view.current.room)
-          U((v) => ({ ...v, [key + room]: (v[key + room] || 0) + 1 }))
+        const id = room.startsWith('dm:') ? room : key + room
+        if (
+          (!room.startsWith('dm:') && key !== view.current.key) ||
+          room !== view.current.room
+        )
+          U((v) => ({ ...v, [id]: (v[id] || 0) + 1 }))
       }),
     ]
     api('state')
@@ -145,13 +150,10 @@ function App() {
     }
   }, [me, s?.deepLink])
   useEffect(() => {
-    if (net) api('dms', { key: net.key }).then(M)
-  }, [net?.key, s?.version])
-  useEffect(() => {
     F('')
     B(false)
     I(false)
-    if (net) U((v) => ({ ...v, [net.key + active]: 0 }))
+    if (net) U((v) => ({ ...v, [dm ? active : net.key + active]: 0 }))
   }, [active, net?.key])
   useEffect(() => {
     if (prefs?.mode !== 'standard') C(null)
@@ -161,6 +163,10 @@ function App() {
   }, [!!s])
   if (!s) return <div className="loading">Opening gnode… {toast}</div>
   const Header = dm ? Lock : icons[channel?.type] || Hash
+  const dmCount = Object.entries(unread).reduce(
+    (total, [k, n]) => total + (k.startsWith('dm:') ? n : 0),
+    0,
+  )
   const count = (r) => unread[net.key + r] || null
   const entries = Object.entries(m?.members || {}).sort(
     ([u], [v]) =>
@@ -171,7 +177,7 @@ function App() {
     <button key={id} className="row member" onClick={() => open('person', id)}>
       <Avatar user={p} size={33} />
       <div className="grow">
-        <strong style={{ color: m.roles?.[p.role]?.color }}>{p.name}</strong>
+        <strong style={{ color: roleColor(m.roles, p) }}>{p.name}</strong>
         {p.status && <small>{p.status}</small>}
       </div>
       {m.owner === id && <Crown size={15} />}
@@ -201,16 +207,23 @@ function App() {
         <main className="workspace">
           <nav aria-label="Networks">
             <button
-              className="home"
-              title="Network connections"
-              onClick={() => open('settings')}
+              className="dmBubble"
+              title="Direct messages"
+              aria-label="Direct messages"
+              aria-pressed={!!inInbox}
+              onClick={() => {
+                if (!inInbox) R('inbox')
+              }}
             >
-              <img src="mark.svg" alt="gnode" />
+              <MessageCircle />
+              {!!dmCount && <b>{dmCount}</b>}
             </button>
             <div className="rule" />
             {s.networks.map((n) => (
               <button
-                className={'network ' + (n === net ? 'current' : '')}
+                className={
+                  'network ' + (!inInbox && n === net ? 'current' : '')
+                }
                 key={n.key}
                 title={n.meta?.name || n.key}
                 aria-label={n.meta?.name || n.key}
@@ -233,179 +246,179 @@ function App() {
             <Icon icon={Plus} label="Add Network" onClick={() => open('add')} />
           </nav>
           <aside className="side">
-            <button
-              className="networkTitle"
-              onClick={() => open(m ? 'network' : 'settings')}
-            >
-              {m?.photo && (
-                <NetworkIcon photo={m.photo} name={m.name} size={30} />
-              )}
-              <strong className="grow" style={{ textAlign: 'left' }}>
-                {m?.name || 'Network'}
-              </strong>
-              <ChevronDown size={18} />
-            </button>
-            <div className="sideBody">
-              <button
-                className="status"
-                title="Network hosting"
-                aria-label="Network hosting"
-                onClick={() => open(m ? 'hosting' : 'settings')}
-              >
-                <i className={'dot ' + net.status} />
-                {net.status}{' '}
-                {net.status === 'Connected' &&
-                  (net.local || m?.standby === me
-                    ? '· Hosting here'
-                    : m?.standby
-                      ? '· Member host'
-                      : net.pool?.ready
-                        ? '· Standby ready'
-                        : net.via
-                          ? '· ' + net.via
-                          : '')}
-              </button>
-              {staff && (
-                <button className="row invite" onClick={() => open('invite')}>
-                  <UserPlus />
-                  Invite people
+            {inInbox ? (
+              <>
+                <div className="networkTitle">
+                  <strong>Direct messages</strong>
+                </div>
+                <div className="sideBody">
+                  <InboxList
+                    inbox={s.inbox}
+                    me={me}
+                    active={dm ? room : null}
+                    open={selectDM}
+                    start={() => open('dm')}
+                    favorites={prefs.favorites}
+                    unread={unread}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <button
+                  className="networkTitle"
+                  onClick={() => open(m ? 'network' : 'settings')}
+                >
+                  {m?.photo && (
+                    <NetworkIcon photo={m.photo} name={m.name} size={30} />
+                  )}
+                  <strong className="grow" style={{ textAlign: 'left' }}>
+                    {m?.name || 'Network'}
+                  </strong>
+                  <ChevronDown size={18} />
                 </button>
-              )}
-              {m && (
-                <>
-                  <button className="row" onClick={() => open('friends')}>
-                    <Users />
-                    Friends {requests > 0 && <b>{requests}</b>}
+                <div className="sideBody">
+                  <button
+                    className="status"
+                    title="Network hosting"
+                    aria-label="Network hosting"
+                    onClick={() => open(m ? 'hosting' : 'settings')}
+                  >
+                    <i className={'dot ' + net.status} />
+                    {net.status}{' '}
+                    {net.status === 'Connected' &&
+                      (net.local || m?.standby === me
+                        ? '· Hosting here'
+                        : m?.standby
+                          ? '· Member host'
+                          : net.pool?.ready
+                            ? '· Standby ready'
+                            : net.via
+                              ? '· ' + net.via
+                              : '')}
                   </button>
-                  {favorites.length > 0 && (
+                  {staff && (
+                    <button
+                      className="row invite"
+                      onClick={() => open('invite')}
+                    >
+                      <UserPlus />
+                      Invite people
+                    </button>
+                  )}
+                  {m && (
                     <>
-                      <div className="group">Favorites</div>
-                      {favorites.map((r) => (
-                        <button key={r} className="row" onClick={() => R(r)}>
-                          <Bookmark />
-                          {r.startsWith('dm:')
-                            ? title(r)
-                            : m.channels.find((c) => c.id === r).name}
-                        </button>
+                      <button className="row" onClick={() => open('friends')}>
+                        <Users />
+                        Friends {requests > 0 && <b>{requests}</b>}
+                      </button>
+                      {favorites.length > 0 && (
+                        <>
+                          <div className="group">Favorites</div>
+                          {favorites.map((r) => (
+                            <button
+                              key={r}
+                              className="row"
+                              onClick={() => R(r)}
+                            >
+                              <Bookmark />
+                              {m.channels.find((c) => c.id === r).name}
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      {[
+                        ...new Set(
+                          m.channels.map(
+                            (c) =>
+                              c.category ||
+                              (c.type === 'voice'
+                                ? 'Voice channels'
+                                : 'Text channels'),
+                          ),
+                        ),
+                      ].map((cat) => (
+                        <section key={cat}>
+                          <div className="group">
+                            {cat}
+                            {staff && (
+                              <Icon
+                                label={'Add channel to ' + cat}
+                                icon={Plus}
+                                onClick={() =>
+                                  open('channel', {
+                                    type:
+                                      cat === 'Voice channels'
+                                        ? 'voice'
+                                        : 'text',
+                                    category: [
+                                      'Voice channels',
+                                      'Text channels',
+                                    ].includes(cat)
+                                      ? ''
+                                      : cat,
+                                  })
+                                }
+                              />
+                            )}
+                          </div>
+                          {m.channels
+                            .filter(
+                              (c) =>
+                                (c.category ||
+                                  (c.type === 'voice'
+                                    ? 'Voice channels'
+                                    : 'Text channels')) === cat,
+                            )
+                            .map((c) => {
+                              const IconC = c.private ? Lock : icons[c.type]
+                              return (
+                                <div key={c.id}>
+                                  <div
+                                    className={
+                                      'row channel ' +
+                                      (c.id === active ? 'selected' : '')
+                                    }
+                                    onContextMenu={(e) => {
+                                      if (staff) {
+                                        e.preventDefault()
+                                        open('channel', c)
+                                      }
+                                    }}
+                                  >
+                                    <button
+                                      className="room"
+                                      onClick={safe(() => {
+                                        R(c.id)
+                                        if (c.type === 'voice' && !call)
+                                          startCall(c.id)
+                                      })}
+                                    >
+                                      <IconC />
+                                      <span>{c.name}</span>
+                                      {count(c.id) && <b>{count(c.id)}</b>}
+                                    </button>
+                                    {staff && (
+                                      <Icon
+                                        icon={Settings2}
+                                        label={'Edit ' + c.name}
+                                        onClick={() => open('channel', c)}
+                                      />
+                                    )}
+                                  </div>
+                                  {entries
+                                    .filter(([, p]) => p.voice === c.id)
+                                    .map(personRow)}
+                                </div>
+                              )
+                            })}
+                        </section>
                       ))}
                     </>
                   )}
-                  {[
-                    ...new Set(
-                      m.channels.map(
-                        (c) =>
-                          c.category ||
-                          (c.type === 'voice'
-                            ? 'Voice channels'
-                            : 'Text channels'),
-                      ),
-                    ),
-                  ].map((cat) => (
-                    <section key={cat}>
-                      <div className="group">
-                        {cat}
-                        {staff && (
-                          <Icon
-                            label={'Add channel to ' + cat}
-                            icon={Plus}
-                            onClick={() =>
-                              open('channel', {
-                                type:
-                                  cat === 'Voice channels' ? 'voice' : 'text',
-                                category: [
-                                  'Voice channels',
-                                  'Text channels',
-                                ].includes(cat)
-                                  ? ''
-                                  : cat,
-                              })
-                            }
-                          />
-                        )}
-                      </div>
-                      {m.channels
-                        .filter(
-                          (c) =>
-                            (c.category ||
-                              (c.type === 'voice'
-                                ? 'Voice channels'
-                                : 'Text channels')) === cat,
-                        )
-                        .map((c) => {
-                          const IconC = c.private ? Lock : icons[c.type]
-                          return (
-                            <div key={c.id}>
-                              <div
-                                className={
-                                  'row channel ' +
-                                  (c.id === active ? 'selected' : '')
-                                }
-                                onContextMenu={(e) => {
-                                  if (staff) {
-                                    e.preventDefault()
-                                    open('channel', c)
-                                  }
-                                }}
-                              >
-                                <button
-                                  className="room"
-                                  onClick={safe(() => {
-                                    R(c.id)
-                                    if (c.type === 'voice' && !call)
-                                      startCall(c.id)
-                                  })}
-                                >
-                                  <IconC />
-                                  <span>{c.name}</span>
-                                  {count(c.id) && <b>{count(c.id)}</b>}
-                                </button>
-                                {staff && (
-                                  <Icon
-                                    icon={Settings2}
-                                    label={'Edit ' + c.name}
-                                    onClick={() => open('channel', c)}
-                                  />
-                                )}
-                              </div>
-                              {entries
-                                .filter(([, p]) => p.voice === c.id)
-                                .map(personRow)}
-                            </div>
-                          )
-                        })}
-                    </section>
-                  ))}
-                  <div className="group">
-                    Direct messages
-                    <Icon
-                      icon={Plus}
-                      label="New conversation"
-                      onClick={() =>
-                        entries.length > 1
-                          ? open('dm')
-                          : notice(
-                              'Invite another member to start a conversation.',
-                            )
-                      }
-                    />
-                  </div>
-                  {[...new Set([...(dm ? [room] : []), ...dms])].map((r) => (
-                    <button
-                      key={r}
-                      className={'row ' + (r === active ? 'selected' : '')}
-                      onClick={() => R(r)}
-                    >
-                      <MessageCircle />
-                      {title(r)}
-                      {count(r) && <b>{count(r)}</b>}
-                    </button>
-                  ))}
-                  {!dm && !dms.length && (
-                    <p className="hint">Select a member to chat privately.</p>
-                  )}
-                </>
-              )}
-            </div>
+                </div>
+              </>
+            )}
             <div className="user">
               <button className="line grow" onClick={() => open('settings')}>
                 <Avatar
@@ -430,7 +443,7 @@ function App() {
             </div>
           </aside>
           <section className="center">
-            {m && (
+            {m && room !== 'inbox' && (
               <header>
                 <Header />
                 <strong>{name}</strong>
@@ -468,12 +481,14 @@ function App() {
                     I(false)
                   }}
                 />
-                <Icon
-                  icon={Users}
-                  label="Members"
-                  active={people}
-                  onClick={() => H(!people)}
-                />
+                {!dm && (
+                  <Icon
+                    icon={Users}
+                    label="Members"
+                    active={people}
+                    onClick={() => H(!people)}
+                  />
+                )}
                 <div className="search">
                   <Search />
                   <input
@@ -486,6 +501,14 @@ function App() {
                   />
                 </div>
               </header>
+            )}
+            {dm && (
+              <Connections
+                paths={paths}
+                active={net.key}
+                change={(k) => selectDM(room, k)}
+                learn={() => open('dmGuide')}
+              />
             )}
             {rings.length > 0 && (
               <button
@@ -509,7 +532,7 @@ function App() {
                 exit={() => C(null)}
               />
             )}
-            {net.status !== 'Connected' && (
+            {room !== 'inbox' && net.status !== 'Connected' && (
               <div className="offline">
                 {net.error || net.status}
                 {net.status === 'Denied' && (
@@ -519,7 +542,19 @@ function App() {
                 )}
               </div>
             )}
-            {!m ? (
+            {room === 'inbox' ? (
+              <div className="loading">
+                <MessageCircle size={42} />
+                <h2>Direct messages</h2>
+                <p>
+                  Choose a conversation or message someone from a shared
+                  Network.
+                </p>
+                <button className="primary" onClick={() => open('dm')}>
+                  Start a conversation
+                </button>
+              </div>
+            ) : !m ? (
               <div className="loading">
                 <Network />
                 <h2>{net.status}</h2>
@@ -534,17 +569,19 @@ function App() {
             ) : (
               <div className="body">
                 <div className="conversation">
-                  {(dm || channel?.type === 'voice') && !call && (
-                    <button
-                      className="joinCall"
-                      onClick={safe(() => startCall(active))}
-                    >
-                      <Phone size={16} />
-                      {dm ? 'Start or join call' : 'Join voice'}
-                    </button>
-                  )}
+                  {(dm ? !!route?.online : channel?.type === 'voice') &&
+                    !call && (
+                      <button
+                        className="joinCall"
+                        onClick={safe(() => startCall(active))}
+                      >
+                        <Phone size={16} />
+                        {dm ? 'Start or join call' : 'Join voice'}
+                      </button>
+                    )}
                   <Chat
-                    key={net.key + active}
+                    key={dm ? active : net.key + active}
+                    dmWritable={!!route?.writable}
                     {...{
                       s,
                       net,
@@ -559,7 +596,7 @@ function App() {
                     }}
                   />
                 </div>
-                {people && (
+                {!dm && people && (
                   <aside className="members">
                     <div className="search">
                       <Search />
@@ -603,6 +640,7 @@ function App() {
             s,
             net,
             choose,
+            selectDM,
             setRoom: R,
             ask,
             pref,

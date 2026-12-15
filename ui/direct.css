@@ -1,0 +1,249 @@
+.dmBubble {
+  color: var(--accent);
+  background: var(--panel, var(--tile));
+  border-radius: 50%;
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.dmBubble[aria-pressed='true'],
+.dmBubble:hover {
+  color: var(--rail, var(--on-accent));
+  background: var(--accent);
+}
+.dmBubble svg {
+  width: 23px;
+  height: 23px;
+}
+.dmBubble b,
+.dmItem b {
+  padding: 3px 6px;
+  font-size: 11px;
+  background: #bf3549;
+  color: #fff;
+  border-radius: 20px;
+}
+.dmBubble b {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+}
+.dmNew,
+.dmList,
+.dmGuide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.dmNew,
+.dmGuide {
+  margin-top: 18px;
+}
+.dmList {
+  padding: 4px;
+}
+.dmList input,
+.dmNew input {
+  padding: 10px 12px;
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.dmChoices {
+  overflow-y: auto;
+  max-height: 44vh;
+}
+.dmItem,
+.dmStart {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+  gap: 11px;
+  padding: 8px;
+  font-size: 14px;
+}
+.dmStart {
+  color: var(--accent);
+}
+.dmStart svg {
+  width: 18px;
+}
+.dmItem[aria-current='page'],
+.dmItem[aria-pressed='true'] {
+  background: var(--panel, var(--tile));
+  color: var(--accent);
+}
+.dmPortrait {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--field, var(--base));
+  font-weight: 700;
+  color: var(--accent);
+}
+.dmPortrait img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.dmItem > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.dmItem small,
+.dmItem strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dmItem small,
+.dmNew small {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+  font-weight: 450;
+}
+.dmNew small {
+  overflow-wrap: anywhere;
+}
+.dmList p,
+.dmChoices p {
+  padding: 8px;
+  font-size: 13px;
+}
+.dmConnections {
+  background: var(--side, var(--surface));
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.dmPaths,
+.dmPaths > div,
+.dmWarning,
+.dmPaths button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dmPaths,
+.dmWarning,
+.dmRoute {
+  padding: 7px 16px;
+  font-size: 12px;
+}
+.dmPaths strong {
+  white-space: nowrap;
+}
+.dmPaths > div {
+  min-width: 0;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.dmPaths button {
+  flex: none;
+  font-size: 12px;
+  padding: 6px 10px;
+  min-height: 30px;
+  background: var(--panel, var(--tile));
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.dmPaths button[aria-pressed='true'] {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.dmConnections svg {
+  height: 15px;
+  width: 15px;
+  flex: none;
+}
+.dmWarning {
+  color: #ffcf8c;
+  background: #f5ac3510;
+  line-height: 1.45;
+}
+.light .dmWarning,
+[data-theme='light'] .dmWarning {
+  color: #814303;
+}
+.dmWarning span {
+  flex: 1;
+}
+.dmWarning button {
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+  min-height: 30px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.dmRoute {
+  color: var(--muted);
+  padding-top: 0;
+  overflow-wrap: anywhere;
+}
+.dmGuide ol {
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.55;
+}
+.dmGuide li {
+  margin: 0 0 10px;
+  padding-left: 4px;
+}
+.dmGuide p {
+  font-size: 13px;
+  margin: 0;
+}
+.dmGuide button,
+.dmNew .primary {
+  margin: 4px 0;
+}
+@media (max-width: 600px) {
+  .dmPaths:has(button:nth-child(2)) {
+    flex-wrap: wrap;
+  }
+  .dmPaths:has(button:nth-child(2)) > div {
+    flex-basis: 100%;
+  }
+  .dmPaths,
+  .dmWarning,
+  .dmRoute {
+    padding: 5px 10px;
+    gap: 6px;
+  }
+  .dmPaths button,
+  .dmWarning button {
+    min-height: 36px;
+    padding: 4px 7px;
+  }
+  .dmWarning {
+    flex-wrap: wrap;
+  }
+  .dmWarning span {
+    min-width: 135px;
+  }
+  .dmBubble {
+    height: 40px;
+    width: 40px;
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+@media (max-height: 470px) {
+  .dmConnections {
+    max-height: 25vh;
+    overflow: auto;
+  }
+}

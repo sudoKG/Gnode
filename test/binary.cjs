@@ -7,7 +7,7 @@ const { parse } = require('../core/transport.cjs'),
   { newSeed, decode } = require('../core/crypto.cjs')
 const dir = fs.mkdtempSync(path.resolve('test-output/binary-'))
 const exe =
-  'release/0.4.3/' +
+  'release/0.4.5/' +
   (process.platform === 'win32' ? 'gnode-host.exe' : 'gnode-host-linux-x64')
 const app = spawn(path.resolve(exe), [], {
   windowsHide: true,

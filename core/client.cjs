@@ -40,6 +40,8 @@ class Client extends EventEmitter {
     this.status = 'Offline'
     this.after = 0
     this.messages = new Map()
+    // Keep references to DMs so refreshing the inbox never scans channel history.
+    this.directRooms = new Map()
     this.calls = new Map()
     this.attempt = 0
     for (const { item, via } of db.rows(this.scope)) this.apply(item, via)
@@ -235,6 +237,15 @@ class Client extends EventEmitter {
           votes: {},
         }
         this.messages.set(d.uid, m)
+        if (d.room.startsWith('dm:')) {
+          let thread = this.directRooms.get(d.room)
+          if (!thread) {
+            thread = { messages: new Map(), latest: m }
+            this.directRooms.set(d.room, thread)
+          }
+          thread.messages.set(m.id, m)
+          if (m.time >= thread.latest.time) thread.latest = m
+        }
         this.emit('message', m)
       } else if (msg && msg.room === d.room) {
         if (d.kind === 'edit' && msg.author === d.author) {
@@ -248,8 +259,19 @@ class Client extends EventEmitter {
               this.meta &&
               (this.meta.owner === d.author ||
                 this.meta.members[d.author]?.role === 'admin')))
-        )
+        ) {
           this.messages.delete(msg.id)
+          const thread = this.directRooms.get(msg.room)
+          if (thread) {
+            thread.messages.delete(msg.id)
+            if (!thread.messages.size) this.directRooms.delete(msg.room)
+            else if (msg === thread.latest) {
+              thread.latest = thread.messages.values().next().value
+              for (const item of thread.messages.values())
+                if (item.time >= thread.latest.time) thread.latest = item
+            }
+          }
+        }
         if (d.kind === 'pin') msg.pin = !!body.active
         if (
           d.kind === 'reaction' &&

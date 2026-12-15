@@ -546,8 +546,8 @@ class Host {
         m.owner === u && Object.hasOwn(m.roles, r.id),
         'Owner permission required',
       )
-      for (const p of Object.values(m.members))
-        if (p.role === r.id) p.role = 'reader'
+      for (const [user, p] of Object.entries(m.members))
+        if (p.role === r.id) p.role = user === m.owner ? 'member' : 'reader'
       for (const c of m.channels) if (c.allow === r.id) c.allow = ''
       delete m.roles[r.id]
     } else if (op === 'networkPhoto') {
@@ -590,8 +590,12 @@ class Host {
       ['role', 'transfer', 'kick', 'ban', 'timeout', 'leave'].includes(op)
     ) {
       const target = op === 'leave' ? u : r.user
+      const ownerChangingOwnRole =
+        op === 'role' && u === m.owner && target === u
       check(
-        isKey(target) && target !== m.owner && m.members[target],
+        isKey(target) &&
+          m.members[target] &&
+          (target !== m.owner || ownerChangingOwnRole),
         'Protected or unknown member',
       )
       check(

@@ -117,6 +117,40 @@ test('host backup and restore into fresh storage, reconnect and replay history',
   await wait(() => b.messages.has(msg))
   assert.equal(b.messages.get(msg).text, 'from backup')
 })
+test('only the owner can change their own role and ownership still grants chat and voice', async (t) => {
+  const { owner, h, client } = await setup(t)
+  const a = client(owner),
+    b = client()
+  await wait(() => a.meta?.members[b.me] && b.meta?.members[a.me])
+  const role = await a.request('customRole', {
+    name: 'Gold',
+    color: '#ffa044',
+    post: false,
+    voice: false,
+  })
+  await assert.rejects(b.request('role', { user: b.me, role }))
+  await a.request('role', { user: b.me, role: 'admin' })
+  await assert.rejects(b.request('role', { user: a.me, role }))
+  await assert.rejects(b.request('role', { user: b.me, role }))
+  for (const op of ['kick', 'ban', 'timeout', 'transfer']) {
+    await assert.rejects(a.request(op, { user: a.me }), /Protected/)
+  }
+  await assert.rejects(a.request('role', { user: a.me, role: 'unknown' }))
+  await a.request('role', { user: a.me, role })
+  await wait(() => b.meta.members[a.me].role === role)
+  assert.equal(b.meta.owner, a.me)
+  assert.equal(b.meta.roles[role].color, '#ffa044')
+  const msg = a.post(h.m.channels[0].id, { text: 'Still the owner' })
+  await wait(() => b.messages.has(msg))
+  await a.request('voice', {
+    room: h.m.channels.find((c) => c.type === 'voice').id,
+  })
+  await a.request('dropRole', { id: role })
+  await wait(
+    () => b.meta.members[a.me].role === 'member' && !b.meta.roles[role],
+  )
+  assert.equal(h.m.owner, a.me)
+})
 test('private channels, edit, pin, reaction, poll, role change, slow mode, delete, timeout', async (t) => {
   const { owner, h, client } = await setup(t)
   const a = client(owner),
@@ -266,6 +300,69 @@ test('signed LAN discovery, friend requests, group direct messages and bot repli
   await wait(() =>
     [...a.messages.values()].some((x) => x.reply === msg && x.text === 'Pong!'),
   )
+})
+test('the local inbox combines identities across Networks without mixing recipients or replaying history', async (t) => {
+  const { inbox, history } = require('../core/direct.cjs')
+  const first = await setup(t),
+    second = await setup(t)
+  const same = first.owner,
+    contact = newSeed()
+  const a = first.client(same),
+    b = first.client(contact),
+    c = first.client()
+  const x = second.client(same),
+    y = second.client(contact),
+    secondOwner = second.client(second.owner)
+  const clients = new Map([
+    [a.key, a],
+    [x.key, x],
+  ])
+  await wait(
+    () =>
+      [a, b, c, x, y, secondOwner].every((v) => v.status === 'Connected') &&
+      a.meta.members[b.me] &&
+      a.meta.members[c.me] &&
+      x.meta.members[y.me],
+  )
+  const room = 'dm:' + [a.me, b.me].sort().join(',')
+  const group = 'dm:' + [a.me, b.me, c.me].sort().join(',')
+  const one = a.post(room, { text: 'original' })
+  await wait(() => b.messages.has(one) && a.messages.has(one))
+  const two = y.post(room, { text: 'other Network' })
+  const three = c.post(group, { text: 'group only' })
+  await wait(() => x.messages.has(two) && a.messages.has(three))
+  assert.equal(inbox(clients).threads.length, 2)
+  assert.equal(inbox(clients, [b.me]).threads.length, 0)
+  assert.deepEqual(inbox(clients).contacts[b.me].keys, [
+    first.h.key,
+    second.h.key,
+  ])
+  assert.deepEqual(
+    history(clients, room).map((row) => row.source),
+    [a.key, x.key],
+  )
+  assert.deepEqual(
+    history(clients, group).map((row) => row.id),
+    [three],
+  )
+  assert(!x.messages.has(one) && !a.messages.has(two) && !c.messages.has(one))
+  a.post(room, { text: 'edited' }, 'edit', one)
+  await wait(() => history(clients, room).some((row) => row.text === 'edited'))
+  await a.request('kick', { user: b.me })
+  await wait(() => !a.meta.members[b.me])
+  assert.deepEqual(inbox(clients).contacts[b.me].keys, [second.h.key])
+  assert.equal(history(clients, room).length, 2)
+  y.post(room, {}, 'delete', two)
+  await wait(() => !x.messages.has(two))
+  assert.equal(
+    inbox(clients).threads.find((row) => row.room === room).key,
+    a.key,
+  )
+  await secondOwner.request('kick', { user: y.me })
+  await wait(() => !x.meta.members[y.me])
+  assert(!inbox(clients).contacts[b.me])
+  assert.throws(() => x.post(room, { text: 'cannot send' }), /unavailable/)
+  assert.equal(history(clients, room)[0].text, 'edited')
 })
 test('isolated HyperDHT bootstrap and key discovery over UDP', async (t) => {
   const swarm = await require('hyperdht/testnet')(4)

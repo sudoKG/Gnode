@@ -29,6 +29,7 @@ const {
 } = require('../core/crypto.cjs')
 const { parse, address } = require('../core/transport.cjs')
 const { profile } = require('../core/rules.cjs')
+const direct = require('../core/direct.cjs')
 const page = pathToFileURL(path.join(__dirname, '../dist/index.html')).href
 const icon = path.join(__dirname, '../dist/icon.png')
 const isolated = !app.isPackaged && process.env.GNODE_TEST_DIR
@@ -71,6 +72,7 @@ function state() {
     prefs,
     deepLink,
     version,
+    inbox: direct.inbox(clients, prefs.blocked),
     networks: networks.map((n) => {
       const c = clients.get(n.route.key),
         h = hosts.get(n.route.key)
@@ -232,6 +234,8 @@ async function command(_event, op, a = {}) {
       networks.push(n)
       connect(n)
       save()
+      // Publish the new selection before the renderer enables Network actions.
+      emit('state', state())
       return h.key
     }
     case 'reach': {
@@ -276,6 +280,7 @@ async function command(_event, op, a = {}) {
       n.internet = route.publicDht && allow
       connect(n)
       save()
+      emit('state', state())
       return route.key
     }
     case 'forget': {
@@ -353,7 +358,10 @@ async function command(_event, op, a = {}) {
       return
     case 'messages': {
       if (!c) return { items: [], total: 0 }
-      const items = [...c.messages.values(), ...c.outbox()].filter(
+      const rows = a.room?.startsWith('dm:')
+        ? direct.history(clients, a.room)
+        : [...c.messages.values(), ...c.outbox()]
+      const items = rows.filter(
         (m) =>
           m.room === a.room &&
           (!a.thread || m.id === a.thread || m.reply === a.thread) &&
@@ -366,23 +374,14 @@ async function command(_event, op, a = {}) {
               ' ' +
               (m.file?.name || '') +
               ' ' +
-              (c.meta?.members[m.author]?.name || '')
+              ((m.source ? clients.get(m.source) : c)?.meta?.members[m.author]
+                ?.name || '')
             )
               .toLowerCase()
               .includes(a.q.toLowerCase())),
       )
       return { items: items.slice(-a.limit), total: items.length }
     }
-    case 'dms':
-      return c
-        ? [
-            ...new Set(
-              [...c.messages.values()]
-                .map((m) => m.room)
-                .filter((r) => r.startsWith('dm:')),
-            ),
-          ]
-        : []
     case 'request':
       if (a.op === 'voice' && a.args?.room) {
         check(
