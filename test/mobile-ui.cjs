@@ -6,6 +6,9 @@ const assert = require('node:assert/strict')
 const Peer = require('../android/peer.cjs')
 const Store = require('../android/store.cjs')
 const { decode, newSeed } = require('../core/crypto.cjs')
+const Client = require('../core/client.cjs')
+const { parse } = require('../core/transport.cjs')
+const DesktopStore = require('../core/store.cjs')
 async function test() {
   fs.mkdirSync('test-output', { recursive: true })
   const browser = await chromium.launch({ channel: 'msedge', headless: true })
@@ -16,6 +19,7 @@ async function test() {
   })
   page.setDefaultTimeout(5000)
   const errors = []
+  const guests = []
   page.on('pageerror', (err) => errors.push(err.message))
   const send = (data) => page.evaluate((d) => window.receive(d), data)
   const peer = new Peer(
@@ -38,6 +42,10 @@ async function test() {
         (window.Phone = {
           send: window.postMessageToGnode,
           copy() {},
+          copyMessage(text) {
+            window.copied = text
+            return true
+          },
           hosting() {},
           notifications() {},
         }),
@@ -98,24 +106,52 @@ async function test() {
         .waitFor()
     }
     await post('Hello')
+    await click('Members')
+    await page.locator('.memberRow .row').first().click()
+    await click('Create role')
+    await page.getByLabel('Role name').fill('Violet')
+    await page.getByLabel('Color', { exact: true }).fill('#9955cc')
+    await click('Create role')
+    await page.getByLabel('Your role').selectOption({ label: 'Violet' })
+    await page.waitForFunction(
+      () =>
+        document.querySelector('article b')?.style.color ===
+        'rgb(153, 85, 204)',
+    )
+    await click('Close')
+    console.log(
+      'PASS Android owner role creation, self-assignment and live history color',
+    )
     await click('Message actions')
     await click('👍')
     await page.locator('.reaction[aria-pressed=true]').waitFor()
     await click('Message actions')
     await click('Reply')
     await post('World')
+    assert.equal(
+      await page
+        .locator('article b')
+        .last()
+        .evaluate((el) => getComputedStyle(el).color),
+      'rgb(153, 85, 204)',
+    )
     await page
       .getByText('Hello', { exact: true })
       .and(page.locator('.quoted'))
       .waitFor()
     await click('Message actions')
     await click('Edit message')
-    await page.locator('textarea').fill('Revised')
+    const revised = 'Revised 🙂\nSecond line'
+    await page.locator('textarea').fill(revised)
     await click('Save changes')
     await page
       .getByText(/Revised/)
       .first()
       .waitFor()
+    await page.locator('article .copy').last().dispatchEvent('contextmenu')
+    await click('Copy text')
+    assert.equal(await page.evaluate(() => window.copied), revised)
+    await page.getByText('Copied to clipboard').waitFor()
     await click('Message actions')
     await click('Delete message')
     await click('Delete message')
@@ -134,6 +170,66 @@ async function test() {
       ),
     )
     assert.equal(peer.prefs.facing, 'environment')
+    const guest = newSeed()
+    const addGuest = async (host) => {
+      const route = parse(host.makeInvite(1, 1))
+      route.hosts = route.hosts.slice(-1)
+      const client = new Client(
+        new DesktopStore(':memory:', decode(newSeed())),
+        guest,
+        { name: 'Sky' },
+        route,
+      ).start()
+      guests.push(client)
+      for (let i = 0; i < 100 && client.status !== 'Connected'; i++)
+        await page.waitForTimeout(40)
+      assert.equal(client.status, 'Connected')
+      return client
+    }
+    const sky = await addGuest(peer.hosts.get(c.key))
+    await click('Direct messages')
+    await click('New conversation')
+    await page.locator('.dmChoices .dmItem').filter({ hasText: 'Sky' }).click()
+    await click('Open conversation')
+    await page.locator('.dmWarning').waitFor()
+    await post('First private note')
+    await page.screenshot({ path: 'test-output/mobile-warning.png' })
+    await click('Stay connected')
+    await click('Create a Network')
+    await page.getByLabel('Network name').fill('Quiet room')
+    await click('Create and host')
+    await page.getByText('Quiet room', { exact: true }).waitFor()
+    const second = await addGuest([...peer.hosts.values()][1])
+    await click('Networks')
+    await page
+      .locator('.mobileRail')
+      .getByRole('button', { name: 'Mobile chat' })
+      .click()
+    await page.locator('.bar').getByText('Mobile chat').waitFor()
+    await page.locator('.drawerBody').getByText('Lounge').waitFor()
+    await page.screenshot({ path: 'test-output/mobile-rail.png' })
+    await page.locator('.mobileRail .dmBubble').click()
+    await page.locator('.dmList .dmItem').click()
+    await page.locator('.dmPaths').getByText('Quiet room').click()
+    await page.locator('.dmRoute').getByText('Sending via Quiet room').waitFor()
+    assert.equal(await page.locator('.dmWarning').count(), 0)
+    await post('Second private note')
+    await page.getByText('First private note').waitFor()
+    await page.screenshot({ path: 'test-output/mobile-shared.png' })
+    await page.locator('article .messageOptions').first().click()
+    await click('Copy text')
+    assert.equal(await page.evaluate(() => window.copied), 'First private note')
+    console.log('PASS mobile copy from edited reply and cross-Network DM')
+    const dm = 'dm:' + [sky.me, c.me].sort().join(',')
+    const read = (client) =>
+      [...client.messages.values()]
+        .filter((m) => m.room === dm)
+        .map((m) => m.text)
+    assert.deepEqual(read(sky), ['First private note'])
+    assert.deepEqual(read(second), ['Second private note'])
+    console.log(
+      'PASS mobile DM guide, Network rail, dual history and separate delivery',
+    )
     assert.deepEqual(errors, [])
     console.log(
       'PASS messages, reactions, replies, editing, deletion and voting',
@@ -142,6 +238,7 @@ async function test() {
     console.error(errors, await page.locator('body').innerText())
     throw e
   } finally {
+    for (const client of guests) await client.stop()
     for (const c of peer.clients.values()) await c.stop()
     for (const h of peer.hosts.values()) await h.stop()
     clearTimeout(peer.timer)

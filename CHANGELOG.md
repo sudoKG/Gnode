@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.5 • Copy message text
+
+- Copy the original text of channel messages and DMs, including line breaks, emoji and Markdown. On Windows, hover for the copy icon or right-click for **Copy text**. On Android, long-press or tap **…** and choose **Copy text** above the reactions.
+
+## 0.4.4 • Direct messages and roles
+
+- Open the top-left bubble to see direct conversations across Networks. Select a shared Network in the conversation header to send through it. When only one remains, **Stay connected** explains how to set up another together.
+- The Android left drawer shows Network bubbles beside the selected Network’s text and voice channels.
+- Chat names now match member list role colors on Windows and Android. Owners can assign themselves a role while retaining ownership. Update the primary host to 0.4.4 for this permission.
+
 ## 0.4.3 • Background calls and mobile profiles
 
 - Android calls keep voice connected when switching apps, locking the phone or browsing other Networks. The camera turns off in the background. The ongoing notification lets you return or hang up.

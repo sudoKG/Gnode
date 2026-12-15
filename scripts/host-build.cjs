@@ -25,7 +25,7 @@ for (const dir of [
   }
 }
 fs.mkdirSync('.cache', { recursive: true })
-fs.mkdirSync('release/0.4.3', { recursive: true })
+fs.mkdirSync('release/0.4.5', { recursive: true })
 fs.writeFileSync(
   '.cache/runtime.gz',
   require('node:zlib').gzipSync(JSON.stringify(payload)),
@@ -42,8 +42,8 @@ fs.writeFileSync(
 execFileSync(process.execPath, ['--experimental-sea-config', '.cache/sea.json'])
 const exe =
   process.platform === 'win32'
-    ? 'release/0.4.3/gnode-host.exe'
-    : 'release/0.4.3/gnode-host-linux-x64'
+    ? 'release/0.4.5/gnode-host.exe'
+    : 'release/0.4.5/gnode-host-linux-x64'
 fs.copyFileSync(process.execPath, exe)
 require('postject')
   .inject(exe, 'NODE_SEA_BLOB', fs.readFileSync('.cache/host.blob'), {

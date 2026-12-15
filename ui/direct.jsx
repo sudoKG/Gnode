@@ -1,0 +1,283 @@
+import { useState } from 'react'
+import {
+  Check,
+  MessageCircle,
+  Users,
+  Plus,
+  TriangleAlert,
+  Network,
+  ShieldCheck,
+} from 'lucide-react'
+import './direct.css'
+
+const peers = (room, me) =>
+  room
+    .slice(3)
+    .split(',')
+    .filter((id) => id !== me)
+const label = (inbox, id) =>
+  inbox.contacts[id]?.name || 'Former member · ' + id.slice(0, 6)
+export const dmName = (inbox, room, me) =>
+  peers(room, me)
+    .map((id) => label(inbox, id))
+    .join(', ')
+export function sharedPaths(inbox, room, me) {
+  const ids = peers(room, me)
+  return inbox.paths.filter((p) =>
+    ids.every((id) => inbox.contacts[id]?.keys.includes(p.key)),
+  )
+}
+export function preferredPath(paths, last) {
+  return (
+    paths.find((p) => p.key === last && p.online && p.writable) ||
+    paths.find((p) => p.online && p.writable) ||
+    paths.find((p) => p.writable) ||
+    paths.find((p) => p.online) ||
+    paths[0]
+  )
+}
+function Portrait({ user, group }) {
+  return (
+    <span className="dmPortrait" aria-hidden="true">
+      {group ? (
+        <Users />
+      ) : user?.avatar ? (
+        <img alt="" src={user.avatar} />
+      ) : (
+        user?.name?.[0]?.toUpperCase() || '?'
+      )}
+    </span>
+  )
+}
+
+export function InboxList({
+  inbox,
+  me,
+  active,
+  open,
+  start,
+  unread = {},
+  favorites = [],
+}) {
+  const [query, setQuery] = useState('')
+  const list = [...inbox.threads]
+  if (active && !list.some((t) => t.room === active))
+    list.unshift({ room: active })
+  list.sort(
+    (a, b) =>
+      Number(favorites.includes(b.room)) - Number(favorites.includes(a.room)),
+  )
+  const results = list.filter((t) =>
+    dmName(inbox, t.room, me).toLowerCase().includes(query.toLowerCase()),
+  )
+  return (
+    <div className="dmList">
+      <button className="dmStart" onClick={start}>
+        <Plus />
+        New conversation
+      </button>
+      {list.length > 0 && (
+        <input
+          type="search"
+          aria-label="Find conversations"
+          placeholder="Find a conversation"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      {results.map((t) => {
+        const ids = peers(t.room, me)
+        const paths = sharedPaths(inbox, t.room, me)
+        const name = dmName(inbox, t.room, me)
+        return (
+          <button
+            className="dmItem"
+            key={t.room}
+            aria-current={t.room === active ? 'page' : undefined}
+            onClick={() =>
+              open(t.room, preferredPath(paths, t.key)?.key || t.key)
+            }
+          >
+            <Portrait user={inbox.contacts[ids[0]]} group={ids.length > 1} />
+            <span>
+              <strong>{name}</strong>
+              <small>
+                {paths.length
+                  ? paths.map((p) => p.name).join(' · ')
+                  : 'No shared Networks'}
+              </small>
+            </span>
+            {!!unread[t.room] && <b>{unread[t.room]}</b>}
+          </button>
+        )
+      })}
+      {!results.length && (
+        <p>
+          {query
+            ? 'No conversations found.'
+            : 'Your private conversations across all Networks will appear here.'}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function NewConversation({ inbox, me, open }) {
+  const [selected, pick] = useState([])
+  const [query, search] = useState('')
+  const room = 'dm:' + [me, ...selected].sort().join(',')
+  const matches = sharedPaths(inbox, room, me)
+  const people = Object.entries(inbox.contacts)
+    .filter(([, p]) => p.name.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => a[1].name.localeCompare(b[1].name))
+  return (
+    <div className="dmNew">
+      <input
+        type="search"
+        aria-label="Find a member"
+        placeholder="Search all Networks"
+        value={query}
+        onChange={(e) => search(e.target.value)}
+      />
+      <div className="dmChoices">
+        {people.map(([id, p]) => {
+          const chosen = selected.includes(id)
+          const networks = inbox.paths.filter((n) => p.keys.includes(n.key))
+          return (
+            <button
+              type="button"
+              key={id}
+              className="dmItem"
+              aria-pressed={chosen}
+              disabled={
+                !chosen &&
+                (selected.length >= 15 ||
+                  (selected.length > 0 &&
+                    !matches.some((n) => p.keys.includes(n.key))))
+              }
+              onClick={() =>
+                pick(
+                  chosen ? selected.filter((x) => x !== id) : [...selected, id],
+                )
+              }
+            >
+              <Portrait user={p} />
+              <span>
+                <strong>{p.name}</strong>
+                <small>{networks.map((n) => n.name).join(' · ')}</small>
+              </span>
+              {chosen && <Check />}
+            </button>
+          )
+        })}
+        {!people.length && (
+          <p>
+            {query
+              ? 'No matching members.'
+              : 'Invite someone to a Network to start a private conversation.'}
+          </p>
+        )}
+      </div>
+      <small>
+        {selected.length
+          ? dmName(inbox, room, me)
+          : 'Choose one person or a group that shares a Network.'}
+      </small>
+      <button
+        className="primary"
+        disabled={!matches.length || !selected.length}
+        onClick={() => open(room, preferredPath(matches)?.key)}
+      >
+        <MessageCircle />
+        Open conversation
+      </button>
+    </div>
+  )
+}
+
+export function Connections({ paths, active, change, learn }) {
+  const current = paths.find((p) => p.key === active)
+  return (
+    <div className="dmConnections">
+      <div className="dmPaths">
+        <Network aria-hidden="true" />
+        <strong>Shared Networks</strong>
+        <div>
+          {paths.map((p) => (
+            <button
+              key={p.key}
+              aria-pressed={p.key === active}
+              title={'Use ' + p.name + ' for new messages and calls'}
+              onClick={() => change(p.key)}
+            >
+              {p.key === active && <Check />}
+              {p.name}
+              {!p.online ? ' · Offline' : !p.writable ? ' · Read only' : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+      {paths.length <= 1 ? (
+        <div className="dmWarning">
+          <TriangleAlert aria-hidden="true" />
+          <span>
+            {paths.length
+              ? 'This is your only shared Network. If you lose it, DMs stop until you reconnect.'
+              : 'You no longer share a Network. You can read saved messages here.'}
+          </span>
+          <button onClick={learn}>Stay connected</button>
+        </div>
+      ) : (
+        <div className="dmRoute">
+          {current
+            ? current.online && current.writable
+              ? 'Sending via ' + current.name
+              : 'Select an available Network above to send now.'
+            : 'Choose a shared Network above to continue.'}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function HostingGuide({ create }) {
+  return (
+    <div className="dmGuide">
+      <p>
+        Set up a Network together so you can keep messaging if another Network
+        goes away.
+      </p>
+      <ol>
+        <li>
+          <strong>Create a private Network.</strong> Use Community hosting and
+          leave public LAN joining off. Enable Internet invites if you’re on
+          different networks.
+        </li>
+        <li>
+          <strong>Invite only the people in this DM.</strong> Send each person a
+          private invite. Use the same Gnode identities you use here and verify
+          each other’s public keys.
+        </li>
+        <li>
+          <strong>Share the hosting.</strong> Have the other members open
+          Hosting, opt in and wait for “Ready to host”. Keep a synchronized host
+          online and reachable. Bring the primary back regularly to renew
+          access.
+        </li>
+        <li>
+          <strong>Return to Direct messages.</strong> Select the new Network at
+          the top of this conversation. Earlier messages stay on their original
+          Networks.
+        </li>
+      </ol>
+      <p>
+        Only participants receive message keys. Hosts can still see membership
+        and traffic timing. Hosting uses data, battery and storage.
+      </p>
+      <button className="primary" onClick={create}>
+        <ShieldCheck />
+        Create a Network
+      </button>
+    </div>
+  )
+}

@@ -44,16 +44,19 @@ export function Icon({ icon: Icon, label, active, ...props }) {
     </button>
   )
 }
-export function CopyButton({ text }) {
-  return (
-    <Icon
-      icon={Copy}
-      label="Copy"
-      onClick={safe(async () => {
-        await api('copy', { text })
-        notice('Copied to clipboard')
-      })}
-    />
+export function CopyButton({ text, label = 'Copy', showLabel, onCopied }) {
+  const copy = safe(async () => {
+    await api('copy', { text })
+    onCopied?.()
+    notice('Copied to clipboard')
+  })
+  return showLabel ? (
+    <button className="link" onClick={copy}>
+      <Copy size={16} />
+      {label}
+    </button>
+  ) : (
+    <Icon icon={Copy} label={label} onClick={copy} />
   )
 }
 export function Avatar({ user = {}, size = 36 }) {

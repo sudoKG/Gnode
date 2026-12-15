@@ -222,6 +222,19 @@ public final class Main extends Activity {
             if(link!=null&&link.matches("gnode://join/[A-Za-z0-9_-]{1,4080}"))
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("gnode invite",link));
         }
+        @JavascriptInterface public boolean copyMessage(String text){
+            if(text==null||text.isEmpty()||text.length()>8000)return false;
+            try {
+                ClipData clip=ClipData.newPlainText("gnode message",text);
+                android.os.PersistableBundle extras=new android.os.PersistableBundle();
+                extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+                clip.getDescription().setExtras(extras);
+                getSystemService(ClipboardManager.class).setPrimaryClip(clip);
+                return true;
+            } catch(RuntimeException e){
+                return false;
+            }
+        }
         @JavascriptInterface public void hosting(boolean on){
             runOnUiThread(()->{
                 if(on==serving||isDestroyed()||(on&&!visible))return;

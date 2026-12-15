@@ -2,8 +2,9 @@ const Client = require('../core/client.cjs')
 const Host = require('../core/host.cjs')
 const { parse, address } = require('../core/transport.cjs')
 const { id, newSeed, check } = require('../core/crypto.cjs')
-const { profile, audience, admin, field } = require('../core/rules.cjs')
+const { profile, admin, field } = require('../core/rules.cjs')
 const { eligible } = require('../core/hosting.cjs')
+const direct = require('../core/direct.cjs')
 
 class Peer {
   constructor(db, send) {
@@ -16,6 +17,7 @@ class Peer {
     this.routes = db.get('routes') || []
     this.selected = db.get('selected') || {}
     this.limit = 80
+    this.unread = {}
   }
   async start() {
     for (const route of this.routes) await this.connect(route)
@@ -41,6 +43,14 @@ class Peer {
       internet: !!route.publicDht && route.internet === true,
     })
     this.clients.set(c.key, c)
+    c.on('message', (msg) => {
+      if (
+        msg.author !== c.me &&
+        msg.room.startsWith('dm:') &&
+        msg.room !== this.selected.room
+      )
+        this.unread[msg.room] = (this.unread[msg.room] || 0) + 1
+    })
     c.on('change', () => this.update())
     c.on('signal', (data) => this.send({ signal: { key: c.key, data } }))
     c.on('warning', (message) => this.send({ notice: String(message) }))
@@ -52,6 +62,7 @@ class Peer {
   select(key, room) {
     check(this.clients.has(key), 'Unknown Network')
     this.selected = { key, room }
+    if (room?.startsWith('dm:')) delete this.unread[room]
     this.db.set('selected', this.selected)
     this.limit = 80
   }
@@ -65,6 +76,8 @@ class Peer {
       profile: this.identity?.profile,
       prefs: this.prefs,
       me: this.identity && id(this.identity.seed),
+      inbox: direct.inbox(this.clients),
+      unread: { ...this.unread },
       networks: [...this.clients.values()].map((x) => ({
         key: x.key,
         name: x.meta?.name || 'Joining Network',
@@ -101,25 +114,17 @@ class Peer {
       const m = c.meta,
         p = m?.sharing
       const channels = m?.channels.filter((x) => x.type !== 'voice') || []
-      const messages = [
-        ...c.messages.values(),
-        ...c
-          .outbox()
-          .filter((x) => x.kind === 'message' && !c.messages.has(x.id)),
-      ]
-      const dms = [
-        ...new Set(
-          messages.map((x) => x.room).filter((x) => x.startsWith('dm:')),
-        ),
-      ]
       let active = channels.find((x) => x.id === room)?.id || channels[0]?.id
-      if (room?.startsWith('dm:') && m) {
-        try {
-          audience(m, room, c.me)
-          active = room
-        } catch {}
-      }
-      const rows = messages.filter((x) => x.room === active)
+      const dm = direct.participants(room, c.me)
+      if (dm) active = room
+      const rows = dm
+        ? direct.history(this.clients, room)
+        : [
+            ...c.messages.values(),
+            ...c
+              .outbox()
+              .filter((x) => x.kind === 'message' && !c.messages.has(x.id)),
+          ].filter((x) => x.room === active)
       const people = Object.entries(m?.members || {}).map(([id, u]) => ({
         id,
         name: u.name,
@@ -135,6 +140,8 @@ class Peer {
       Object.assign(state, {
         key: c.key,
         network: m?.name,
+        roles: m?.roles || {},
+        ownerId: m?.owner,
         canEditPhoto: !!(m && !m.standby && admin(m, c.me)),
         status: c.status,
         via: c.via,
@@ -156,11 +163,13 @@ class Peer {
         pool: c.pool.report,
         channels,
         voiceChannels: m?.channels.filter((x) => x.type === 'voice') || [],
-        dms,
         people,
         more: rows.length > this.limit,
         messages: rows.slice(-this.limit).map((x) => ({
           id: x.id,
+          source: x.source,
+          sourceName: x.sourceName,
+          roleColor: x.roleColor,
           author: x.author,
           time: x.time,
           pending: x.pending,
@@ -196,6 +205,11 @@ class Peer {
     photo,
     account,
     settings,
+    user,
+    role,
+    color,
+    post,
+    voice,
   }) {
     const c = this.clients.get(key)
     if (op === 'leaveCalls') {
@@ -302,6 +316,17 @@ class Peer {
         this.select(route.key)
       } else {
         check(c, 'Select a Network')
+        if (op === 'role' || op === 'customRole') {
+          check(
+            c.meta?.owner === c.me && !c.meta.standby,
+            'Primary owner required',
+          )
+          await c.request(
+            op,
+            op === 'role' ? { user, role } : { name, color, post, voice },
+          )
+          return this.emit()
+        }
         if (op === 'networkPhoto') {
           await c.request('networkPhoto', { photo })
           return this.emit()
@@ -355,7 +380,11 @@ class Peer {
           )
           if (reply)
             check(
-              c.messages.get(reply)?.room === room,
+              c.messages.get(reply)?.room === room ||
+                (room.startsWith('dm:') &&
+                  [...this.clients.values()].some(
+                    (client) => client.messages.get(reply)?.room === room,
+                  )),
               'Original message unavailable',
             )
           c.post(room, { text: text.trim(), reply })

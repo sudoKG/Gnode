@@ -31,6 +31,15 @@ import {
 } from 'lucide-react'
 import { Avatar, SettingsScreen, presenceNames, defaults } from './settings'
 import { NetworkIcon, PhotoPicker } from '../ui/photo'
+import { RoleSelect, roleColor } from '../ui/roles'
+import {
+  InboxList,
+  Connections,
+  HostingGuide,
+  NewConversation,
+  sharedPaths,
+  dmName,
+} from '../ui/direct'
 import { Call } from '../ui/call'
 import { Scan } from './scan'
 import { inviteInfo } from '../ui/invite-info'
@@ -94,6 +103,56 @@ function MapArt() {
     </div>
   )
 }
+function CreateRole({ busy, create }) {
+  const [name, setName] = useState('')
+  const [color, setColor] = useState('#62ddff')
+  const [post, setPost] = useState(false)
+  const [voice, setVoice] = useState(false)
+  return (
+    <>
+      <label>
+        Role name
+        <input
+          value={name}
+          maxLength={32}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <label>
+        Color
+        <input
+          className="roleColor"
+          type="color"
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+        />
+      </label>
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={post}
+          onChange={(e) => setPost(e.target.checked)}
+        />
+        Send messages and files
+      </label>
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={voice}
+          onChange={(e) => setVoice(e.target.checked)}
+        />
+        Join calls
+      </label>
+      <button
+        className="primary"
+        disabled={busy || !name.trim()}
+        onClick={() => create({ name, color, post, voice })}
+      >
+        Create role
+      </button>
+    </>
+  )
+}
 function App() {
   const [s, S] = useState({}),
     [panel, P] = useState(''),
@@ -131,7 +190,12 @@ function App() {
   const composer = useRef()
   const prefs = { ...defaults, ...s.prefs }
   const settingsPage = panel && /^[A-Z]/.test(panel)
-  const drawer = panel === 'menu' ? 'left' : panel === 'people' ? 'right' : ''
+  const drawer =
+    panel === 'menu' || panel === 'inbox'
+      ? 'left'
+      : panel === 'people'
+        ? 'right'
+        : ''
   useLayoutEffect(() => {
     const root = document.documentElement
     root.dataset.theme = prefs.theme
@@ -212,13 +276,18 @@ function App() {
     me,
     room,
     people = [],
+    roles = {},
     channels = [],
     voiceChannels = [],
     messages = [],
     networks = [],
     pool = {},
   } = s
-  const current = key + '-' + room
+  const dm = room?.startsWith('dm:')
+  const current = dm ? room : key + '-' + room
+  const paths = dm ? sharedPaths(s.inbox, room, me) : []
+  const dmRoute = paths.find((p) => p.key === key)
+  const dmCount = Object.values(s.unread || {}).reduce((a, b) => a + b, 0)
   const selected = messages.find((m) => m.id === messageId)
   const replying =
     reply?.current === current && messages.find((m) => m.id === reply.id)
@@ -230,22 +299,15 @@ function App() {
   const viewed = person(member)
   const showProfile = (id) => {
     setMember(id)
-    P(id === me ? 'Profile' : 'member')
+    P(id === me && !s.owner ? 'Profile' : 'member')
   }
   const draft = drafts[current] || ''
   const who = (id) => people.find((x) => x.id === id)?.name || 'Former member'
-  const dmTitle = (id) =>
-    id
-      .slice(3)
-      .split(',')
-      .filter((x) => x !== me)
-      .map(who)
-      .join(', ')
+  const dmTitle = (id) => dmName(s.inbox, id, me)
   const title = room?.startsWith('dm:')
     ? dmTitle(room)
     : channels.find((x) => x.id === room)?.name
   const connected = s.status === 'Connected'
-  const dm = room?.startsWith('dm:')
   const rooms = [
     ...new Set(
       people
@@ -317,7 +379,7 @@ function App() {
             onClick={() => showProfile(p.id)}
           >
             <Avatar person={person(p.id)} online={false} />
-            <span className="grow">
+            <span className="grow" style={{ color: roleColor(roles, p) }}>
               {p.name}
               {p.id === me ? ' (you)' : ''}
             </span>
@@ -640,53 +702,99 @@ function App() {
     />
   )
   const act = (op, msg, args = {}) =>
-    doIt(op, { room, uid: msg.id, ...args }, close)
+    doIt(op, { key: msg.source || key, room, uid: msg.id, ...args }, close)
   const summary = (msg) =>
     msg?.text || msg?.file || (msg?.poll ? 'Poll' : 'Message unavailable')
   const panels = {
+    inbox: [
+      'Direct messages',
+      <InboxList
+        inbox={s.inbox}
+        me={me}
+        active={dm ? room : null}
+        open={select}
+        start={() => P('newDM')}
+        unread={s.unread}
+      />,
+    ],
+    newDM: [
+      'New conversation',
+      <NewConversation inbox={s.inbox} me={me} open={select} />,
+    ],
+    dmGuide: [
+      'Stay connected',
+      <HostingGuide
+        create={() => {
+          T('Private chat')
+          changePhoto('')
+          setRemote(false)
+          setBridge('')
+          P('create')
+        }}
+      />,
+    ],
     message: [
       selected ? who(selected.author) : 'Message unavailable',
       selected && (
         <>
           <p className="excerpt">{summary(selected)}</p>
-          <div className="quickReactions">
-            {['👍', '❤️', '😂', '🎉', '😮', '😢'].map((text) => (
-              <button
-                key={text}
-                aria-pressed={!!selected.reactions?.[text]?.includes(me)}
-                onClick={() => act('reaction', selected, { text })}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-          <button
-            className="row"
-            onClick={() => {
-              setReply({ current, id: selected.id })
-              close()
-              composer.current?.focus()
-            }}
-          >
-            <Reply />
-            Reply
-          </button>
-          {selected.author === me && (
+          {selected.text && (
+            <button
+              className="row"
+              onClick={() => {
+                const copied = Phone.copyMessage(selected.text)
+                close()
+                notify(
+                  copied ? 'Copied to clipboard' : 'Could not copy message',
+                )
+              }}
+            >
+              <Copy />
+              Copy text
+            </button>
+          )}
+          {!selected.pending && (
             <>
+              <div className="quickReactions">
+                {['👍', '❤️', '😂', '🎉', '😮', '😢'].map((text) => (
+                  <button
+                    key={text}
+                    aria-pressed={!!selected.reactions?.[text]?.includes(me)}
+                    onClick={() => act('reaction', selected, { text })}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
               <button
                 className="row"
                 onClick={() => {
-                  setEditing(selected.text)
-                  P('edit')
+                  setReply({ current, id: selected.id })
+                  close()
+                  composer.current?.focus()
                 }}
               >
-                <Pencil />
-                Edit message
+                <Reply />
+                Reply
               </button>
-              <button className="row danger" onClick={() => P('delete')}>
-                <Trash2 />
-                Delete message
-              </button>
+              {selected.author === me && (
+                <>
+                  <button
+                    className="row"
+                    onClick={() => {
+                      setEditing(selected.text)
+                      P('edit')
+                    }}
+                  >
+                    <Pencil />
+                    Edit message
+                  </button>
+                  <button className="row danger" onClick={() => P('delete')}>
+                    <Trash2 />
+                    Delete message
+                  </button>
+                </>
+              )}
             </>
           )}
         </>
@@ -750,6 +858,15 @@ function App() {
         )}
       </>,
     ],
+    createRole: [
+      'Create role',
+      s.owner && !s.standby && (
+        <CreateRole
+          busy={busy || !connected}
+          create={(args) => doIt('customRole', args, () => P('member'))}
+        />
+      ),
+    ],
     member: [
       'Member profile',
       viewed && (
@@ -757,8 +874,13 @@ function App() {
           <div className="row accountRow">
             <Avatar person={viewed} />
             <div className="grow">
-              <b>{viewed.name}</b>
+              <b style={{ color: roleColor(roles, viewed) }}>{viewed.name}</b>
               <small>{viewed.pronouns || presenceNames[viewed.presence]}</small>
+              <small>
+                {[member === s.ownerId && 'Owner', roles[viewed.role]?.name]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
             </div>
           </div>
           {viewed.status && <p>{viewed.status}</p>}
@@ -768,9 +890,30 @@ function App() {
               <p>{viewed.bio}</p>
             </>
           )}
-          {primary('Send message', () =>
-            select('dm:' + [me, viewed.id].sort().join(',')),
+          {s.owner && !s.standby && (
+            <>
+              <RoleSelect
+                roles={roles}
+                member={viewed}
+                self={member === me}
+                disabled={!connected || busy}
+                onChange={(role) => doIt('role', { user: member, role })}
+              />
+              <button
+                className="plain"
+                disabled={busy || !connected}
+                onClick={() => P('createRole')}
+              >
+                <Plus />
+                Create role
+              </button>
+            </>
           )}
+          {member === me
+            ? primary('Edit profile', () => P('Profile'))
+            : primary('Send message', () =>
+                select('dm:' + [me, viewed.id].sort().join(',')),
+              )}
         </>
       ),
     ],
@@ -784,7 +927,7 @@ function App() {
               .map((p) => (
                 <div key={p.id}>
                   <Avatar person={person(p.id)} online={false} />
-                  {p.name}
+                  <span style={{ color: roleColor(roles, p) }}>{p.name}</span>
                 </div>
               ))}
           </div>
@@ -1022,8 +1165,10 @@ function App() {
             <button className="row" onClick={() => showProfile(p.id)}>
               <Avatar person={person(p.id)} online={p.online} />
               <span className="grow">
-                {p.name}
-                {p.id === me ? ' (you)' : ''}
+                <span style={{ color: roleColor(roles, p) }}>
+                  {p.name}
+                  {p.id === me ? ' (you)' : ''}
+                </span>
                 <small>
                   {p.status ||
                     presenceNames[p.presence] ||
@@ -1044,19 +1189,22 @@ function App() {
       </>,
     ],
     menu: [
-      'Networks',
+      s.network || 'Networks',
       <>
-        {networks.map((n) => (
+        <label>Text channels</label>
+        {channels.map((x) => (
           <button
-            className={'row ' + (key === n.key ? 'chosen' : '')}
-            key={n.key}
-            onClick={() => select(null, n.key)}
+            className={'row ' + (room === x.id ? 'chosen' : '')}
+            key={x.id}
+            onClick={() => select(x.id)}
           >
-            <NetworkIcon name={n.name} photo={n.photo} />
-            <span className="grow">{n.name}</span>
-            {key === n.key && <Check />}
+            <Hash />
+            {x.name}
           </button>
         ))}
+        {!!voiceChannels.length && <label>Voice &amp; video</label>}
+        {voiceChannels.map((x) => voiceRow(x.id))}
+        <div className="drawerDivider" />
         {s.canEditPhoto && (
           <button
             className="row"
@@ -1070,30 +1218,6 @@ function App() {
             Network photo
           </button>
         )}
-        <button className="row accent" onClick={() => P('add')}>
-          <Plus />
-          Add a Network
-        </button>
-        {!!voiceChannels.length && <label>Voice &amp; video</label>}
-        {voiceChannels.map((x) => voiceRow(x.id))}
-        <label>Text channels</label>
-        {channels.map((x) => (
-          <button
-            className={'row ' + (room === x.id ? 'chosen' : '')}
-            key={x.id}
-            onClick={() => select(x.id)}
-          >
-            <Hash />
-            {x.name}
-          </button>
-        ))}
-        {!!s.dms?.length && <label>Direct messages</label>}
-        {s.dms?.map((id) => (
-          <button className="row" key={id} onClick={() => select(id)}>
-            <LockKeyhole />
-            {dmTitle(id)}
-          </button>
-        ))}
         <button className="row" onClick={() => P('people')}>
           <Users />
           Members
@@ -1137,7 +1261,16 @@ function App() {
             <button aria-label="Networks" onClick={() => P('menu')}>
               <Menu />
             </button>
-            {selectedNetwork?.photo && (
+            <button
+              className="dmBubble"
+              aria-label="Direct messages"
+              aria-pressed={!!dm}
+              onClick={() => P('inbox')}
+            >
+              <MessageSquare />
+              {!!dmCount && <b>{dmCount}</b>}
+            </button>
+            {!dm && selectedNetwork?.photo && (
               <button
                 className="headerPhoto"
                 aria-label="Current Network"
@@ -1150,14 +1283,17 @@ function App() {
                 />
               </button>
             )}
-            <button className="network" onClick={() => P('menu')}>
-              <b>{s.network || 'Joining Network'}</b>
+            <button
+              className="network"
+              onClick={() => P(dm ? 'inbox' : 'menu')}
+            >
+              <b>{dm ? title : s.network || 'Joining Network'}</b>
               <span>
                 {room?.startsWith('dm:') ? <LockKeyhole /> : <Hash />}
-                {title || 'Connecting'}
+                {dm ? 'Direct messages' : title || 'Connecting'}
               </span>
             </button>
-            {s.network && !call && (
+            {s.network && !call && (!dm || dmRoute) && (
               <button
                 aria-label="Voice and video"
                 className="accent"
@@ -1175,21 +1311,32 @@ function App() {
                 <PhoneIcon />
               </button>
             )}
-            <button aria-label="Members" onClick={() => P('people')}>
-              <Users />
-            </button>
+            {!dm && (
+              <button aria-label="Members" onClick={() => P('people')}>
+                <Users />
+              </button>
+            )}
           </header>
-          <button
-            className={'status ' + (connected ? 'online' : '')}
-            onClick={() => P('hosting')}
-          >
-            <i />
-            {status}
-            <span className="grow" />
-            <Server />
-            Hosting
-            <ChevronRight />
-          </button>
+          {dm ? (
+            <Connections
+              paths={paths}
+              active={key}
+              change={(k) => select(room, k)}
+              learn={() => P('dmGuide')}
+            />
+          ) : (
+            <button
+              className={'status ' + (connected ? 'online' : '')}
+              onClick={() => P('hosting')}
+            >
+              <i />
+              {status}
+              <span className="grow" />
+              <Server />
+              Hosting
+              <ChevronRight />
+            </button>
+          )}
           {call && (
             <Call
               call={call}
@@ -1279,7 +1426,7 @@ function App() {
                   <article
                     key={m.id}
                     onContextMenu={(e) => {
-                      if (m.pending) return
+                      if (m.pending && !m.text) return
                       e.preventDefault()
                       setMessageId(m.id)
                       P('message')
@@ -1298,7 +1445,7 @@ function App() {
                       />
                     </button>
                     <div className="grow">
-                      {!m.pending && (
+                      {(!m.pending || m.text) && (
                         <button
                           className="messageOptions"
                           aria-label="Message actions"
@@ -1310,9 +1457,20 @@ function App() {
                           <Ellipsis />
                         </button>
                       )}
-                      <b>{who(m.author)}</b>
+                      <b
+                        style={{
+                          color: dm
+                            ? m.roleColor
+                            : roleColor(roles, person(m.author)),
+                        }}
+                      >
+                        {who(m.author)}
+                      </b>
                       {m.author === me && <em>You</em>}
                       <time>{m.pending ? 'Queued' : clock(m.time)}</time>
+                      {dm && m.sourceName && (
+                        <span className="dmOrigin">{m.sourceName}</span>
+                      )}
                       {m.reply && (
                         <small className="quoted">
                           <Reply />
@@ -1357,7 +1515,9 @@ function App() {
                       {m.failed && (
                         <button
                           className="plain danger"
-                          onClick={() => doIt('retry', { uid: m.id })}
+                          onClick={() =>
+                            doIt('retry', { key: m.source || key, uid: m.id })
+                          }
                         >
                           {m.failed} · Retry
                         </button>
@@ -1380,7 +1540,7 @@ function App() {
                   </button>
                 </div>
               )}
-              {room && (
+              {room && (!dm || dmRoute?.writable) && (
                 <form onSubmit={submit}>
                   <input
                     ref={composer}
@@ -1413,7 +1573,11 @@ function App() {
         />
       )}
       {panel && panels[panel] && (
-        <div key={panel} className={'scrim ' + drawer} onClick={close}>
+        <div
+          key={drawer || panel}
+          className={'scrim ' + drawer}
+          onClick={close}
+        >
           <aside
             role="dialog"
             aria-modal="true"
@@ -1434,6 +1598,44 @@ function App() {
               swipe.current = null
             }}
           >
+            {drawer === 'left' && (
+              <nav className="mobileRail" aria-label="Network switcher">
+                <button
+                  className="dmBubble"
+                  aria-label="Direct messages"
+                  aria-pressed={panel === 'inbox'}
+                  onClick={() => P('inbox')}
+                >
+                  <MessageSquare />
+                  {!!dmCount && <b>{dmCount}</b>}
+                </button>
+                <div className="drawerDivider" />
+                {networks.map((n) => (
+                  <button
+                    key={n.key}
+                    aria-label={n.name}
+                    title={n.name}
+                    aria-current={
+                      panel === 'menu' && key === n.key ? 'page' : undefined
+                    }
+                    onClick={() =>
+                      doIt('select', { key: n.key, room: null }, () =>
+                        P('menu'),
+                      )
+                    }
+                  >
+                    <NetworkIcon name={n.name} photo={n.photo} size={46} />
+                  </button>
+                ))}
+                <button
+                  aria-label="Add a Network"
+                  className="addBubble"
+                  onClick={() => P('add')}
+                >
+                  <Plus />
+                </button>
+              </nav>
+            )}
             <div className="bar">
               <h2>{panels[panel][0]}</h2>
               <button aria-label="Close" onClick={close}>
@@ -1441,7 +1643,9 @@ function App() {
               </button>
             </div>
             {drawer ? (
-              <div className="drawerBody">{panels[panel][1]}</div>
+              <div key={panel + key} className="drawerBody">
+                {panels[panel][1]}
+              </div>
             ) : (
               panels[panel][1]
             )}

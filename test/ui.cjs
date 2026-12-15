@@ -100,15 +100,63 @@ async function test() {
   console.log('PASS Network photo upload, member view and removal')
   await send(a, 'Hello from River')
   await b.getByText('Hello from River').waitFor()
+  await a.locator('.networkTitle').click()
+  await click(a, 'Create role')
+  await a.getByLabel('Role name').fill('Violet')
+  await a.getByLabel('Color', { exact: true }).fill('#9955cc')
+  await click(a, 'Create role')
+  await a.locator('article .by button').first().click()
+  await a.getByLabel('Your role').selectOption({ label: 'Violet' })
+  await click(a, 'Close')
+  for (const p of [a, b]) {
+    await p.waitForFunction(
+      () =>
+        document.querySelector('article .by button')?.style.color ===
+        'rgb(153, 85, 204)',
+    )
+  }
+  await send(a, 'Owner still posting')
+  await b.getByText('Owner still posting').waitFor()
+  assert.equal(
+    await b
+      .locator('article .by button')
+      .last()
+      .evaluate((el) => getComputedStyle(el).color),
+    'rgb(153, 85, 204)',
+  )
+  await a.locator('.networkTitle').click()
+  await a.getByLabel('Your role').selectOption('member')
+  await click(a, 'Close')
+  await b.waitForFunction(
+    () => document.querySelector('article .by button')?.style.color === '',
+  )
+  console.log(
+    'PASS owner role selection, live chat colors and clearing a role on both clients',
+  )
   await send(b, 'Hi **River**!')
   await a.getByText('Hi River!').waitFor()
-  await a
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'proof.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('verified'),
-    })
+  // Capture writes inside the disposable app without replacing the user's clipboard.
+  await apps[0].evaluate(({ clipboard }) => {
+    globalThis.copies = []
+    clipboard.writeText = (text) => globalThis.copies.push(text)
+  })
+  const received = a.locator('article').filter({ hasText: 'Hi River!' })
+  await received.click({ button: 'right' })
+  await click(received.locator('.options'), 'Copy text')
+  await received.locator('.options').waitFor({ state: 'detached' })
+  await received.hover()
+  await click(received.locator('.tools'), 'Copy text')
+  await a.getByText('Copied to clipboard').first().waitFor()
+  assert.deepEqual(await apps[0].evaluate(() => globalThis.copies), [
+    'Hi **River**!',
+    'Hi **River**!',
+  ])
+  console.log('PASS right-click and hover copy preserve the original Markdown')
+  await a.locator('input[type=file]').setInputFiles({
+    name: 'proof.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('verified'),
+  })
   await click(a, 'Send')
   await b.getByText('proof.txt').waitFor()
   await a.screenshot({ path: 'test-output/chat.png' })
@@ -180,6 +228,65 @@ async function test() {
   await restart.getByText('Hello from River').waitFor()
   await restart.getByText('proof.txt').waitFor()
   console.log('PASS restart')
+  await click(a, 'Direct messages')
+  await click(a, 'New conversation')
+  await a.locator('.dmChoices .dmItem').filter({ hasText: 'Sky' }).click()
+  await click(a, 'Open conversation')
+  await a.locator('.dmWarning').waitFor()
+  await send(a, 'Through Night Shift')
+  await click(restart, 'Direct messages')
+  await restart.locator('.dmList .dmItem').click()
+  await restart.getByText('Through Night Shift').waitFor()
+  await a.locator('article').last().click({ button: 'right' })
+  await click(a.locator('.options'), 'Copy text')
+  await a.locator('.options').waitFor({ state: 'detached' })
+  assert.equal(
+    await apps[0].evaluate(() => globalThis.copies.at(-1)),
+    'Through Night Shift',
+  )
+  await click(a, 'Stay connected')
+  await click(a, 'Create a Network')
+  assert.equal(
+    await a.getByRole('combobox', { name: 'Hosting' }).inputValue(),
+    'community',
+  )
+  await a.getByLabel('Network name').fill('Second Network')
+  await click(a, 'Create Network')
+  await a.locator('button.networkTitle').getByText('Second Network').waitFor()
+  await click(a, 'Invite people')
+  await click(a, 'Generate invite')
+  const second = await a.getByLabel('Invite link', { exact: true }).inputValue()
+  await click(a, 'Close')
+  await click(restart, 'Add Network')
+  await click(restart, 'Join with an invite')
+  await restart.getByLabel('Invite link').fill(second)
+  await click(restart, 'Join Network')
+  await restart
+    .locator('button.networkTitle')
+    .getByText('Second Network')
+    .waitFor()
+  await restart.getByText('Welcome to #general').waitFor()
+  for (const p of [a, restart]) {
+    await click(p, 'Direct messages')
+    await p.locator('.dmList .dmItem').click()
+    await p.locator('.dmPaths').getByText('Second Network').waitFor()
+    assert.equal(await p.locator('.dmWarning').count(), 0)
+    await p.locator('.dmPaths').getByText('Second Network').click()
+    await p
+      .locator('.dmRoute')
+      .getByText('Sending via Second Network')
+      .waitFor()
+  }
+  await send(restart, 'Through the second Network')
+  await a.getByText('Through the second Network').waitFor()
+  assert.equal(await a.locator('.dmList .dmItem').count(), 1)
+  await a.getByText('Through Night Shift').waitFor()
+  await a.screenshot({ path: 'test-output/inbox-desktop.png' })
+  await a.locator('nav').getByRole('button', { name: 'Night Shift' }).click()
+  await a.locator('.dmList').waitFor({ state: 'detached' })
+  console.log(
+    'PASS two desktop Networks, one conversation, hosting guide and route change',
+  )
   assert.deepEqual(errors, [])
 }
 test()

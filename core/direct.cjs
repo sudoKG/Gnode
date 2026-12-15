@@ -1,0 +1,90 @@
+// Only local, decrypted client state belongs in this index. A host or a
+// volunteer's replica must never be queried for the user's other Networks.
+const { permission } = require('./rules.cjs')
+const { isKey } = require('./crypto.cjs')
+
+function participants(room, me) {
+  if (!room?.startsWith('dm:') || room.length > 800) return
+  const ids = room.slice(3).split(',')
+  if (
+    ids.length >= 2 &&
+    ids.length <= 16 &&
+    ids.includes(me) &&
+    ids.every(isKey) &&
+    [...new Set(ids)].sort().join(',') === room.slice(3)
+  )
+    return ids
+}
+
+function inbox(clients, blocked = []) {
+  const contacts = {},
+    paths = [],
+    latest = new Map()
+  for (const c of clients.values()) {
+    const m = c.meta
+    if (m?.members[c.me] && c.status !== 'Denied') {
+      const online = c.status === 'Connected'
+      paths.push({
+        key: c.key,
+        name: m.name,
+        online,
+        writable: permission(m, c.me, 'post'),
+      })
+      for (const [id, p] of Object.entries(m.members)) {
+        if (id === c.me || blocked.includes(id)) continue
+        const contact = (contacts[id] ??= { keys: [] })
+        contact.keys.push(c.key)
+        if (!contact.name || online) {
+          contact.name = p.name
+          contact.avatar = p.avatar
+        }
+      }
+    }
+    const add = (room, time, author) => {
+      if (!room.startsWith('dm:') || latest.get(room)?.time >= time) return
+      const ids = participants(room, c.me)
+      if (!ids?.includes(author) || ids.some((id) => blocked.includes(id)))
+        return
+      latest.set(room, { room, key: c.key, time })
+    }
+    for (const { latest } of c.directRooms.values())
+      add(latest.room, latest.time, latest.author)
+    for (const {
+      event: { data },
+    } of c.pending)
+      if (data.kind === 'message') add(data.room, Number.MAX_SAFE_INTEGER, c.me)
+  }
+  return {
+    contacts,
+    paths,
+    threads: [...latest.values()].sort((a, b) => b.time - a.time),
+  }
+}
+
+function history(clients, room) {
+  const rows = []
+  for (const c of clients.values()) {
+    const ids = participants(room, c.me)
+    if (!ids) continue
+    const append = (msg) => {
+      if (msg.room === room && ids.includes(msg.author)) {
+        const role = c.meta?.members[msg.author]?.role
+        rows.push({
+          ...msg,
+          source: c.key,
+          sourceName: c.meta?.name,
+          roleColor: c.meta?.roles?.[role]?.color,
+        })
+      }
+    }
+    for (const msg of c.directRooms.get(room)?.messages.values() || [])
+      append(msg)
+    if (c.pending.some((p) => p.event.data.room === room))
+      for (const msg of c.outbox())
+        if (msg.kind === 'message' && !c.messages.has(msg.id)) append(msg)
+  }
+  return rows.sort(
+    (a, b) => Number(!!a.pending) - Number(!!b.pending) || a.time - b.time,
+  )
+}
+module.exports = { inbox, history, participants }

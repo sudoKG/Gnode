@@ -27,8 +27,19 @@ import {
   Forward,
   Search,
 } from 'lucide-react'
-import { Avatar, Icon, api, on, notice, safe, Modal, Input } from './shared'
+import {
+  Avatar,
+  CopyButton,
+  Icon,
+  api,
+  on,
+  notice,
+  safe,
+  Modal,
+  Input,
+} from './shared'
 import { toggle } from './dialogs'
+import { roleColor } from './roles'
 const emoji = [
   '👍',
   '❤️',
@@ -134,14 +145,17 @@ export function Chat({
   filters,
   ask,
   dm,
+  dmWritable,
 }) {
   const { me, prefs } = s,
     { meta: m, key } = net,
-    scope = key + room
+    scope = dm ? room : key + room
   const [{ items, total }, set] = useState({ items: [], total: 0 }),
     [limit, L] = useState(80),
     [file, F] = useState(),
-    [text, T] = useState(prefs.drafts?.[scope] || ''),
+    [text, T] = useState(
+      prefs.drafts?.[scope] ?? prefs.drafts?.[key + room] ?? '',
+    ),
     [pop, P] = useState(),
     [edit, E] = useState(),
     [reply, R] = useState(),
@@ -157,11 +171,14 @@ export function Chat({
     timer = useRef(),
     first = useRef(true)
   const channel = m.channels.find((c) => c.id === room)
-  const writable =
-    m.members[me]?.role !== 'reader' &&
-    m.roles?.[m.members[me]?.role]?.post !== false &&
-    (staff || channel?.type !== 'announcement') &&
-    net.status !== 'Denied'
+  const writable = dm
+    ? dmWritable
+    : (m.owner === me ||
+        m.members[me]?.role === 'admin' ||
+        (m.members[me]?.role !== 'reader' &&
+          m.roles?.[m.members[me]?.role]?.post !== false &&
+          channel?.type !== 'announcement')) &&
+      net.status !== 'Denied'
   const q = filters.q,
     pins = filters.pins,
     saved = filters.saved
@@ -185,6 +202,7 @@ export function Chat({
     }
   }, [
     s.version,
+    key,
     room,
     limit,
     q,
@@ -197,7 +215,7 @@ export function Chat({
   useEffect(() => {
     const off = on('typing', ({ key: k, data }) => {
       if (
-        k === key &&
+        (k === key || dm) &&
         room === data.room &&
         !prefs.blocked?.includes(data.typing)
       ) {
@@ -224,8 +242,17 @@ export function Chat({
       save()
     }
   }, [text, edit])
-  const send = (body, kind, ref, target = room) =>
-    api('send', { key, room: target, body, kind, ref })
+  const send = (body, kind, ref, target = room) => {
+    const original =
+      ref && (edit?.id === ref ? edit : items.find((x) => x.id === ref))
+    return api('send', {
+      key: original?.source || key,
+      room: target,
+      body,
+      kind,
+      ref,
+    })
+  }
   const attach = safe(async (f) => {
     if (f) F(await readFile(f))
   })
@@ -292,7 +319,12 @@ export function Chat({
       ))}
     </div>
   )
-  const author = (x) => m.members[x.author]?.name || x.author.slice(0, 9)
+  const sourceMeta = (x) =>
+    x.source ? s.networks.find((n) => n.key === x.source)?.meta : m
+  const author = (x) =>
+    sourceMeta(x)?.members[x.author]?.name ||
+    m.members[x.author]?.name ||
+    x.author.slice(0, 9)
   return (
     <div
       className="chat"
@@ -355,7 +387,8 @@ export function Chat({
           )
         )}
         {items.map((x, i) => {
-          const a = m.members[x.author],
+          const origin = sourceMeta(x)
+          const a = origin?.members[x.author] || m.members[x.author],
             own = x.author === me,
             orig = items.find((z) => z.id === x.reply)
           const date = new Date(x.time)
@@ -398,11 +431,25 @@ export function Chat({
                       }
                     >
                       <Reply size={14} />
-                      {author(orig)} · {orig.text.slice(0, 64)}
+                      <span
+                        style={{
+                          color: roleColor(
+                            sourceMeta(orig)?.roles,
+                            sourceMeta(orig)?.members[orig.author],
+                          ),
+                        }}
+                      >
+                        {author(orig)}
+                      </span>
+                      {' · '}
+                      {orig.text.slice(0, 64)}
                     </button>
                   )}
                   <div className="by" id={x.id}>
-                    <button onClick={() => open('person', x.author)}>
+                    <button
+                      style={{ color: roleColor(origin?.roles, a) }}
+                      onClick={() => open('person', x.author)}
+                    >
                       {author(x)}
                     </button>
                     <time>
@@ -413,6 +460,7 @@ export function Chat({
                           })
                         : 'Queued'}
                     </time>
+                    {dm && x.sourceName && <small>{x.sourceName}</small>}
                     {x.pin && <Pin />}
                     {x.edited && <small>edited</small>}
                     {own && (x.pending ? <Clock /> : <CheckCheck />)}
@@ -462,14 +510,20 @@ export function Chat({
                         <Icon
                           icon={RefreshCw}
                           label="Retry"
-                          onClick={() => api('pending', { key, uid: x.id })}
+                          onClick={() =>
+                            api('pending', { key: x.source || key, uid: x.id })
+                          }
                         />
                       )}
                       <Icon
                         label="Discard"
                         icon={Trash2}
                         onClick={() =>
-                          api('pending', { key, uid: x.id, discard: true })
+                          api('pending', {
+                            key: x.source || key,
+                            uid: x.id,
+                            discard: true,
+                          })
                         }
                       />
                     </div>
@@ -477,6 +531,14 @@ export function Chat({
                   {pop === 'react' + x.id && picker((e) => react(x, e))}
                   {pop === x.id && (
                     <div className="options">
+                      {x.text && (
+                        <CopyButton
+                          text={x.text}
+                          label="Copy text"
+                          showLabel
+                          onCopied={() => P(null)}
+                        />
+                      )}
                       {(dm || staff) && (
                         <Icon
                           icon={Pin}
@@ -561,6 +623,9 @@ export function Chat({
                 </div>
                 {!x.pending && (
                   <div className="tools">
+                    {x.text && pop !== x.id && (
+                      <CopyButton text={x.text} label="Copy text" />
+                    )}
                     <Icon
                       icon={Smile}
                       label="React"

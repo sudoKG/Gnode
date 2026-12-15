@@ -538,9 +538,22 @@ summary {
   overflow: auto;
   flex: none;
 }
-.home img {
-  width: 40px;
-  display: block;
+.workspace nav .dmBubble {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.roleSelect small {
+  margin-top: 6px;
+  white-space: normal;
+  color: var(--muted);
+}
+.dmConnections {
+  max-height: 25vh;
+  overflow-y: auto;
+}
+.by small {
+  max-width: 180px;
 }
 .rule {
   width: 35px;
@@ -992,6 +1005,15 @@ article:focus-within .tools {
 .options,
 .picker {
   margin: 6px 0;
+}
+.options {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.options .link {
+  padding: 6px 9px;
+  font-size: 13px;
+  gap: 6px;
 }
 .picker {
   width: 260px;

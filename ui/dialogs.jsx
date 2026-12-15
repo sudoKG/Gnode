@@ -1,5 +1,7 @@
 import { Hosting } from './hosting'
 import { NetworkIcon, PhotoPicker } from './photo'
+import { RoleSelect, roleColor } from './roles'
+import { HostingGuide, NewConversation } from './direct'
 import { inviteInfo } from './invite-info'
 import { useState, useEffect } from 'react'
 import {
@@ -39,6 +41,7 @@ export function Dialogs({
   s,
   net,
   choose,
+  selectDM,
   setRoom,
   ask,
   pref,
@@ -49,22 +52,24 @@ export function Dialogs({
     me = s.me,
     prefs = s.prefs
   const [v, set] = useState(
-    type === 'settings'
-      ? { ...prefs, ...s.profile }
-      : type === 'channel'
-        ? data || { type: 'text' }
-        : type === 'join'
-          ? { link: data || '', internet: prefs.internet ?? true }
-          : type === 'network'
-            ? { name: m.name }
-            : type === 'invite'
-              ? {
-                  days: '7',
-                  uses: '10',
-                  internet: net.publicDht,
-                  bridge: net.bridge || '',
-                }
-              : {},
+    type === 'create' && data?.privateDM
+      ? { hosting: 'community', name: 'Private chat' }
+      : type === 'settings'
+        ? { ...prefs, ...s.profile }
+        : type === 'channel'
+          ? data || { type: 'text' }
+          : type === 'join'
+            ? { link: data || '', internet: prefs.internet ?? true }
+            : type === 'network'
+              ? { name: m.name }
+              : type === 'invite'
+                ? {
+                    days: '7',
+                    uses: '10',
+                    internet: net.publicDht,
+                    bridge: net.bridge || '',
+                  }
+                : {},
   )
   const [tab, T] = useState('Profile'),
     [devices, dev] = useState([]),
@@ -771,6 +776,13 @@ export function Dialogs({
         ))}
         {owner && (
           <>
+            <RoleSelect
+              self
+              roles={m.roles}
+              member={m.members[me]}
+              disabled={net.status !== 'Connected'}
+              onChange={safe((role) => ask('role', { user: me, role }))}
+            />
             {action('Create role', () => open('role'))}
             {Object.entries(m.roles || {}).map(([id, r]) => (
               <div className="line between" key={id}>
@@ -816,25 +828,24 @@ export function Dialogs({
         )}
       </>,
     )
+  if (type === 'dmGuide')
+    return (
+      <Modal title="Stay connected" close={close}>
+        <HostingGuide create={() => open('create', { privateDM: true })} />
+      </Modal>
+    )
   if (type === 'dm')
-    return form(
-      'New conversation',
-      'Open conversation',
-      () => {
-        if (!v.users?.length) throw Error('Select a member')
-        setRoom('dm:' + [me, ...v.users].sort().join(','))
-      },
-      Object.entries(m.members)
-        .filter(([u]) => u !== me)
-        .map(([u, p]) => (
-          <Toggle
-            key={u}
-            checked={v.users?.includes(u)}
-            onChange={() => update('users', toggle(v.users, u))}
-          >
-            {p.name}
-          </Toggle>
-        )),
+    return (
+      <Modal title="New conversation" close={close}>
+        <NewConversation
+          inbox={s.inbox}
+          me={me}
+          open={(room, k) => {
+            selectDM(room, k)
+            close()
+          }}
+        />
+      </Modal>
     )
   if (type === 'friends')
     return form(
@@ -889,11 +900,16 @@ export function Dialogs({
         <div className="line">
           <Avatar user={p} size={58} />
           <div>
-            <h2>{p.name}</h2>
+            <h2 style={{ color: roleColor(m.roles, p) }}>{p.name}</h2>
             <p>
-              {p.pronouns} ·{' '}
-              {data === m.owner ? 'Owner' : m.roles?.[p.role]?.name || p.role} ·{' '}
-              {p.status || p.presence}
+              {[
+                p.pronouns,
+                data === m.owner && 'Owner',
+                m.roles?.[p.role]?.name || (data !== m.owner && p.role),
+                p.status || p.presence,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           </div>
         </div>
@@ -902,6 +918,15 @@ export function Dialogs({
           <code>{data}</code>
           <CopyButton text={data} />
         </div>
+        {owner && (
+          <RoleSelect
+            self={mine}
+            roles={m.roles}
+            member={p}
+            disabled={net.status !== 'Connected'}
+            onChange={safe((role) => run('role', { role }))}
+          />
+        )}
         {mine ? (
           action('Edit profile', () => open('settings'))
         ) : (
@@ -961,24 +986,6 @@ export function Dialogs({
             )}
             {staff && data !== m.owner && (
               <>
-                {owner && (
-                  <Select
-                    label="Role"
-                    value={p.role}
-                    choices={{
-                      member: 'Member',
-                      admin: 'Administrator',
-                      reader: 'Read only',
-                      ...Object.fromEntries(
-                        Object.entries(m.roles || {}).map(([k, r]) => [
-                          k,
-                          r.name,
-                        ]),
-                      ),
-                    }}
-                    onChange={safe((role) => run('role', { role }))}
-                  />
-                )}
                 <div className="line">
                   {action(
                     p.until > Date.now() ? 'Clear timeout' : 'Timeout 10 min',
