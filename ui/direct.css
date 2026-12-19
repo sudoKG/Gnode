@@ -18,6 +18,26 @@
   width: 23px;
   height: 23px;
 }
+.unreadDM {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+}
+.unreadDM .dmPortrait,
+.unreadDM .dmPortrait img {
+  width: 46px;
+  height: 46px;
+  background: var(--panel, var(--tile));
+}
+.unreadDM:hover .dmPortrait {
+  outline: 2px solid var(--accent);
+}
+.unreadDM b,
 .dmBubble b,
 .dmItem b {
   padding: 3px 6px;
@@ -26,6 +46,7 @@
   color: #fff;
   border-radius: 20px;
 }
+.unreadDM b,
 .dmBubble b {
   position: absolute;
   right: -4px;

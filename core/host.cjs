@@ -33,6 +33,17 @@ const {
 } = require('./rules.cjs')
 const hosting = require('./hosting.cjs')
 const { forward } = require('./media.cjs')
+const { authentic } = require('./accounts.cjs')
+function validatedProfile(user, p, stamp) {
+  p = profile(p)
+  if (stamp) check(authentic(user, p, stamp), 'Invalid profile update or clock')
+  return p
+}
+function setProfile(member, p, stamp) {
+  if (member.stamp && (!stamp || member.stamp.revision > stamp.revision)) return
+  Object.assign(member, p)
+  if (stamp) member.stamp = { revision: stamp.revision, sig: stamp.sig }
+}
 class Host {
   constructor(db, options, photo) {
     this.db = db
@@ -338,7 +349,7 @@ class Host {
     const user = encode(s.remotePublicKey),
       m = this.m
     check(!m.bans[user], 'This identity is banned')
-    const p = profile(r.profile)
+    const p = validatedProfile(user, r.profile, r.stamp)
     check(Number.isSafeInteger(r.after) && r.after >= 0)
     if (!m.members[user]) {
       check(Object.keys(m.members).length < 96, 'Network is full')
@@ -360,7 +371,7 @@ class Host {
       this.log(user, 'joined')
       this.rotate()
     }
-    Object.assign(m.members[user], p)
+    setProfile(m.members[user], p, r.stamp)
     this.proof = null
     this.save()
     s.user = user
@@ -394,9 +405,12 @@ class Host {
       people[u] = {
         ...p,
         presence:
-          live.length && p.presence !== 'invisible' ? p.presence : 'offline',
+          live.length && (p.presence !== 'invisible' || u === user)
+            ? p.presence
+            : 'offline',
         voice,
       }
+      if (u !== user) delete people[u].stamp
     }
     return {
       key: this.key,
@@ -484,12 +498,16 @@ class Host {
     if (op === 'typing') {
       const users = audience(m, r.room, u)
       for (const c of this.clients)
-        if (c !== s && users.includes(c.user))
+        if (c.user !== u && users.includes(c.user))
           send(c, { typing: u, room: r.room })
       return
     }
     if (op === 'voice') {
       if (r.room) {
+        check(
+          ![...this.clients].some((c) => c !== s && c.user === u && c.voice),
+          'Leave the call on your other device first',
+        )
         check(
           permission(m, u, 'voice') && !(member.until > Date.now()),
           'Voice access denied',
@@ -510,7 +528,7 @@ class Host {
       return
     }
     if (op === 'profile') {
-      Object.assign(member, profile(r.profile))
+      setProfile(member, validatedProfile(u, r.profile, r.stamp), r.stamp)
       this.proof = null
       this.save()
       this.broadcast()

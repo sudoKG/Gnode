@@ -5,14 +5,26 @@ const { id, newSeed, check } = require('../core/crypto.cjs')
 const { profile, admin, field } = require('../core/rules.cjs')
 const { eligible } = require('../core/hosting.cjs')
 const direct = require('../core/direct.cjs')
+const accounts = require('../core/accounts.cjs')
+const Linking = require('../core/link.cjs')
 
 class Peer {
   constructor(db, send) {
-    this.db = db
+    this.vault = db
     this.send = send
+    this.linking = new Linking(
+      () => this.update(),
+      () =>
+        accounts.bundle(this.identity, this.routes, this.hosts, this.clients),
+    )
+    this.load()
+  }
+  load() {
+    const db = (this.db = accounts.active(this.vault))
     this.clients = new Map()
     this.hosts = new Map()
     this.identity = db.get('identity')
+    this.accountChoices = accounts.list(this.vault)
     this.prefs = db.get('mobilePrefs') || {}
     this.routes = db.get('routes') || []
     this.selected = db.get('selected') || {}
@@ -43,6 +55,16 @@ class Peer {
       internet: !!route.publicDht && route.internet === true,
     })
     this.clients.set(c.key, c)
+    c.revision = this.identity.revision
+    c.on('profile', (p, revision) => {
+      if (
+        this.clients.get(c.key) === c &&
+        revision > (this.identity.revision || 0)
+      ) {
+        accounts.update(this.db, this.identity, this.clients, p, revision)
+        this.update()
+      }
+    })
     c.on('message', (msg) => {
       if (
         msg.author !== c.me &&
@@ -76,6 +98,8 @@ class Peer {
       profile: this.identity?.profile,
       prefs: this.prefs,
       me: this.identity && id(this.identity.seed),
+      accounts: this.accountChoices,
+      linking: this.linking.state,
       inbox: direct.inbox(this.clients),
       unread: { ...this.unread },
       networks: [...this.clients.values()].map((x) => ({
@@ -188,6 +212,8 @@ class Peer {
   }
   async run({
     op,
+    action,
+    code,
     key,
     room,
     text,
@@ -212,16 +238,45 @@ class Peer {
     voice,
   }) {
     const c = this.clients.get(key)
+    if (op === 'device') {
+      if (!['accept', 'switch'].includes(action)) {
+        // Don't block the bridge while a discovery node starts.
+        const job = this.linking.run(
+          { action, code, link, internet },
+          !!this.identity,
+        )
+        if (job)
+          job.catch(() =>
+            this.linking.cancel('error', { message: 'Could not link device.' }),
+          )
+        return
+      }
+      check(!this.callKey, 'Disconnect your current call first')
+      const next =
+        action === 'accept'
+          ? accounts.install(this.vault, this.linking.take(), true, internet)
+          : key
+      accounts.select(this.vault, next)
+      this.linking.cancel()
+      await Promise.all(
+        [...this.clients.values(), ...this.hosts.values()].map((x) => x.stop()),
+      )
+      clearTimeout(this.timer)
+      this.timer = null
+      this.load()
+      await this.start()
+      this.send({ switched: true })
+      return
+    }
     if (op === 'leaveCalls') {
       this.callKey = null
       for (const client of this.clients.values())
-        if (client.meta?.members[client.me]?.voice)
-          client.request('voice').catch(() => {})
+        if (client.activeVoice) client.request('voice').catch(() => {})
       return
     }
     if (op === 'refresh') return this.emit()
     if (op === 'stats') {
-      this.send({ storage: this.db.usage() })
+      this.send({ storage: this.vault.usage() })
       return
     }
     if (op === 'identity') {
@@ -231,19 +286,7 @@ class Peer {
     } else {
       check(this.identity, 'Create your phone identity first')
       if (op === 'profile') {
-        const next = profile(account)
-        this.identity = { ...this.identity, profile: next }
-        this.db.set('identity', this.identity)
-        for (const client of this.clients.values()) {
-          client.profile = next
-          if (client.status === 'Connected' && !client.delegate)
-            client.request('profile', { profile: next }).catch(() =>
-              this.send({
-                notice:
-                  'Profile saved locally. It will sync when this Network reconnects.',
-              }),
-            )
-        }
+        accounts.update(this.db, this.identity, this.clients, account)
         return this.emit()
       }
       if (op === 'settings') {
@@ -273,7 +316,7 @@ class Peer {
         return this.emit()
       }
       if (op === 'join' || op === 'create') {
-        check(this.routes.length < 16, 'Network limit reached')
+        check(this.routes.length < 32, 'Network limit reached')
         let route
         if (op === 'create') {
           if (internet && bridge) address(bridge.trim())
@@ -341,9 +384,10 @@ class Peer {
               !this.callKey || this.callKey === key,
               'Disconnect your current call first',
             )
-            this.callKey = key
-          } else if (this.callKey === key) this.callKey = null
+          }
+          if (!room && this.callKey === key) this.callKey = null
           await c.request('voice', { room })
+          if (room) this.callKey = key
           return this.emit()
         }
         if (op === 'signal') return c.signal(room, to, value)

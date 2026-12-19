@@ -324,8 +324,8 @@ export function Welcome({ profile, create, open, add, settings }) {
             <Avatar user={profile} size={64} />
             <h1>Welcome, {profile.name}.</h1>
             <p>
-              Your identity lives on this computer. Save an encrypted backup to
-              recover your identity and history if you lose this device.
+              Save an encrypted backup for recovery or link another device to
+              use this account there.
             </p>
             <button className="primary" onClick={() => add('create')}>
               <Plus />
@@ -339,6 +339,10 @@ export function Welcome({ profile, create, open, add, settings }) {
             <button className="link" onClick={() => open('backup')}>
               <KeyRound />
               Save recovery backup
+            </button>
+            <button className="link" onClick={() => open('devices')}>
+              <Link2 />
+              Linked devices
             </button>
             <button className="link" onClick={settings}>
               <Network />
@@ -376,6 +380,13 @@ export function Welcome({ profile, create, open, add, settings }) {
             />
             <button className="primary" disabled={!p.name.trim()}>
               Create identity <ArrowRight />
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => open('devices')}
+            >
+              Use an existing account
             </button>
             <div className="privacy">
               <ShieldCheck size={20} />

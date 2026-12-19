@@ -46,6 +46,129 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('device link is temporary, requires approval and never shares primary or volunteer keys', async (t) => {
+  const { h, owner, client } = await setup(t)
+  const a = client(owner)
+  await wait(() => a.status === 'Connected')
+  const Linking = require('../core/link.cjs')
+  const accounts = require('../core/accounts.cjs')
+  const identity = { seed: owner, profile: { name: 'River' } }
+  let exports = 0
+  const source = new Linking(
+    () => {},
+    () => {
+      exports++
+      return accounts.bundle(
+        identity,
+        [{ route: a.route, options: h.opts }],
+        new Map([[h.key, h]]),
+        new Map([[h.key, a]]),
+      )
+    },
+  )
+  const phone = new Linking(() => {}, null)
+  t.after(() => {
+    source.cancel()
+    phone.cancel()
+  })
+  await assert.rejects(phone.receive('gnode://join/invalid', false))
+  const pair = async () => {
+    await source.offer(false)
+    const link = source.state.link
+    assert.equal(
+      JSON.stringify(
+        Buffer.from(link.split('/').pop(), 'base64url').toString(),
+      ).includes(owner),
+      false,
+    )
+    await phone.receive(link, false)
+    await wait(() => phone.state.stage === 'code')
+    assert.equal(source.state.stage, 'verify')
+  }
+  await pair()
+  assert.throws(() => phone.take(), /expired/)
+  source.approve('00000000')
+  await wait(() => phone.state.stage === 'error')
+  assert.equal(exports, 0)
+  await pair()
+  source.approve(phone.state.code)
+  await wait(() => source.state.stage === 'done')
+  assert.equal(phone.state.stage, 'review')
+  assert(!JSON.stringify(phone.state).includes(owner))
+  const data = phone.take()
+  assert.throws(() => phone.take())
+  assert.equal(exports, 1)
+  assert(!JSON.stringify(data).includes(h.opts.seed))
+  assert(!JSON.stringify(data).includes(a.route.code))
+  const mobile = db()
+  const original = { seed: newSeed(), profile: { name: 'Phone' } }
+  mobile.set('identity', original)
+  mobile.set('pending:' + h.key, ['original'])
+  mobile.set('routes', [{ key: h.key, local: { seed: newSeed() } }])
+  const key = accounts.install(mobile, data, true, false)
+  accounts.select(mobile, key)
+  const scope = accounts.active(mobile)
+  assert.equal(scope.get('identity').seed, owner)
+  assert.equal(scope.get('pending:' + h.key), undefined)
+  assert(!scope.get('routes')[0].local)
+  accounts.select(mobile, id(original.seed))
+  assert.deepEqual(accounts.active(mobile).get('pending:' + h.key), [
+    'original',
+  ])
+  assert.equal(accounts.list(mobile).length, 2)
+})
+test('one member on two devices shares DMs, signed profile changes and one voice slot', async (t) => {
+  const { owner, h, client, route } = await setup(t)
+  const desktop = client(owner),
+    other = client()
+  await wait(
+    () => other.status === 'Connected' && desktop.meta?.members[other.me],
+  )
+  const dm = 'dm:' + [other.me, desktop.me].sort().join(',')
+  other.post(dm, { text: 'Before link' })
+  await wait(() => desktop.messages.size === 1)
+  const alerts = []
+  const phone = client(owner, {
+    ...route,
+    code: undefined,
+    historyThrough: desktop.after,
+  })
+  phone.on('message', (m) => alerts.push(m.text))
+  await wait(() => phone.status === 'Connected' && phone.messages.size === 1)
+  assert.deepEqual(alerts, [])
+  assert.equal(Object.keys(h.m.members).length, 2)
+  phone.post(dm, { text: 'Phone' })
+  desktop.post(dm, { text: 'Desktop' })
+  await wait(() => [phone, desktop, other].every((c) => c.messages.size === 3))
+  assert.equal(alerts.length, 2)
+  const accounts = require('../core/accounts.cjs')
+  const a = { seed: owner, profile: phone.profile }
+  const b = { ...a }
+  desktop.on('profile', (p, r) =>
+    accounts.update(desktop.db, b, [desktop], p, r),
+  )
+  accounts.update(phone.db, a, [phone], {
+    name: 'Violet',
+    presence: 'invisible',
+  })
+  await wait(() => b.profile.name === 'Violet')
+  await assert.rejects(
+    desktop.request('profile', {
+      profile: { name: 'Impostor' },
+      stamp: phone.profileData().stamp,
+    }),
+    /Invalid profile/,
+  )
+  const voice = h.m.channels.find((x) => x.type === 'voice').id
+  await desktop.request('voice', { room: voice })
+  await assert.rejects(phone.request('voice', { room: voice }), /other device/)
+  await desktop.request('voice', {})
+  await phone.request('voice', { room: voice })
+  await desktop.stop()
+  await wait(() => phone.meta.members[phone.me].voice === voice)
+  other.post(dm, { text: 'Still here' })
+  await wait(() => phone.messages.size === 4)
+})
 test('signature, recipient isolation, tamper detection, cross-network denial and backup authentication', () => {
   const a = newSeed(),
     b = newSeed(),
@@ -363,6 +486,32 @@ test('the local inbox combines identities across Networks without mixing recipie
   assert(!inbox(clients).contacts[b.me])
   assert.throws(() => x.post(room, { text: 'cannot send' }), /unavailable/)
   assert.equal(history(clients, room)[0].text, 'edited')
+})
+test('device linking over isolated HyperDHT with direct TCP unavailable', async (t) => {
+  const Linking = require('../core/link.cjs')
+  const { encode, decode, bytes } = require('../core/crypto.cjs')
+  const swarm = await require('hyperdht/testnet')(4)
+  const config = { bootstrap: '127.0.0.1:' + swarm.bootstrap[0].port }
+  const seed = newSeed()
+  const a = new Linking(
+    () => {},
+    () => ({ v: 1, seed, profile: { name: 'Test' }, routes: [], revision: 0 }),
+    config,
+  )
+  const b = new Linking(() => {}, null, config)
+  t.after(async () => {
+    a.cancel()
+    b.cancel()
+    await swarm.destroy()
+  })
+  await a.offer(true)
+  const info = JSON.parse(decode(a.state.link.split('/').pop()))
+  info.hosts = [{ host: '127.0.0.1', port: 1 }]
+  await b.receive('gnode://device/' + encode(bytes(info)), true)
+  await wait(() => b.state.stage === 'code')
+  a.approve(b.state.code)
+  await wait(() => a.state.stage === 'done')
+  assert.equal(b.take().seed, seed)
 })
 test('isolated HyperDHT bootstrap and key discovery over UDP', async (t) => {
   const swarm = await require('hyperdht/testnet')(4)

@@ -1,4 +1,5 @@
 import { Hosting } from './hosting'
+import { Devices } from './devices'
 import { NetworkIcon, PhotoPicker } from './photo'
 import { RoleSelect, roleColor } from './roles'
 import { HostingGuide, NewConversation } from './direct'
@@ -35,6 +36,7 @@ import {
 export const toggle = (list = [], id) =>
   list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
 export function Dialogs({
+  calling,
   modal,
   close,
   open,
@@ -312,7 +314,7 @@ export function Dialogs({
       <>
         <p>
           {save
-            ? 'Includes identity keys, local history and hosted Networks. Keep this file and its password safe. There is no password reset.'
+            ? 'Includes all accounts on this computer, local history and hosted Networks. Keep this file and its password safe. There is no password reset.'
             : 'Select the encrypted .gnode file after entering its password. Stop the previous host before restoring.'}
         </p>
         {input('password', 'Backup password', {
@@ -325,6 +327,18 @@ export function Dialogs({
       </>,
     )
   }
+  if (type === 'devices')
+    return (
+      <Modal title="Linked devices" close={close}>
+        <Devices
+          s={s}
+          calling={calling}
+          run={(args) => api('device', args)}
+          copy={(text) => api('copy', { text })}
+          close={close}
+        />
+      </Modal>
+    )
   if (type === 'settings')
     return form(
       'Settings',
@@ -351,6 +365,7 @@ export function Dialogs({
         </div>
         {tab === 'Profile' && (
           <>
+            {action('Linked devices', () => open('devices'), <Link2 />)}
             <AvatarInput value={v} change={set} />
             <div className="cols">
               {input('name', 'Display name', { required: true, maxLength: 32 })}

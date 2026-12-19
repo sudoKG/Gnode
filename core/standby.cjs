@@ -74,7 +74,10 @@ class Standby extends Host {
         if (c.user && this.m.members[c.user])
           live[c.user] = {
             online: true,
-            voice: c.voice && this.allowed(s.user, c.voice) ? c.voice : null,
+            voice:
+              c.voice && this.allowed(s.user, c.voice)
+                ? c.voice
+                : live[c.user]?.voice || null,
           }
       send(s, { proof: this.proof, live })
     }

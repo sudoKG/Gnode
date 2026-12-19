@@ -45,7 +45,7 @@ function inbox(clients, blocked = []) {
       const ids = participants(room, c.me)
       if (!ids?.includes(author) || ids.some((id) => blocked.includes(id)))
         return
-      latest.set(room, { room, key: c.key, time })
+      latest.set(room, { room, key: c.key, time, author })
     }
     for (const { latest } of c.directRooms.values())
       add(latest.room, latest.time, latest.author)

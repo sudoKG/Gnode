@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6 • Linked devices and unread DMs
+
+- Use one account on Windows and Android at once. Link by QR or temporary link, approve with the code on your other device and keep previous accounts available under Settings. Linked devices have full account access and cannot be revoked individually.
+- Load chat history and DMs from reachable hosts. Updated hosts sync signed profile changes and prevent two devices from joining calls as the same member on one Network.
+- See unread senders and counts under Direct messages in the server rail. Tap a bubble to open the conversation. Counts combine messages from the same conversation across Networks.
+
 ## 0.4.5 • Copy message text
 
 - Copy the original text of channel messages and DMs, including line breaks, emoji and Markdown. On Windows, hover for the copy icon or right-click for **Copy text**. On Android, long-press or tap **…** and choose **Copy text** above the reactions.

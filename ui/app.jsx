@@ -34,7 +34,13 @@ import { Dialogs, toggle } from './dialogs'
 import { Call } from './call'
 import { NetworkIcon } from './photo'
 import { roleColor } from './roles'
-import { InboxList, Connections, sharedPaths, dmName } from './direct'
+import {
+  InboxList,
+  Connections,
+  sharedPaths,
+  dmName,
+  UnreadDMs,
+} from './direct'
 import { Chat } from './chat'
 import './style.css'
 const icons = {
@@ -218,6 +224,14 @@ function App() {
               <MessageCircle />
               {!!dmCount && <b>{dmCount}</b>}
             </button>
+            {!inInbox && (
+              <UnreadDMs
+                inbox={s.inbox}
+                me={me}
+                unread={unread}
+                open={selectDM}
+              />
+            )}
             <div className="rule" />
             {s.networks.map((n) => (
               <button
@@ -633,6 +647,7 @@ function App() {
       {modal && (
         <Dialogs
           key={modal.type}
+          calling={!!call}
           {...{
             modal,
             close,
