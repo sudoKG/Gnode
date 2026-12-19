@@ -30,6 +30,8 @@ const {
 const { parse, address } = require('../core/transport.cjs')
 const { profile } = require('../core/rules.cjs')
 const direct = require('../core/direct.cjs')
+const accounts = require('../core/accounts.cjs')
+const Linking = require('../core/link.cjs')
 const page = pathToFileURL(path.join(__dirname, '../dist/index.html')).href
 const icon = path.join(__dirname, '../dist/icon.png')
 const isolated = !app.isPackaged && process.env.GNODE_TEST_DIR
@@ -44,6 +46,9 @@ fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
 app.setPath('sessionData', folder)
 let win,
   tray,
+  vault,
+  accountChoices,
+  switching,
   db,
   identity,
   prefs,
@@ -54,11 +59,15 @@ let win,
   version = 0
 const clients = new Map(),
   hosts = new Map()
+const linking = new Linking(update, () =>
+  accounts.bundle(identity, networks, hosts, clients),
+)
 let deepLink = process.argv.find((x) => x.startsWith('gnode://')) || ''
 function emit(chan, data) {
   if (win && !win.isDestroyed()) win.webContents.send(chan, data)
 }
 function update() {
+  if (quitting || switching) return
   if (!timer)
     timer = setTimeout(() => {
       timer = null
@@ -68,6 +77,8 @@ function update() {
 function state() {
   return {
     me: identity && id(identity.seed),
+    accounts: accountChoices,
+    linking: linking.state,
     profile: identity?.profile,
     prefs,
     deepLink,
@@ -97,6 +108,8 @@ function state() {
   }
 }
 function load() {
+  db = accounts.active(vault)
+  accountChoices = accounts.list(vault)
   identity = db.get('identity')
   prefs = db.get('prefs') || {
     mode: 'standard',
@@ -131,6 +144,13 @@ function connect(n) {
         },
   )
   clients.set(key, c)
+  c.revision = identity.revision
+  c.on('profile', (p, revision) => {
+    if (clients.get(key) === c && revision > (identity.revision || 0)) {
+      accounts.update(db, identity, clients, p, revision)
+      update()
+    }
+  })
   c.on('change', () => {
     version++
     update()
@@ -186,8 +206,40 @@ async function init() {
   update()
 }
 async function command(_event, op, a = {}) {
+  check(!switching || op === 'state', 'Switching accounts')
   const c = clients.get(a.key)
   switch (op) {
+    case 'device': {
+      if (!['accept', 'switch'].includes(a.action))
+        return linking.run(a, !!identity, prefs.mode === 'standard')
+      check(
+        ![...clients.values()].some((x) => x.activeVoice),
+        'Leave the call first',
+      )
+      const key =
+        a.action === 'accept'
+          ? accounts.install(vault, linking.take(), false, a.internet)
+          : a.key
+      accounts.select(vault, key)
+      linking.cancel()
+      switching = true
+      try {
+        await Promise.all(
+          [...clients.values(), ...hosts.values()].map((x) => x.stop()),
+        )
+        clients.clear()
+        hosts.clear()
+        clearTimeout(timer)
+        timer = null
+        version++
+        await init()
+        setImmediate(reloadView)
+      } finally {
+        switching = false
+      }
+      update()
+      return
+    }
     case 'state':
       return state()
     case 'reload':
@@ -203,13 +255,7 @@ async function command(_event, op, a = {}) {
       update()
       return state()
     case 'profile':
-      identity.profile = profile(a)
-      db.set('identity', identity)
-      for (const x of clients.values()) {
-        x.profile = identity.profile
-        if (x.status === 'Connected')
-          x.request('profile', { profile: x.profile }).catch(() => {})
-      }
+      accounts.update(db, identity, clients, a)
       update()
       return
     case 'create': {
@@ -444,7 +490,7 @@ async function command(_event, op, a = {}) {
         defaultPath: 'gnode-backup.gnode',
       })
       if (dest.canceled) return false
-      fs.writeFileSync(dest.filePath, protect(db.export(), a.password), {
+      fs.writeFileSync(dest.filePath, protect(vault.export(), a.password), {
         mode: 0o600,
       })
       return true
@@ -462,7 +508,7 @@ async function command(_event, op, a = {}) {
         snapshot.items.find(([k]) => k === 'identity'),
         'Missing identity',
       )
-      db.import(snapshot)
+      vault.import(snapshot)
       await init()
       return true
     }
@@ -549,7 +595,7 @@ async function launch() {
       flag: 'wx',
       mode: 0o600,
     })
-  db = new Store(
+  vault = new Store(
     path.join(folder, 'vault.sqlite'),
     decode(safeStorage.decryptString(fs.readFileSync(file))),
   )
@@ -663,9 +709,11 @@ else {
   app.on('before-quit', () => {
     if (quitting) return
     quitting = true
+    clearTimeout(timer)
     for (const c of clients.values()) c.stop()
     for (const h of hosts.values()) h.stop()
-    db?.close()
+    linking.cancel()
+    vault?.close()
   })
   app
     .whenReady()

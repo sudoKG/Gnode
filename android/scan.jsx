@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import jsQR from 'jsqr'
 import { X, ScanLine } from 'lucide-react'
-export function Scan({ back, accept }) {
+export function Scan({ back, accept, device }) {
   const video = useRef()
   const [error, failed] = useState('')
   useEffect(() => {
@@ -31,7 +31,10 @@ export function Scan({ back, accept }) {
         const code = jsQR(ctx.getImageData(0, 0, size, size).data, size, size, {
           inversionAttempts: 'dontInvert',
         })
-        if (code?.data.startsWith('gnode://join/') && code.data.length < 4096) {
+        if (
+          code?.data.startsWith(device ? 'gnode://device/' : 'gnode://join/') &&
+          code.data.length < 4096
+        ) {
           accept(code.data)
           return
         }
@@ -63,7 +66,7 @@ export function Scan({ back, accept }) {
         await video.current.play()
         check()
       } catch {
-        failed('Camera unavailable. Go back and paste the invitation link.')
+        failed('Camera unavailable. Go back and paste the link.')
       }
     }
     run()
@@ -76,7 +79,7 @@ export function Scan({ back, accept }) {
     <main className="scan">
       <div className="bar">
         <ScanLine />
-        Scan invitation
+        {device ? 'Scan device QR' : 'Scan invitation'}
         <span className="grow" />
         <button aria-label="Close scanner" onClick={back}>
           <X />
@@ -85,7 +88,9 @@ export function Scan({ back, accept }) {
       {!error && <video ref={video} playsInline muted />}
       <p>
         {error ||
-          'Center the QR code on your desktop. You’ll confirm before joining.'}
+          (device
+            ? 'Center the QR code on your signed-in device.'
+            : 'Center the QR code on your desktop. You’ll confirm before joining.')}
       </p>
     </main>
   )

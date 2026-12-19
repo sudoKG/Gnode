@@ -180,6 +180,11 @@ export function SettingsScreen({
             </span>
             <ChevronRight />
           </button>
+          <button className="row settingsLink" onClick={() => go('devices')}>
+            <QrCode />
+            <span className="grow">Linked devices</span>
+            <ChevronRight />
+          </button>
           {tabs.map(([label, Icon]) => (
             <button
               key={label}
@@ -191,7 +196,7 @@ export function SettingsScreen({
               <ChevronRight />
             </button>
           ))}
-          <small className="version">gnode for Android · 0.4.4</small>
+          <small className="version">gnode for Android · 0.4.6</small>
         </>
       )}
       {page === 'Profile' && (
@@ -360,7 +365,7 @@ export function SettingsScreen({
               : 'Measuring…'}
           </p>
           <p>
-            Includes your local identity, chat history, settings and any hosted
+            Includes all local accounts, chat history, settings and any hosted
             copies on this device.
           </p>
           <h3>Hosting on this phone</h3>
@@ -369,7 +374,7 @@ export function SettingsScreen({
             {s.networks.reduce((sum, n) => sum + n.pending, 0)} queued messages.
           </p>
           <p>
-            Uninstalling or clearing app storage removes this identity and its
+            Uninstalling or clearing app storage removes all local accounts and
             history. Keep the app installed when updating.
           </p>
         </>

@@ -234,8 +234,13 @@ async function test() {
   await click(a, 'Open conversation')
   await a.locator('.dmWarning').waitFor()
   await send(a, 'Through Night Shift')
-  await click(restart, 'Direct messages')
-  await restart.locator('.dmList .dmItem').click()
+  await restart
+    .getByRole('button', { name: 'River · 1 unread message' })
+    .waitFor()
+  await restart.screenshot({ path: 'test-output/desktop-unread.png' })
+  await restart.locator('nav .unreadDM').click()
+  await restart.locator('.dmList .dmItem').waitFor()
+  assert.equal(await restart.locator('nav .unreadDM').count(), 0)
   await restart.getByText('Through Night Shift').waitFor()
   await a.locator('article').last().click({ button: 'right' })
   await click(a.locator('.options'), 'Copy text')
@@ -284,6 +289,7 @@ async function test() {
   await a.screenshot({ path: 'test-output/inbox-desktop.png' })
   await a.locator('nav').getByRole('button', { name: 'Night Shift' }).click()
   await a.locator('.dmList').waitFor({ state: 'detached' })
+  assert.equal(await a.locator('.unreadDM').count(), 0)
   console.log(
     'PASS two desktop Networks, one conversation, hosting guide and route change',
   )

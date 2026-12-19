@@ -10,6 +10,12 @@ Experimental software. No independent audit, formal protocol analysis, productio
 - The host enforces roles and membership, validates signatures, rate limits each connection, and caps message frames, channels and sessions. No protection against all malicious data, large sustained floods, account recreation after bans, traffic analysis, compromised hosts or local malware. Authenticated event IDs deduplicate submissions within a Network. No global anti-rollback, timestamp proof or device rotation.
 - Verify release provenance independently. Checksums identify files and cannot establish publisher identity. Update manually after a backup. See THREAT_MODEL.md for residual risks.
 
+## Device linking
+
+Linking uses a temporary Noise or HyperDHT connection with a fresh key pair. The QR contains the temporary public key, connection addresses and request token. A recipient sees a code that the sender must enter before transferring the account. Only approve a code read directly from your own device. A device link expires after three minutes. The transferred key does not expire.
+
+Linked devices share the full signing and decryption seed, profile and current Network routes. The sender excludes primary and volunteer hosting keys, invitation codes and local message databases. Owners still have administrative permissions on every linked device. Compromise of any linked device can expose history and permit impersonation. There is no per-device revocation. Switching accounts keeps their local data available to anyone with access to the unlocked app. Desktop backups include every account in that vault.
+
 ## Delegation to member hosts
 
 The primary signs the Network ID, membership, access metadata, ordered volunteer keys and endpoints, version and expiry. It refreshes grants hourly while active. Clients check the Network signature, version, host identity and expiration. Originals of the Network seed, invite database and friend requests stay off member replicas. Hosting conveys no new recipient keys. The [paired CLI procedure](SELF_HOSTING.md) instead shares the authority secret between two operator machines.

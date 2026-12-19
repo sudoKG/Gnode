@@ -1,0 +1,92 @@
+.deviceFlow {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-wrap: anywhere;
+  padding: 2px 0 8px;
+}
+.deviceFlow p,
+.deviceFlow h3,
+.deviceFlow input,
+.deviceFlow textarea {
+  margin: 0;
+  line-height: 1.5;
+}
+.deviceFlow small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  display: block;
+}
+.deviceFlow button {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.deviceFlow .deviceIdentity {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  justify-content: flex-start;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--field, var(--tile));
+}
+.deviceIdentity div {
+  flex: 1;
+  min-width: 0;
+}
+.deviceIdentity svg,
+.deviceFlow .link {
+  color: var(--accent, var(--cyan));
+}
+.deviceFlow .deviceQr {
+  align-self: center;
+  width: min(100%, 244px);
+  border-radius: 14px;
+}
+.deviceFlow .deviceDigits {
+  font-size: 26px;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  text-align: center;
+  color: var(--accent, var(--cyan));
+  font-variant-numeric: tabular-nums;
+}
+.deviceFlow .linkToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: inherit;
+  font-size: 14px;
+}
+.deviceFlow input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent, var(--cyan));
+  flex: none;
+}
+.deviceFlow .deviceCaution {
+  padding: 12px 14px;
+  border-left: 3px solid #d8a449;
+  border-radius: 6px;
+  background: #dc9e3012;
+  font-size: 14px;
+  color: inherit;
+}
+.deviceFlow .secondary {
+  background: var(--field, var(--tile));
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.deviceFlow [role='alert'] {
+  color: var(--fg, inherit);
+  padding: 12px;
+  background: #c7344926;
+  border-radius: 8px;
+}

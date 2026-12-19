@@ -5,6 +5,7 @@ const { read, send, dial, dht } = require('./transport.cjs')
 const Pool = require('./pool.cjs')
 const { Media } = require('./media.cjs')
 const { audience } = require('./rules.cjs')
+const accounts = require('./accounts.cjs')
 function cleanBody(body) {
   const text = typeof body.text === 'string' ? body.text.slice(0, 8000) : ''
   const { file, poll } = body
@@ -51,6 +52,14 @@ class Client extends EventEmitter {
     this.status = status
     this.error = error
     this.emit('change')
+  }
+  profileData() {
+    return {
+      profile: this.profile,
+      stamp: this.revision
+        ? accounts.proof(this.seed, this.profile, this.revision)
+        : undefined,
+    }
   }
   start() {
     this.closed = false
@@ -100,7 +109,7 @@ class Client extends EventEmitter {
       send(s, {
         op: 'hello',
         rid: token(),
-        profile: host ? undefined : this.profile,
+        ...(host ? {} : this.profileData()),
         code: host ? undefined : this.route.code,
         network: this.key,
         minVersion: this.pool.proof?.data.version || 0,
@@ -110,6 +119,7 @@ class Client extends EventEmitter {
     s.on('close', () => {
       clearTimeout(timer)
       if (this.s !== s) return
+      this.activeVoice = null
       this.media.prune(true)
       this.pool.disconnected()
       for (const [, cb] of this.calls) cb({ error: 'Disconnected' })
@@ -141,6 +151,14 @@ class Client extends EventEmitter {
             'Network signature mismatch',
           )
           this.pool.primary(r.state, r.proof)
+          const p = r.state.members[this.me]
+          if (!p?.voice) this.activeVoice = null
+          if (
+            p?.stamp?.revision > (this.revision || 0) &&
+            accounts.authentic(this.me, p, p.stamp)
+          ) {
+            this.emit('profile', p, p.stamp.revision)
+          }
           this.media.prune()
           verified = true
           this.emit('change')
@@ -246,7 +264,14 @@ class Client extends EventEmitter {
           thread.messages.set(m.id, m)
           if (m.time >= thread.latest.time) thread.latest = m
         }
-        this.emit('message', m)
+        // A linked device loads the existing timeline from the host. Only
+        // messages newer than the source cursor should raise notifications.
+        if (
+          via ||
+          !this.route.historyThrough ||
+          item.seq > this.route.historyThrough
+        )
+          this.emit('message', m)
       } else if (msg && msg.room === d.room) {
         if (d.kind === 'edit' && msg.author === d.author) {
           msg.text = cleanBody(body).text
@@ -307,6 +332,7 @@ class Client extends EventEmitter {
       this.calls.set(rid, (r) => {
         this.calls.delete(rid)
         clearTimeout(timeout)
+        if (!r.error && op === 'voice') this.activeVoice = args.room
         r.error ? reject(Error(r.error)) : resolve(r.result)
       })
       send(this.s, { ...args, op, rid })

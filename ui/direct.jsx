@@ -50,6 +50,40 @@ function Portrait({ user, group }) {
   )
 }
 
+export function UnreadDMs({ inbox, me, unread, open }) {
+  return inbox.threads
+    .filter((t) => unread[t.room] > 0)
+    .map((t) => {
+      const ids = peers(t.room, me)
+      const user = inbox.contacts[ids.includes(t.author) ? t.author : ids[0]]
+      const count = unread[t.room]
+      const name = dmName(inbox, t.room, me)
+      const title =
+        name +
+        ' · ' +
+        count +
+        ' unread ' +
+        (count === 1 ? 'message' : 'messages')
+      return (
+        <button
+          className="unreadDM"
+          key={t.room}
+          title={title}
+          aria-label={title}
+          onClick={() =>
+            open(
+              t.room,
+              preferredPath(sharedPaths(inbox, t.room, me), t.key)?.key ||
+                t.key,
+            )
+          }
+        >
+          <Portrait user={user} />
+          <b>{count > 99 ? '99+' : count}</b>
+        </button>
+      )
+    })
+}
 export function InboxList({
   inbox,
   me,

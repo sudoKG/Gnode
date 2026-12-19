@@ -227,6 +227,25 @@ async function test() {
         .map((m) => m.text)
     assert.deepEqual(read(sky), ['First private note'])
     assert.deepEqual(read(second), ['Second private note'])
+    await click('Networks')
+    await page
+      .locator('.mobileRail')
+      .getByRole('button', { name: 'Mobile chat' })
+      .click()
+    sky.post(dm, { text: 'Check this out' })
+    second.post(dm, { text: 'And this' })
+    await page
+      .getByRole('button', { name: 'Sky · 2 unread messages' })
+      .waitFor()
+    assert.equal(await page.locator('.mobileRail .unreadDM').count(), 1)
+    await page.screenshot({ path: 'test-output/mobile-unread.png' })
+    await page.locator('.mobileRail .unreadDM').click()
+    await page.getByText('And this').waitFor()
+    await click('Networks')
+    await page.locator('.mobileRail').waitFor()
+    assert.equal(await page.locator('.mobileRail .unreadDM').count(), 0)
+    await click('Close')
+    console.log('PASS mobile unread bubble, aggregate count and clearing')
     console.log(
       'PASS mobile DM guide, Network rail, dual history and separate delivery',
     )

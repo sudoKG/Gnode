@@ -1,6 +1,12 @@
-# Test record • 2026-12-14
+# Test record • 2026-12-15
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
+
+## 0.4.6 • Device linking and unread DMs
+
+- All 28 integration tests passed. Coverage includes wrong-code rejection, single-use account import, isolated account storage, history catch-up, concurrent DMs, profile signatures, voice conflicts and linking over an isolated HyperDHT network without a working direct TCP endpoint.
+- Packaged Windows and the Android UI running in headless Edge with its real peer engine linked in both directions. The phone scanner read the desktop QR via simulated camera frames. Tests exercised chat from both devices, profile changes, switching back to the old phone account and preservation of the Windows primary.
+- Both UI suites passed, including unread DM bubbles, cross-Network counts and opening conversations. Three Windows profiles passed volunteer takeover, call recovery and primary return. A disposable 0.2.0 profile upgraded and recovered from a renderer crash with history intact. Physical Android devices and Internet pairing across independent ISPs remain unverified.
 
 ## 0.4.5 • Copy message text
 

@@ -221,6 +221,8 @@ public final class Main extends Activity {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("gnode public key",link));
             if(link!=null&&link.matches("gnode://join/[A-Za-z0-9_-]{1,4080}"))
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("gnode invite",link));
+            if(link!=null&&link.matches("gnode://device/[A-Za-z0-9_-]{1,2048}"))
+                copyMessage(link);
         }
         @JavascriptInterface public boolean copyMessage(String text){
             if(text==null||text.isEmpty()||text.length()>8000)return false;

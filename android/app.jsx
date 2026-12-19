@@ -42,6 +42,8 @@ import {
 } from '../ui/direct'
 import { Call } from '../ui/call'
 import { Scan } from './scan'
+import { Devices } from '../ui/devices'
+import { UnreadDMs } from '../ui/direct'
 import { inviteInfo } from '../ui/invite-info'
 import './style.css'
 import './navigation.css'
@@ -225,6 +227,7 @@ function App() {
   }
   useEffect(() => {
     window.receive = (d) => {
+      if (d.switched) return restartView()
       if (d.endCall || d.fatal) setCall(null)
       if (d.signal)
         window.dispatchEvent(new CustomEvent('signal', { detail: d.signal }))
@@ -491,6 +494,26 @@ function App() {
         <p>Opening your local profile…</p>
       </main>
     )
+  if (panel === 'devices')
+    return (
+      <div className="settingsScreen" role="dialog" aria-label="Linked devices">
+        <div className="bar">
+          <h2>Linked devices</h2>
+          <button aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        <Devices
+          s={s}
+          Scanner={Scan}
+          calling={!!call}
+          run={(args) => ask('device', args)}
+          copy={(text) => Phone.copy(text)}
+          close={close}
+        />
+        {toastNode}
+      </div>
+    )
   if (!me)
     return (
       <main className="start">
@@ -501,10 +524,7 @@ function App() {
           <br />
           own Network.
         </h1>
-        <p>
-          Choose a name for this phone. Your desktop and phone will appear as
-          separate members.
-        </p>
+        <p>Create a new account or use the one on your other device.</p>
         <label>
           Display name
           <input
@@ -519,10 +539,9 @@ function App() {
           () => doIt('identity', { name }),
           !name.trim(),
         )}
-        <small>
-          <LockKeyhole />
-          Your identity stays on this phone.
-        </small>
+        <button className="plain" onClick={() => P('devices')}>
+          Use an existing account
+        </button>
         {toastNode}
       </main>
     )
@@ -1609,6 +1628,14 @@ function App() {
                   <MessageSquare />
                   {!!dmCount && <b>{dmCount}</b>}
                 </button>
+                {panel !== 'inbox' && (
+                  <UnreadDMs
+                    inbox={s.inbox}
+                    me={me}
+                    unread={s.unread}
+                    open={select}
+                  />
+                )}
                 <div className="drawerDivider" />
                 {networks.map((n) => (
                   <button
@@ -1677,4 +1704,9 @@ function App() {
     </>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+const root = createRoot(document.getElementById('root'))
+let generation = 0
+function restartView() {
+  root.render(<App key={++generation} />)
+}
+restartView()
