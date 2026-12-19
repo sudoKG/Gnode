@@ -1,0 +1,256 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const directory = require('../core/directory.cjs')
+const { reorder, moveChannel } = require('../core/order.cjs')
+const { decode, id, newSeed, seal } = require('../core/crypto.cjs')
+const { parse } = require('../core/transport.cjs')
+const Store = require('../core/store.cjs')
+const Host = require('../core/host.cjs')
+const Client = require('../core/client.cjs')
+const accounts = require('../core/accounts.cjs')
+const Peer = require('../android/peer.cjs')
+const db = () => new Store(':memory:', decode(newSeed()))
+async function wait(fn) {
+  for (let i = 0; i < 500; i++) {
+    if (fn()) return
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  throw Error('Timeout ' + fn)
+}
+test('Community setup once, pending joins, account opt-out and device linking', () => {
+  const vault = db(),
+    identity = { seed: newSeed(), profile: { name: 'J' } }
+  vault.set('identity', identity)
+  const route = directory.automatic(vault, [])
+  assert.equal(route.key, directory.COMMUNITY)
+  assert.equal(route.publicJoin, 'auto')
+  assert(!directory.automatic(vault, [{ route }]))
+  assert(!directory.automatic(vault, [route]))
+  vault.set('communityLeft', true)
+  assert(!directory.automatic(vault, []))
+  const phone = db()
+  accounts.install(
+    phone,
+    accounts.bundle(identity, [], new Map(), new Map(), vault),
+    true,
+    true,
+  )
+  assert(!directory.automatic(phone, []))
+  const primary = { key: route.key, opts: {}, m: {}, save() {} }
+  directory.preparePrimary(
+    primary,
+    () =>
+      'data:image/webp;base64,' +
+      require('fs').readFileSync('assets/community.webp', 'base64'),
+  )
+  assert(directory.isListed(primary) && primary.m.photo)
+  primary.m.listed = false
+  directory.preparePrimary(primary)
+  assert(!directory.isListed(primary))
+})
+test('Community welcome is visible to late arrivals, admin-only for posts and editable', () => {
+  const owner = newSeed(),
+    guest = newSeed()
+  const h = new Host(db(), {
+    name: 'Community',
+    seed: newSeed(),
+    owner: id(owner),
+  })
+  const room = h.m.channels[0]
+  Object.assign(room, { name: 'WELCOME TO GNODE', private: true })
+  directory.preparePrimary(h)
+  assert.equal(room.private, true)
+  h.key = directory.COMMUNITY
+  h.m.listed = false
+  h.m.members[id(owner)] = { name: 'Owner', role: 'member' }
+  directory.preparePrimary(h)
+  assert.equal(h.m.listed, false)
+  h.m.members[id(guest)] = { name: 'Guest', role: 'member' }
+  const welcome = h.view(id(guest)).channels[0]
+  assert.equal(welcome.type, 'announcement')
+  assert.match(welcome.welcome, /compass/)
+  assert.match(welcome.welcome, /invite/)
+  assert.match(welcome.welcome, /decentralized/)
+  const post = (seed) =>
+    h.post(
+      { user: id(seed) },
+      seal(seed, h.key, room.id, 'message', '', [id(owner), id(guest)], {
+        text: 'test',
+      }),
+    )
+  assert.throws(() => post(guest), /Read-only/)
+  h.handle(
+    { user: id(owner) },
+    { op: 'channel', id: room.id, channel: { ...room, welcome: 'My update' } },
+  )
+  directory.preparePrimary(h)
+  assert.equal(h.view(id(guest)).channels[0].welcome, 'My update')
+})
+test('Android adds the default Network once, persists cancellation, and respects an unchecked signup', async () => {
+  class Phone extends Peer {
+    // Use the real startup and persistence paths without contacting Community.
+    async connect(route) {
+      this.clients.set(
+        route.key,
+        new Client(this.db, this.identity.seed, this.identity.profile, route),
+      )
+    }
+  }
+  const vault = db()
+  const open = async (store = vault) => {
+    const phone = new Phone(store, () => {}, true)
+    await phone.start()
+    return phone
+  }
+  const first = await open()
+  await first.run({ op: 'identity', name: 'Alex' })
+  assert.equal(first.routes[0].publicJoin, 'auto')
+  const second = await open()
+  assert.equal(second.routes.length, 1)
+  await second.run({ op: 'cancel', key: directory.COMMUNITY })
+  const third = await open()
+  assert.deepEqual(third.routes, [])
+  await third.run({
+    op: 'joinPublic',
+    key: directory.COMMUNITY,
+    name: directory.NAME,
+  })
+  assert.equal(third.routes[0].publicJoin, 'join')
+  const privatePhone = await open(db())
+  await privatePhone.run({ op: 'identity', name: 'Sam', community: false })
+  assert.deepEqual(privatePhone.routes, [])
+})
+test('stable network and cross-category ordering leaves channel attributes intact', () => {
+  const items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
+  assert.deepEqual(
+    reorder(items, 'a', 'b', true).map((x) => x.key),
+    ['b', 'a', 'c'],
+  )
+  assert.deepEqual(
+    reorder(items, 'c', 'a', false).map((x) => x.key),
+    ['c', 'a', 'b'],
+  )
+  assert.throws(() => reorder(items, 'a', 'missing', true))
+  const ch = [
+    { id: '1', type: 'text', private: true },
+    { id: '2', type: 'voice' },
+    { id: '3', type: 'text' },
+  ]
+  const moved = moveChannel(ch, { id: '1', target: '2', after: true })
+  assert.deepEqual(
+    moved.map((c) => c.id),
+    ['3', '2', '1'],
+  )
+  assert.deepEqual(moved[2], {
+    id: '1',
+    type: 'text',
+    private: true,
+    category: 'Voice channels',
+  })
+})
+test('one hop directory, signed public Networks only, live discovery and joining via HyperDHT', async (t) => {
+  const swarm = await require('hyperdht/testnet')(4)
+  const bootstrap = '127.0.0.1:' + swarm.bootstrap[0].port
+  const hosts = [],
+    clients = []
+  t.after(async () => {
+    await Promise.all(clients.map((x) => x.stop()))
+    await Promise.all(hosts.map((x) => x.stop()))
+    await swarm.destroy()
+  })
+  const friend = newSeed(),
+    viewer = newSeed(),
+    third = newSeed()
+  async function network(name, owner = friend) {
+    const h = await new Host(db(), {
+      owner: id(owner),
+      name,
+      seed: newSeed(),
+      internet: true,
+      bootstrap,
+      bind: '127.0.0.1',
+    }).start()
+    hosts.push(h)
+    return h
+  }
+  async function join(map, h, seed, publicJoin = false, denied = false) {
+    const r = publicJoin ? directory.route(h.key) : parse(h.makeInvite(1, 1))
+    r.hosts = r.hosts.slice(-1)
+    const c = new Client(db(), seed, { name: 'Never show this' }, r, {
+      internet: true,
+      bootstrap,
+    })
+    clients.push(c)
+    map.set(c.key, c)
+    directory.attach(c, map)
+    c.start()
+    await wait(() => c.status === (denied ? 'Denied' : 'Connected'))
+    return c
+  }
+  const a = await network('One'),
+    b = await network('Two'),
+    p = await network('Private'),
+    d = await network('Two hops', third)
+  const f = new Map(),
+    v = new Map(),
+    other = new Map()
+  const one = await join(f, a, friend),
+    two = await join(f, b, friend)
+  await join(f, p, friend)
+  await join(other, b, third)
+  const far = await join(other, d, third)
+  await far.request('listing', { on: true })
+  const me = await join(v, a, viewer)
+  await assert.rejects(me.request('listing', { on: true }), /owner/)
+  await assert.rejects(f.get(p.key).request('publicCard'), /private/)
+  await one.request('listing', { on: true })
+  await two.request('listing', { on: true })
+  await wait(() => two.meta.listed && b.announced)
+  const { scan } = await me.request('browse')
+  const forged = await two.request('publicCard')
+  forged.data.name = 'Forged'
+  await me.request('contribute', { scan, cards: [forged] })
+  const results = await directory.browse(v)
+  assert.equal(results.reached, 1)
+  assert.deepEqual(
+    results.rows.filter((x) => !x.community),
+    [{ key: b.key, name: 'Two', members: 2 }],
+  )
+  const newMember = await join(v, b, viewer, true)
+  assert.equal(newMember.via, 'HyperDHT')
+  assert.equal(newMember.route.publicJoin, undefined)
+  assert.equal(newMember.meta.members[newMember.me].role, 'member')
+  await assert.rejects(
+    newMember.request('moveChannel', {
+      id: b.m.channels[0].id,
+      target: b.m.channels[1].id,
+      after: true,
+    }),
+    /Administrator/,
+  )
+  const role = await two.request('customRole', {
+    name: 'Moderated',
+    color: '#AABBCC',
+  })
+  await two.request('updateRole', {
+    id: role,
+    name: 'Garden',
+    color: '#FFFFFF',
+    post: true,
+  })
+  assert.equal(b.m.roles[role].name, 'Garden')
+  await two.request('moveChannel', {
+    id: b.m.channels[0].id,
+    target: b.m.channels[1].id,
+    after: true,
+  })
+  await wait(() => newMember.meta.channels[1].category === 'Voice channels')
+  let left = false
+  newMember.on('left', () => (left = true))
+  await newMember.request('leave')
+  await wait(() => left)
+  assert(!b.m.members[id(viewer)])
+  await two.request('listing', { on: false })
+  const blocked = await join(new Map(), b, newSeed(), true, true)
+  assert.match(blocked.error, /no longer public/)
+})

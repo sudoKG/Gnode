@@ -29,6 +29,7 @@ async function build() {
   })
   await esbuild.build({
     entryPoints: ['android/app.jsx'],
+    loader: { '.webp': 'dataurl' },
     target: 'chrome90',
     jsx: 'automatic',
     bundle: true,

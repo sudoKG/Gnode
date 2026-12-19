@@ -34,6 +34,7 @@ function channel(p) {
     name: field(p.name, 40, true),
     type: p.type,
     topic: field(p.topic || '', 150),
+    ...(p.welcome !== undefined ? { welcome: field(p.welcome, 1500) } : {}),
     category: field(p.category || '', 32),
     private: !!p.private || !!p.allow,
     allow: p.allow || '',

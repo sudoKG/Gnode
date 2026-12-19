@@ -30,6 +30,7 @@ const {
 const { parse, address } = require('../core/transport.cjs')
 const { profile } = require('../core/rules.cjs')
 const direct = require('../core/direct.cjs')
+const directory = require('../core/directory.cjs')
 const accounts = require('../core/accounts.cjs')
 const Linking = require('../core/link.cjs')
 const page = pathToFileURL(path.join(__dirname, '../dist/index.html')).href
@@ -60,9 +61,21 @@ let win,
 const clients = new Map(),
   hosts = new Map()
 const linking = new Linking(update, () =>
-  accounts.bundle(identity, networks, hosts, clients),
+  accounts.bundle(identity, networks, hosts, clients, db),
 )
 let deepLink = process.argv.find((x) => x.startsWith('gnode://')) || ''
+// Match the sidebar and foreground used by the renderer, including at startup.
+function titleBarColors(theme) {
+  if (theme === 'light') return { color: '#f3f6fa', symbolColor: '#161e2a' }
+  if (theme === 'contrast') return { color: '#000000', symbolColor: '#ffffff' }
+  return { color: '#12151b', symbolColor: '#f3f6fb' }
+}
+function applyWindowTheme() {
+  if (process.platform !== 'win32' || !win || win.isDestroyed()) return
+  const colors = titleBarColors(prefs.theme)
+  win.setTitleBarOverlay(colors)
+  win.setBackgroundColor(colors.color)
+}
 function emit(chan, data) {
   if (win && !win.isDestroyed()) win.webContents.send(chan, data)
 }
@@ -89,6 +102,11 @@ function state() {
         h = hosts.get(n.route.key)
       return {
         key: n.route.key,
+        community: n.route.key === directory.COMMUNITY,
+        label:
+          n.route.key === directory.COMMUNITY
+            ? directory.NAME
+            : n.route.publicName,
         local: !!n.options,
         pool: c?.pool.report,
         port: h?.opts.port,
@@ -120,6 +138,7 @@ function load() {
     width: '1920',
   }
   networks = db.get('networks') || []
+  applyWindowTheme()
 }
 function save() {
   db.set('networks', networks)
@@ -144,6 +163,13 @@ function connect(n) {
         },
   )
   clients.set(key, c)
+  directory.attach(c, clients)
+  c.on('joinedPublic', () => {
+    if (clients.get(key) === c) save()
+  })
+  c.on('left', () => {
+    if (!hosts.has(key) && clients.get(key) === c) removeMembership(key, c)
+  })
   c.revision = identity.revision
   c.on('profile', (p, revision) => {
     if (clients.get(key) === c && revision > (identity.revision || 0)) {
@@ -186,6 +212,16 @@ function connect(n) {
 async function start(n) {
   if (n.options) {
     const h = new Host(db, n.options)
+    if (prefs.mode === 'standard')
+      directory.preparePrimary(
+        h,
+        () =>
+          'data:image/webp;base64,' +
+          fs.readFileSync(
+            path.join(__dirname, '../dist/community.webp'),
+            'base64',
+          ),
+      )
     try {
       await h.start()
     } catch (e) {
@@ -200,8 +236,33 @@ async function start(n) {
   }
   connect(n)
 }
+function addCommunity() {
+  // Disposable test profiles must never contact the real Community.
+  if (
+    !identity ||
+    isolated ||
+    customDir ||
+    prefs.mode !== 'standard' ||
+    prefs.internet === false
+  )
+    return
+  const route = directory.automatic(db, networks)
+  if (!route) return
+  const n = { route, internet: true }
+  networks.push(n)
+  save()
+  return n
+}
+function removeMembership(key, c) {
+  if (key === directory.COMMUNITY) db.set('communityLeft', true)
+  clients.delete(key)
+  networks = networks.filter((n) => n.route.key !== key)
+  save()
+  c.stop().catch(() => {})
+}
 async function init() {
   load()
+  addCommunity()
   for (const n of networks) await start(n)
   update()
 }
@@ -251,7 +312,12 @@ async function command(_event, op, a = {}) {
     case 'identity':
       check(!identity)
       identity = { seed: newSeed(), profile: profile(a) }
+      if (a.community === false) db.set('communityLeft', true)
       db.set('identity', identity)
+      {
+        const n = addCommunity()
+        if (n) connect(n)
+      }
       update()
       return state()
     case 'profile':
@@ -304,11 +370,38 @@ async function command(_event, op, a = {}) {
     case 'discover':
       check(prefs.mode === 'standard', 'LAN discovery disabled')
       return require('../core/discovery.cjs').discover()
+    case 'orderNetworks':
+      networks = require('../core/order.cjs').reorder(
+        networks,
+        a.id,
+        a.target,
+        a.after,
+        (n) => n.route.key,
+      )
+      save()
+      return
+    case 'directory':
+      check(
+        identity && prefs.mode === 'standard',
+        'Use Standard mode to browse public Networks',
+      )
+      return directory.browse(clients)
+    case 'joinPublic':
     case 'join': {
-      check(identity && networks.length < 32)
-      const route = parse(a.link.trim())
+      if (op === 'joinPublic')
+        check(
+          prefs.mode === 'standard' && !clients.has(a.key),
+          'Already joined or unavailable in this connection mode',
+        )
+      check(identity && networks.length < 32, 'Network limit reached')
+      const route =
+        op === 'joinPublic' ? directory.route(a.key) : parse(a.link.trim())
+      if (op === 'joinPublic' && typeof a.name === 'string')
+        route.publicName = a.name.slice(0, 48)
+      if (route.key === directory.COMMUNITY) db.del('communityLeft')
       const allow =
-        prefs.mode === 'standard' && !!(a.internet ?? prefs.internet)
+        prefs.mode === 'standard' &&
+        (op === 'joinPublic' || !!(a.internet ?? prefs.internet))
       if (prefs.mode === 'standard')
         check(
           route.hosts.length || allow,
@@ -329,8 +422,23 @@ async function command(_event, op, a = {}) {
       emit('state', state())
       return route.key
     }
+    case 'leaveNetwork': {
+      check(
+        c && !hosts.has(a.key) && c.meta?.owner !== c.me,
+        'Transfer ownership first',
+      )
+      check(!c.activeVoice, 'Leave the call first')
+      check(
+        c.status === 'Connected' && !c.delegate,
+        'Reconnect to the primary to leave',
+      )
+      await c.request('leave')
+      if (clients.get(a.key) === c) removeMembership(a.key, c)
+      return
+    }
     case 'forget': {
       const h = hosts.get(a.key)
+      if (a.key === directory.COMMUNITY) db.set('communityLeft', true)
       if (c?.pool.options && c.status === 'Connected' && !c.delegate)
         await c.request('withdraw').catch(() => {})
       await c?.stop()
@@ -384,7 +492,9 @@ async function command(_event, op, a = {}) {
       )
       if (next.internet !== prefs.internet)
         for (const n of networks) if (!n.options) delete n.internet
+      const themeChanged = prefs.theme !== next.theme
       prefs = next
+      if (themeChanged) applyWindowTheme()
       if (prefs.mode !== 'standard')
         for (const client of clients.values()) client.media.prune(true)
       db.set('prefs', prefs)
@@ -394,6 +504,10 @@ async function command(_event, op, a = {}) {
             await clients.get(n.route.key)?.stop()
             connect(n)
           }
+      if (reset) {
+        const added = addCommunity()
+        if (added) connect(added)
+      }
       update()
       return prefs
     }
@@ -600,12 +714,18 @@ async function launch() {
     decode(safeStorage.decryptString(fs.readFileSync(file))),
   )
   await init()
+  const overlay =
+    process.platform === 'win32' ? titleBarColors(prefs.theme) : null
   win = new BrowserWindow({
     width: 1260,
     height: 810,
     minWidth: 860,
     minHeight: 600,
-    backgroundColor: '#101217',
+    backgroundColor: overlay?.color || '#101217',
+    ...(overlay && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { ...overlay, height: 32 },
+    }),
     autoHideMenuBar: true,
     icon,
     title: 'gnode',

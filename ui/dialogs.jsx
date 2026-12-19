@@ -1,6 +1,8 @@
 import { Hosting } from './hosting'
 import { Devices } from './devices'
-import { NetworkIcon, PhotoPicker } from './photo'
+import { PhotoPicker } from './photo'
+import { Directory } from './directory'
+import { NetworkSettings } from './network-settings'
 import { RoleSelect, roleColor } from './roles'
 import { HostingGuide, NewConversation } from './direct'
 import { inviteInfo } from './invite-info'
@@ -62,16 +64,14 @@ export function Dialogs({
           ? data || { type: 'text' }
           : type === 'join'
             ? { link: data || '', internet: prefs.internet ?? true }
-            : type === 'network'
-              ? { name: m.name }
-              : type === 'invite'
-                ? {
-                    days: '7',
-                    uses: '10',
-                    internet: net.publicDht,
-                    bridge: net.bridge || '',
-                  }
-                : {},
+            : type === 'invite'
+              ? {
+                  days: '7',
+                  uses: '10',
+                  internet: net.publicDht,
+                  bridge: net.bridge || '',
+                }
+              : {},
   )
   const [tab, T] = useState('Profile'),
     [devices, dev] = useState([]),
@@ -82,7 +82,7 @@ export function Dialogs({
   const photoPicker = (
     <PhotoPicker
       name={v.name}
-      photo={v.photo ?? (type === 'network' ? m?.photo : '')}
+      photo={v.photo || ''}
       change={(photo) => update('photo', photo)}
       busy={preparing}
       onBusy={prepare}
@@ -179,6 +179,18 @@ export function Dialogs({
     </>
   )
   if (type === 'hosting') return <Hosting {...{ net, me, ask, prefs, close }} />
+  if (type === 'directory')
+    return (
+      <Modal title="Public Networks" close={close} wide>
+        <Directory
+          browse={() => api('directory')}
+          join={async (row) => {
+            choose(await api('joinPublic', row))
+            close()
+          }}
+        />
+      </Modal>
+    )
   if (type === 'add')
     return form(
       'Add a Network',
@@ -667,6 +679,17 @@ export function Dialogs({
             forum: 'Forum',
           })}
         {input('topic', 'Topic', { maxLength: 150 })}
+        {v.type !== 'voice' && (
+          <label>
+            Welcome message
+            <textarea
+              rows={4}
+              maxLength={1500}
+              value={v.welcome || ''}
+              onChange={(e) => update('welcome', e.target.value)}
+            />
+          </label>
+        )}
         {input('category', 'Category', { maxLength: 32 })}
         {input('slow', 'Slow mode in seconds', {
           type: 'number',
@@ -728,120 +751,22 @@ export function Dialogs({
       data.run,
       <p>This action takes effect immediately.</p>,
     )
-  if (type === 'role')
-    return form(
-      'Create role',
-      'Create role',
-      () =>
-        ask('customRole', {
-          name: v.name,
-          color: v.color || '#62ddff',
-          post: v.post,
-          voice: v.voice,
-        }),
-      <>
-        {input('name', 'Role name', { maxLength: 32, required: true })}
-        <label>
-          Color
-          <input
-            type="color"
-            value={v.color || '#62ddff'}
-            onChange={(e) => update('color', e.target.value)}
-          />
-        </label>
-        {check('post', 'Send messages and files')}
-        {check('voice', 'Join calls')}
-      </>,
-    )
   if (type === 'network')
-    return form(
-      'Network settings',
-      staff ? 'Save changes' : null,
-      () =>
-        v.photo === undefined
-          ? ask('rename', { name: v.name })
-          : ask('networkPhoto', { name: v.name, photo: v.photo }),
-      <>
-        {staff ? (
-          photoPicker
-        ) : (
-          <div className="line">
-            <NetworkIcon name={m.name} photo={m.photo} size={54} />
-            <strong>{m.name}</strong>
-          </div>
+    return (
+      <Modal title="Network settings" close={close} wide="network">
+        {m && (
+          <NetworkSettings
+            key={net.key}
+            {...{ net, m, me, close }}
+            request={ask}
+            hosting={() => open('hosting')}
+            invite={() => open('invite')}
+            copy={() => api('copy', { text: net.key })}
+            leave={() => api('leaveNetwork', { key: net.key })}
+            forget={() => api('forget', { key: net.key })}
+          />
         )}
-        {staff &&
-          input('name', 'Network name', { maxLength: 48, required: true })}
-        <div className="key">
-          <code>{net.key}</code>
-          <CopyButton text={net.key} />
-        </div>
-        <p>
-          {net.local
-            ? 'Hosted on this computer · TCP ' + net.port
-            : 'Remote host'}{' '}
-          · {net.status} {net.fault || ''}
-        </p>
-        {action('Network hosting', () => open('hosting'), <Network />)}
-        {Object.entries(m.bans || {}).map(([user, name]) => (
-          <div className="line between" key={user}>
-            {name}
-            {action('Unban', () => ask('unban', { user }))}
-          </div>
-        ))}
-        {owner && (
-          <>
-            <RoleSelect
-              self
-              roles={m.roles}
-              member={m.members[me]}
-              disabled={net.status !== 'Connected'}
-              onChange={safe((role) => ask('role', { user: me, role }))}
-            />
-            {action('Create role', () => open('role'))}
-            {Object.entries(m.roles || {}).map(([id, r]) => (
-              <div className="line between" key={id}>
-                <span style={{ color: r.color }}>{r.name}</span>
-                <Icon
-                  icon={Trash2}
-                  label="Remove role"
-                  onClick={() =>
-                    open('confirm', {
-                      label:
-                        'Delete role and give affected members read-only access?',
-                      run: () => ask('dropRole', { id }),
-                    })
-                  }
-                />
-              </div>
-            ))}
-          </>
-        )}
-        {staff && (
-          <details>
-            <summary>Audit log</summary>
-            {m.audit?.map((a, i) => (
-              <p key={i}>
-                {new Date(a.time).toLocaleString()} ·{' '}
-                {m.members[a.user]?.name || a.user.slice(0, 6)} · {a.op}{' '}
-                {a.target?.slice(0, 8)}
-              </p>
-            ))}
-          </details>
-        )}
-        {action(
-          net.local ? 'Delete hosted Network' : 'Forget this Network',
-          () =>
-            open('confirm', {
-              label: net.local
-                ? 'Stop hosting and delete local Network data?'
-                : 'Remove local history and disconnect?',
-              run: () => api('forget', { key: net.key }),
-            }),
-          null,
-          'danger',
-        )}
-      </>,
+      </Modal>
     )
   if (type === 'dmGuide')
     return (

@@ -1,0 +1,398 @@
+dialog.networkModal {
+  width: min(910px, 96vw);
+  background: var(--bg);
+  overflow: hidden;
+}
+.networkModal .dialogBody {
+  padding: 0;
+}
+.networkModal .dialogBody > .between {
+  padding: 13px 20px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.networkSettings {
+  --nsPane: var(--side, var(--base));
+  --nsWell: var(--panel, var(--surface));
+  --nsButton: var(--field, var(--tile));
+  --nsTint: var(--tint, #52dbff18);
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  height: min(660px, calc(90vh - 64px));
+  text-align: left;
+  font-size: 14px;
+}
+.nsSide {
+  background: var(--nsPane);
+  padding: 18px 12px;
+  overflow-y: auto;
+}
+.nsContent {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 26px 30px;
+}
+.nsContent,
+.nsStack,
+.nsTabs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.nsContent > *,
+.nsSide > * {
+  flex: none;
+  min-width: 0;
+}
+.nsTabs {
+  gap: 4px;
+}
+.nsIdentity,
+.nsBanner,
+.nsLine,
+.nsTools,
+.nsActions,
+.nsKey,
+.nsTools label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.nsIdentity > div,
+.nsLine > div,
+.nsLine h3,
+.nsTools label,
+.nsKey code {
+  flex: 1;
+  min-width: 0;
+}
+.nsIdentity {
+  padding: 2px 8px 18px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.networkSettings b,
+.networkSettings h3,
+.networkSettings small {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.45;
+}
+.networkSettings svg:not(.photoFrame svg) {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.networkSettings small,
+.networkSettings p {
+  color: var(--muted);
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.55;
+}
+.networkSettings p {
+  font-size: 14px;
+}
+.networkSettings h3 {
+  font:
+    800 21px Manrope,
+    Inter,
+    sans-serif;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.networkSettings h4 {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 4px 0 10px;
+}
+.networkSettings button:not(.photoPick, .photoRemove) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+  padding: 8px 12px;
+  min-height: 38px;
+  width: auto;
+  margin: 0;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.networkSettings
+  button:not(.primary, .photoPick, .photoRemove, .nsPerson, .nsTabs button) {
+  background: var(--nsButton);
+}
+.networkSettings button:not(:disabled):hover {
+  filter: brightness(1.13);
+}
+.networkSettings .nsTabs button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.nsTabs button small {
+  margin: 0 0 0 auto;
+  color: inherit;
+}
+.networkSettings .nsTabs button[aria-pressed='true'] {
+  background: var(--nsTint);
+  color: var(--accent);
+}
+.nsBanner {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  background:
+    linear-gradient(115deg, var(--nsTint), transparent), var(--nsWell);
+}
+.nsBanner small {
+  font-size: 13px;
+}
+.nsBlock,
+.nsList,
+.nsConfirm {
+  border-radius: 14px;
+  background: var(--nsWell);
+  border: 1px solid var(--line);
+}
+.nsList:empty {
+  display: none;
+}
+.nsBlock,
+.nsConfirm {
+  padding: 16px;
+}
+.nsBlock p {
+  margin: 12px 0;
+}
+.nsList > * + * {
+  border-top: 1px solid var(--line);
+}
+.nsList > .nsLine,
+.nsList summary.nsLine,
+.networkSettings button.nsPerson {
+  padding: 13px 15px;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.nsList > .nsLine {
+  cursor: default;
+}
+.nsList summary:hover,
+.nsPerson:hover,
+.networkSettings .nsPerson[aria-expanded='true'] {
+  background: var(--nsTint);
+}
+.nsKey {
+  margin-top: 14px;
+  gap: 6px;
+  background: var(--nsButton);
+  border-radius: 9px;
+  padding-left: 10px;
+}
+.networkSettings .nsKey code {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  padding: 0;
+}
+.nsInset {
+  padding: 0 15px 15px;
+  gap: 10px;
+}
+.nsActions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nsFace {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--nsTint);
+  color: var(--accent);
+  position: relative;
+  border-radius: 50%;
+  font-size: 16px;
+}
+.nsFace img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.nsFace i {
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  background: var(--muted);
+  border: 2px solid var(--nsWell);
+}
+.nsFace i[data-online='true'] {
+  background: #3bd8a5;
+}
+.nsSwatch {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background: var(--muted);
+  border-radius: 50%;
+}
+.nsPill {
+  max-width: 31%;
+  border-radius: 15px;
+  font-size: 12px;
+  padding: 4px 10px;
+  background: var(--nsButton);
+  overflow-wrap: anywhere;
+}
+.nsCrown {
+  color: #e3a132;
+}
+.networkSettings .nsRed,
+.networkSettings [role='alert'] {
+  color: #ff8894;
+}
+.light .networkSettings .nsRed,
+[data-theme='light'] .networkSettings .nsRed {
+  color: #aa2139;
+}
+.networkSettings .nsSave {
+  align-self: flex-end;
+}
+.networkSettings label {
+  margin: 0;
+  gap: 7px;
+}
+.networkSettings input:not([type='checkbox']),
+.networkSettings select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 5px 0 0;
+  height: 43px;
+  padding: 8px 12px;
+  background: var(--nsButton);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  color: inherit;
+}
+.networkSettings .nsTools input {
+  margin: 0;
+  padding-left: 36px;
+}
+.networkSettings .nsTools label {
+  position: relative;
+}
+.nsTools label svg {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+}
+.networkSettings .nsTools select {
+  max-width: 40%;
+  margin: 0;
+}
+.networkSettings .nsToggle {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+}
+.nsToggle input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--accent);
+}
+.networkSettings details > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.networkSettings details > summary.nsLine {
+  color: inherit;
+}
+@media (max-width: 700px) {
+  .networkSettings {
+    height: auto;
+    display: block;
+  }
+  .nsSide {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+    padding: 0 0 10px;
+  }
+  .nsIdentity {
+    display: none;
+  }
+  .nsTabs {
+    flex-direction: row;
+    overflow: auto;
+    scrollbar-width: none;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .networkSettings .nsTabs button {
+    white-space: nowrap;
+    width: auto;
+    font-size: 13px;
+    min-height: 44px;
+    flex: none;
+  }
+  .nsTabs button small {
+    display: none;
+  }
+  .nsContent {
+    padding: 8px 0;
+    overflow: visible;
+    gap: 14px;
+  }
+  .nsBanner,
+  .nsBlock,
+  .nsConfirm {
+    padding: 12px;
+  }
+  .networkSettings button.nsPerson,
+  .nsList > .nsLine,
+  .nsList summary.nsLine {
+    padding: 11px 9px;
+    gap: 8px;
+  }
+  .networkSettings h3 {
+    font-size: 19px;
+  }
+  .nsTools {
+    gap: 7px;
+  }
+  .nsTools input,
+  .nsTools select {
+    font-size: 13px;
+  }
+  .nsFace {
+    height: 32px;
+    width: 32px;
+  }
+  .nsPill {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .networkSettings .nsSave {
+    width: 100%;
+  }
+}

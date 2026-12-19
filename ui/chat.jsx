@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import Markdown from 'react-markdown'
+import { ChannelWelcome } from './channel-welcome'
 import gfm from 'remark-gfm'
 import {
   Hash,
@@ -190,7 +191,7 @@ export function Chat({
     api('messages', { key, room, limit, q, pins, saved, thread }).then((r) => {
       if (live) {
         set(r)
-        if (scroll)
+        if (scroll && (r.items.length || !channel?.welcome))
           requestAnimationFrame(() => {
             if (box.current) box.current.scrollTop = box.current.scrollHeight
           })
@@ -359,7 +360,10 @@ export function Chat({
             {total} {pins ? 'pinned' : saved ? 'saved' : 'matching'} messages
           </div>
         ) : (
-          total <= items.length && (
+          total <= items.length &&
+          (channel?.welcome && !dm ? (
+            <ChannelWelcome channel={channel} photo={m.photo} name={m.name} />
+          ) : (
             <div className="begin">
               <div className="channelMark">
                 {dm ? (
@@ -384,7 +388,7 @@ export function Chat({
                 </button>
               )}
             </div>
-          )
+          ))
         )}
         {items.map((x, i) => {
           const origin = sourceMeta(x)

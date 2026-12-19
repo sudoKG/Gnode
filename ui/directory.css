@@ -1,0 +1,83 @@
+.discover {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.discover .disIntro,
+.disLine,
+.disTools,
+.disTools label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.discover .disIntro {
+  padding: 16px;
+  border-radius: 15px;
+  background: var(--tint, var(--tile));
+  color: var(--accent, var(--cyan));
+}
+.disIntro svg {
+  flex: none;
+}
+.discover small,
+.discover p {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+.discover .disTools label,
+.disTools button {
+  background: var(--field, var(--tile));
+  border-radius: 10px;
+  padding: 0 12px;
+  color: var(--muted);
+  min-height: 44px;
+  margin: 0;
+}
+.disTools label {
+  flex: 1;
+}
+.discover .disTools input {
+  width: 100%;
+  background: none;
+  color: var(--fg, inherit);
+  border: none;
+  margin: 0;
+  padding: 0;
+  height: 40px;
+}
+.disCard {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--side, transparent);
+}
+.disLine > div {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.disLine button.secondary {
+  margin: 0;
+  width: auto;
+  min-height: 38px;
+  padding: 0 15px;
+  color: var(--accent, var(--cyan));
+}
+.disCard p {
+  margin: 12px 0;
+}
+.disCard .primary {
+  width: 100%;
+}
+.discover .disTools button:hover {
+  color: var(--accent, var(--cyan));
+}
+.discover [role='alert'] {
+  color: inherit;
+}

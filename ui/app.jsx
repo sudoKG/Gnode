@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { Component, useState, useEffect, useRef } from 'react'
 import {
   Hash,
+  Compass,
   Volume2,
   ChevronDown,
   Plus,
@@ -43,6 +44,8 @@ import {
 } from './direct'
 import { Chat } from './chat'
 import './style.css'
+import { communityPhoto } from './directory'
+import { useReorder, channelGroups } from './reorder'
 const icons = {
   text: Hash,
   voice: Volume2,
@@ -167,6 +170,24 @@ function App() {
   useEffect(() => {
     if (s) document.title = 'gnode'
   }, [!!s])
+  const groups = channelGroups(m?.channels || [])
+  const networkDrag = useReorder(
+    'network',
+    s?.networks.map((n) => n.key) || [],
+    safe(async (data) => {
+      K(net.key)
+      await api('orderNetworks', data)
+    }),
+    me,
+  )
+  const channelDrag = useReorder(
+    'channel',
+    groups.flatMap(([, list]) => list.map((c) => c.id)),
+    staff && net.status === 'Connected'
+      ? safe((data) => ask('moveChannel', data))
+      : null,
+    net?.key,
+  )
   if (!s) return <div className="loading">Opening gnode… {toast}</div>
   const Header = dm ? Lock : icons[channel?.type] || Hash
   const dmCount = Object.entries(unread).reduce(
@@ -201,6 +222,10 @@ function App() {
       }
       style={{ '--text': (prefs.size || 15) + 'px' }}
     >
+      <div className="windowTitle" aria-hidden="true">
+        <img src="icon.png" alt="" draggable={false} />
+        gnode
+      </div>
       {!net ? (
         <Welcome
           profile={s.profile}
@@ -239,25 +264,30 @@ function App() {
                   'network ' + (!inInbox && n === net ? 'current' : '')
                 }
                 key={n.key}
-                title={n.meta?.name || n.key}
-                aria-label={n.meta?.name || n.key}
+                {...networkDrag(n.key)}
+                title={n.meta?.name || n.label || n.key}
+                aria-label={n.meta?.name || n.label || n.key}
                 onClick={() => choose(n.key)}
               >
-                {n.meta?.photo ? (
-                  <NetworkIcon
-                    photo={n.meta.photo}
-                    name={n.meta.name}
-                    size={46}
-                  />
-                ) : (
-                  n.meta?.name.slice(0, 2).toUpperCase() || '…'
-                )}
+                <NetworkIcon
+                  name={n.meta?.name || n.label}
+                  photo={
+                    n.meta?.photo ||
+                    (!n.meta && n.community ? communityPhoto : null)
+                  }
+                  size={46}
+                />
                 {Object.keys(unread).some(
                   (k) => k.startsWith(n.key) && unread[k],
                 ) && <i />}
               </button>
             ))}
             <Icon icon={Plus} label="Add Network" onClick={() => open('add')} />
+            <Icon
+              icon={Compass}
+              label="Discover public Networks"
+              onClick={() => open('directory')}
+            />
           </nav>
           <aside className="side">
             {inInbox ? (
@@ -287,7 +317,7 @@ function App() {
                     <NetworkIcon photo={m.photo} name={m.name} size={30} />
                   )}
                   <strong className="grow" style={{ textAlign: 'left' }}>
-                    {m?.name || 'Network'}
+                    {m?.name || net.label || 'Network'}
                   </strong>
                   <ChevronDown size={18} />
                 </button>
@@ -341,17 +371,7 @@ function App() {
                           ))}
                         </>
                       )}
-                      {[
-                        ...new Set(
-                          m.channels.map(
-                            (c) =>
-                              c.category ||
-                              (c.type === 'voice'
-                                ? 'Voice channels'
-                                : 'Text channels'),
-                          ),
-                        ),
-                      ].map((cat) => (
+                      {groups.map(([cat, group]) => (
                         <section key={cat}>
                           <div className="group">
                             {cat}
@@ -376,56 +396,49 @@ function App() {
                               />
                             )}
                           </div>
-                          {m.channels
-                            .filter(
-                              (c) =>
-                                (c.category ||
-                                  (c.type === 'voice'
-                                    ? 'Voice channels'
-                                    : 'Text channels')) === cat,
-                            )
-                            .map((c) => {
-                              const IconC = c.private ? Lock : icons[c.type]
-                              return (
-                                <div key={c.id}>
-                                  <div
-                                    className={
-                                      'row channel ' +
-                                      (c.id === active ? 'selected' : '')
+                          {group.map((c) => {
+                            const IconC = c.private ? Lock : icons[c.type]
+                            return (
+                              <div key={c.id}>
+                                <div
+                                  {...channelDrag(c.id)}
+                                  className={
+                                    'row channel ' +
+                                    (c.id === active ? 'selected' : '')
+                                  }
+                                  onContextMenu={(e) => {
+                                    if (staff) {
+                                      e.preventDefault()
+                                      open('channel', c)
                                     }
-                                    onContextMenu={(e) => {
-                                      if (staff) {
-                                        e.preventDefault()
-                                        open('channel', c)
-                                      }
-                                    }}
+                                  }}
+                                >
+                                  <button
+                                    className="room"
+                                    onClick={safe(() => {
+                                      R(c.id)
+                                      if (c.type === 'voice' && !call)
+                                        startCall(c.id)
+                                    })}
                                   >
-                                    <button
-                                      className="room"
-                                      onClick={safe(() => {
-                                        R(c.id)
-                                        if (c.type === 'voice' && !call)
-                                          startCall(c.id)
-                                      })}
-                                    >
-                                      <IconC />
-                                      <span>{c.name}</span>
-                                      {count(c.id) && <b>{count(c.id)}</b>}
-                                    </button>
-                                    {staff && (
-                                      <Icon
-                                        icon={Settings2}
-                                        label={'Edit ' + c.name}
-                                        onClick={() => open('channel', c)}
-                                      />
-                                    )}
-                                  </div>
-                                  {entries
-                                    .filter(([, p]) => p.voice === c.id)
-                                    .map(personRow)}
+                                    <IconC />
+                                    <span>{c.name}</span>
+                                    {count(c.id) && <b>{count(c.id)}</b>}
+                                  </button>
+                                  {staff && (
+                                    <Icon
+                                      icon={Settings2}
+                                      label={'Edit ' + c.name}
+                                      onClick={() => open('channel', c)}
+                                    />
+                                  )}
                                 </div>
-                              )
-                            })}
+                                {entries
+                                  .filter(([, p]) => p.voice === c.id)
+                                  .map(personRow)}
+                              </div>
+                            )
+                          })}
                         </section>
                       ))}
                     </>

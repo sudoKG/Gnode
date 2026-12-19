@@ -2,6 +2,8 @@ import { createRoot } from 'react-dom/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
+  Compass,
+  GripVertical,
   ArrowRight,
   ScanLine,
   Link2,
@@ -31,6 +33,7 @@ import {
 } from 'lucide-react'
 import { Avatar, SettingsScreen, presenceNames, defaults } from './settings'
 import { NetworkIcon, PhotoPicker } from '../ui/photo'
+import { ChannelWelcome } from '../ui/channel-welcome'
 import { RoleSelect, roleColor } from '../ui/roles'
 import {
   InboxList,
@@ -47,6 +50,9 @@ import { UnreadDMs } from '../ui/direct'
 import { inviteInfo } from '../ui/invite-info'
 import './style.css'
 import './navigation.css'
+import { Directory, communityPhoto } from '../ui/directory'
+import { NetworkSettings } from '../ui/network-settings'
+import { useReorder, channelGroups } from '../ui/reorder'
 const waiting = new Map()
 let seq = 0
 function ask(op, data = {}) {
@@ -169,6 +175,7 @@ function App() {
     [name, N] = useState(''),
     [link, L] = useState(''),
     [allow, allowInternet] = useState(true),
+    [community, setCommunity] = useState(true),
     [remote, setRemote] = useState(false),
     [bridge, setBridge] = useState(''),
     [network, T] = useState(''),
@@ -256,7 +263,7 @@ function App() {
         const promise = waiting.get(id)
         waiting.delete(id)
         if (d.failed) promise?.reject(Error(d.notice))
-        else promise?.resolve()
+        else promise?.resolve(d.result)
       }
     }
     Phone.send('{"op":"refresh"}')
@@ -307,9 +314,12 @@ function App() {
   const draft = drafts[current] || ''
   const who = (id) => people.find((x) => x.id === id)?.name || 'Former member'
   const dmTitle = (id) => dmName(s.inbox, id, me)
-  const title = room?.startsWith('dm:')
-    ? dmTitle(room)
-    : channels.find((x) => x.id === room)?.name
+  const selectedChannel = channels.find((x) => x.id === room)
+  const announcement =
+    selectedChannel?.type === 'announcement' &&
+    me !== s.ownerId &&
+    people.find((p) => p.id === me)?.role !== 'admin'
+  const title = room?.startsWith('dm:') ? dmTitle(room) : selectedChannel?.name
   const connected = s.status === 'Connected'
   const rooms = [
     ...new Set(
@@ -420,8 +430,8 @@ function App() {
     if (before.current) {
       el.scrollTop += el.scrollHeight - before.current
       before.current = 0
-    } else if (pin.current || last?.author === me)
-      el.scrollTop = el.scrollHeight
+    } else if (!messages.length && selectedChannel?.welcome) el.scrollTop = 0
+    else if (pin.current || last?.author === me) el.scrollTop = el.scrollHeight
   }, [current, last?.id, last?.pending, messages.length])
   const doIt = async (op, args = {}, next) => {
     if (busy) return
@@ -452,6 +462,21 @@ function App() {
       <ArrowRight />
     </button>
   )
+  const groups = channelGroups(s.allChannels || [])
+  const networkDrag = useReorder(
+    'network',
+    networks.map((n) => n.key),
+    (data) => doIt('orderNetworks', data),
+    panel,
+  )
+  const channelDrag = useReorder(
+    'channel',
+    groups.flatMap(([, list]) => list.map((c) => c.id)),
+    s.canEditPhoto && connected
+      ? (data) => doIt('manage', { action: 'moveChannel', args: data })
+      : null,
+    panel + key,
+  )
   const add = (
     <div className="stack">
       <button className="primary" onClick={scan}>
@@ -471,6 +496,10 @@ function App() {
       >
         <Plus />
         Create a Network
+      </button>
+      <button className="plain" onClick={() => P('directory')}>
+        <Compass />
+        Discover public Networks
       </button>
     </div>
   )
@@ -524,7 +553,6 @@ function App() {
           <br />
           own Network.
         </h1>
-        <p>Create a new account or use the one on your other device.</p>
         <label>
           Display name
           <input
@@ -534,9 +562,18 @@ function App() {
             onChange={(e) => N(e.target.value)}
           />
         </label>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={community}
+            onChange={(e) => setCommunity(e.target.checked)}
+          />
+          Join Gnode Community over the Internet. Members see your profile. You
+          can leave anytime.
+        </label>
         {primary(
           'Create identity',
-          () => doIt('identity', { name }),
+          () => doIt('identity', { name, community }),
           !name.trim(),
         )}
         <button className="plain" onClick={() => P('devices')}>
@@ -724,7 +761,62 @@ function App() {
     doIt(op, { key: msg.source || key, room, uid: msg.id, ...args }, close)
   const summary = (msg) =>
     msg?.text || msg?.file || (msg?.poll ? 'Poll' : 'Message unavailable')
+  if (panel === 'networkSettings' && s.network)
+    return (
+      <div
+        className="settingsScreen"
+        role="dialog"
+        aria-label="Network settings"
+      >
+        <div className="bar">
+          <h2>Network settings</h2>
+          <button aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        <NetworkSettings
+          key={key}
+          net={{
+            key,
+            status: s.status,
+            local: s.local,
+            community: s.community,
+          }}
+          me={me}
+          close={close}
+          m={{
+            name: s.network,
+            photo: selectedNetwork?.photo,
+            owner: s.ownerId,
+            roles,
+            channels: s.allChannels,
+            members: Object.fromEntries(people.map((p) => [p.id, p])),
+            listed: s.listed,
+            internet: s.publicDhtEnabled,
+            standby: s.standby,
+            ...s.adminData,
+          }}
+          request={(action, args) => ask('manage', { key, action, args })}
+          hosting={() => P('hosting')}
+          invite={() => doIt('invite')}
+          copy={() => Phone.copy(key)}
+          leave={() => ask('leaveNetwork', { key })}
+          calling={!!call}
+        />
+        {toastNode}
+      </div>
+    )
   const panels = {
+    directory: [
+      'Public Networks',
+      <Directory
+        browse={() => ask('directory')}
+        join={async (row) => {
+          await ask('joinPublic', row)
+          close()
+        }}
+      />,
+    ],
     inbox: [
       'Direct messages',
       <InboxList
@@ -1210,19 +1302,37 @@ function App() {
     menu: [
       s.network || 'Networks',
       <>
-        <label>Text channels</label>
-        {channels.map((x) => (
-          <button
-            className={'row ' + (room === x.id ? 'chosen' : '')}
-            key={x.id}
-            onClick={() => select(x.id)}
-          >
-            <Hash />
-            {x.name}
-          </button>
+        {groups.map(([name, list]) => (
+          <div key={name}>
+            <label>{name}</label>
+            {list.map((x) => (
+              <div className="sortChannel" key={x.id} {...channelDrag(x.id)}>
+                {x.type === 'voice' ? (
+                  voiceRow(x.id)
+                ) : (
+                  <button
+                    className={'row ' + (room === x.id ? 'chosen' : '')}
+                    onClick={() => select(x.id)}
+                  >
+                    <Hash />
+                    {x.name}
+                  </button>
+                )}
+                {s.canEditPhoto && connected && s.allChannels.length > 1 && (
+                  <span className="channelGrip" title="Drag channel">
+                    <GripVertical />
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
         ))}
-        {!!voiceChannels.length && <label>Voice &amp; video</label>}
-        {voiceChannels.map((x) => voiceRow(x.id))}
+        {s.network && (
+          <button className="row" onClick={() => P('networkSettings')}>
+            <Settings />
+            Network settings
+          </button>
+        )}
         <div className="drawerDivider" />
         {s.canEditPhoto && (
           <button
@@ -1306,7 +1416,11 @@ function App() {
               className="network"
               onClick={() => P(dm ? 'inbox' : 'menu')}
             >
-              <b>{dm ? title : s.network || 'Joining Network'}</b>
+              <b>
+                {dm
+                  ? title
+                  : s.network || selectedNetwork?.name || 'Joining Network'}
+              </b>
               <span>
                 {room?.startsWith('dm:') ? <LockKeyhole /> : <Hash />}
                 {dm ? 'Direct messages' : title || 'Connecting'}
@@ -1428,6 +1542,12 @@ function App() {
                   >
                     Earlier messages
                   </button>
+                ) : selectedChannel?.welcome ? (
+                  <ChannelWelcome
+                    channel={selectedChannel}
+                    photo={selectedNetwork?.photo}
+                    name={s.network}
+                  />
                 ) : (
                   <div className="intro">
                     <span className="big">
@@ -1559,7 +1679,12 @@ function App() {
                   </button>
                 </div>
               )}
-              {room && (!dm || dmRoute?.writable) && (
+              {announcement && (
+                <p className="announcementNotice">
+                  Only admins can post in this channel.
+                </p>
+              )}
+              {room && !announcement && (!dm || dmRoute?.writable) && (
                 <form onSubmit={submit}>
                   <input
                     ref={composer}
@@ -1603,7 +1728,9 @@ function App() {
             aria-label={panels[panel][0]}
             onClick={(e) => e.stopPropagation()}
             onTouchStart={(e) => {
-              swipe.current = e.touches[0]
+              swipe.current = e.target.closest('[data-sort]')
+                ? null
+                : e.touches[0]
             }}
             onTouchEnd={(e) => {
               if (!drawer || !swipe.current) return
@@ -1640,6 +1767,7 @@ function App() {
                 {networks.map((n) => (
                   <button
                     key={n.key}
+                    {...networkDrag(n.key)}
                     aria-label={n.name}
                     title={n.name}
                     aria-current={
@@ -1651,7 +1779,14 @@ function App() {
                       )
                     }
                   >
-                    <NetworkIcon name={n.name} photo={n.photo} size={46} />
+                    <NetworkIcon
+                      name={n.name}
+                      photo={
+                        n.photo ||
+                        (n.community && !n.joined ? communityPhoto : null)
+                      }
+                      size={46}
+                    />
                   </button>
                 ))}
                 <button
@@ -1660,6 +1795,13 @@ function App() {
                   onClick={() => P('add')}
                 >
                   <Plus />
+                </button>
+                <button
+                  className="addBubble"
+                  aria-label="Discover public Networks"
+                  onClick={() => P('directory')}
+                >
+                  <Compass />
                 </button>
               </nav>
             )}

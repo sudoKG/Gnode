@@ -22,11 +22,23 @@ async function start() {
       peer = new Peer(
         new Store(path.join(process.argv[2], 'vault'), secret),
         send,
+        true,
       )
       await peer.start()
       continue
     }
     const request = JSON.parse(line)
+    // Directory scans can take several seconds. Keep call signaling responsive.
+    if (request.op === 'directory') {
+      const clients = peer.clients
+      peer
+        .run(request)
+        .then((result) => {
+          if (clients === peer.clients) send({ ok: request.rid, result })
+        })
+        .catch((e) => send({ failed: request.rid, notice: e.message }))
+      continue
+    }
     try {
       await peer.run(request)
       send({ ok: request.rid })
