@@ -99,7 +99,15 @@ class Standby extends Host {
     }
     if (r.op === 'profile') return
     check(
-      ['voice', 'typing', 'post', 'merge'].includes(r.op),
+      [
+        'voice',
+        'typing',
+        'post',
+        'merge',
+        'browse',
+        'results',
+        'contribute',
+      ].includes(r.op),
       'Administration needs the primary host',
     )
     return super.handle(s, r)

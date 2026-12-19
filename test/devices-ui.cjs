@@ -40,8 +40,11 @@ async function run() {
     await b.exposeFunction('postMessageToGnode', async (json) => {
       const req = JSON.parse(json)
       try {
-        await peer.run(req)
-        await toPhone({ ok: req.rid })
+        const result = await peer.run(req)
+        await toPhone({
+          ok: req.rid,
+          result: req.op === 'directory' ? result : undefined,
+        })
       } catch (e) {
         errors.push(e.message)
         await toPhone({ failed: req.rid, notice: e.message })

@@ -1,8 +1,10 @@
-# Release boundaries • 0.4.6
+# Release boundaries • 0.4.7
 
 This is a functional test release. It does not meet the production or full feature-parity criteria in the original brief. The inventory in FEATURE_PARITY.md lists individual gaps. A tested subset does not establish production security, uptime or scale.
 
 ## Trust and connectivity
+
+- Community uses the same limits as other Networks, with 96 member accounts and 80 concurrent connections. A device can hold 32 Networks. Directory searches are limited to 160 results. Some hosts or connections may be offline, incompatible or too slow to respond. Public results can briefly outlive a listing, but the primary checks access again when someone joins.
 
 - Each Network retains one membership authority. [Member hosting](MEMBER_HOSTING.md) offers automatic handoff and return for existing members in Standard mode. New joins and administration require the primary. Volunteers need an unexpired signed list and reachable routes. Offline permissions may be stale for up to seven days. Separate groups may use different hosts. Asynchronous replication can lose recent messages. There is no distributed consensus. The separate CLI pairing option remains one-way. Role transfers leave the host machine and Network secret in place.
 - Messages and files are encrypted for listed recipients. Linked devices share a private key. No forward-secret message ratchet, audited group protocol, per-device revocation, hardware token support or verified key-change flow. Restoring a backup also clones hosting secrets. Use **Linked devices** for simultaneous use.

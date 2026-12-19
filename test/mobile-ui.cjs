@@ -30,8 +30,11 @@ async function test() {
     await page.exposeFunction('postMessageToGnode', async (json) => {
       const req = JSON.parse(json)
       try {
-        await peer.run(req)
-        await send({ ok: req.rid })
+        const result = await peer.run(req)
+        await send({
+          ok: req.rid,
+          result: req.op === 'directory' ? result : undefined,
+        })
       } catch (e) {
         errors.push(e.message)
         await send({ failed: req.rid, notice: e.message })
@@ -59,6 +62,10 @@ async function test() {
     }
     await page.getByLabel('Display name').fill('Phone')
     await click('Create identity')
+    await click('Discover public Networks')
+    await page.locator('.disCard').getByText('Gnode Community').waitFor()
+    await page.screenshot({ path: 'test-output/mobile-directory.png' })
+    await click('Close')
     await click('Settings')
     await click('Profile')
     await photo()
@@ -89,6 +96,11 @@ async function test() {
     await click('Close')
     await click('Networks')
     await page.locator('.left .drawerFoot img').waitFor()
+    await click('Network settings')
+    await click('Audit log')
+    await page.screenshot({ path: 'test-output/mobile-audit.png' })
+    await click('Close')
+    await click('Networks')
     await click('Network photo')
     await click('Remove')
     await click('Save changes')
@@ -160,6 +172,14 @@ async function test() {
       .first()
       .waitFor({ state: 'detached' })
     const c = [...peer.clients.values()][0]
+    await c.request('channel', {
+      id: c.meta.channels[0].id,
+      channel: { ...c.meta.channels[0], welcome: 'Welcome to Gnode!' },
+    })
+    await page
+      .locator('.channelWelcome')
+      .getByText('Welcome to Gnode!')
+      .waitFor()
     c.post(c.meta.channels[0].id, { text: 'Dinner', poll: ['Tacos', 'Sushi'] })
     await page.locator('.pollOption').first().click()
     await page.locator('.pollOption[aria-pressed=true]').waitFor()
@@ -208,6 +228,35 @@ async function test() {
     await page.locator('.bar').getByText('Mobile chat').waitFor()
     await page.locator('.drawerBody').getByText('Lounge').waitFor()
     await page.screenshot({ path: 'test-output/mobile-rail.png' })
+    const touch = await page.context().newCDPSession(page)
+    const touchDrag = async (from, to, hold) => {
+      const a = await from.boundingBox(),
+        b = await to.boundingBox()
+      const point = (type, x, y) =>
+        touch.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+        })
+      await point('touchStart', a.x + a.width / 2, a.y + a.height / 2)
+      if (hold) await page.waitForTimeout(410)
+      await point('touchMove', b.x + b.width / 2, b.y + b.height - 6)
+      await point('touchEnd')
+    }
+    const bubbles = page.locator('.mobileRail [data-sort=network]')
+    await touchDrag(bubbles.first(), bubbles.last(), true)
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.mobileRail [data-sort=network]')?.title ===
+        'Quiet room',
+    )
+    assert.equal(peer.db.get('routes')[0].key, second.key)
+    const grips = page.locator('.channelGrip')
+    await touchDrag(grips.first(), grips.last(), false)
+    await page.waitForFunction(() =>
+      document.querySelector('.sortChannel')?.innerText.includes('Lounge'),
+    )
+    await touch.detach()
+    console.log('PASS touch drag on Network bubbles and channel grips')
     await page.locator('.mobileRail .dmBubble').click()
     await page.locator('.dmList .dmItem').click()
     await page.locator('.dmPaths').getByText('Quiet room').click()

@@ -111,6 +111,7 @@ class Client extends EventEmitter {
         rid: token(),
         ...(host ? {} : this.profileData()),
         code: host ? undefined : this.route.code,
+        publicJoin: host ? undefined : this.route.publicJoin,
         network: this.key,
         minVersion: this.pool.proof?.data.version || 0,
         after: host ? this.afterByPeer[key] || 0 : this.after,
@@ -137,6 +138,12 @@ class Client extends EventEmitter {
           this.db.del('proof:' + this.key)
           this.closed = true
           this.update('Denied', String(r.reject))
+          if (
+            r.left === true ||
+            (this.route.publicJoin === 'auto' &&
+              r.reject === 'Membership ended')
+          )
+            this.emit('left')
           s.destroy()
           return
         }
@@ -163,6 +170,7 @@ class Client extends EventEmitter {
           verified = true
           this.emit('change')
         } else if (!verified) return s.destroy()
+        else if (r.browse) this.emit('browse', r.browse)
         else if (r.media) this.media.receive(r)
         else if (r.copy) this.pool.receive(r.copy, host)
         else if (r.copied) this.pool.copied(host)
@@ -178,6 +186,10 @@ class Client extends EventEmitter {
                 ? 'Tor'
                 : 'TCP'
           this.update('Connected')
+          if (!host && this.route.publicJoin) {
+            delete this.route.publicJoin
+            this.emit('joinedPublic')
+          }
           this.pool.connected(host, target)
           this.flush()
         } else if (r.item) {

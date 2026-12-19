@@ -1,0 +1,62 @@
+.channelWelcome {
+  max-width: 700px;
+  margin: 20px 24px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background:
+    linear-gradient(145deg, var(--tint, #52dbff10), transparent 55%),
+    var(--panel, var(--surface));
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.channelWelcome .welcomeSource {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.welcomeSource > span:last-child {
+  font-weight: 650;
+  background: var(--tint, #52dbff18);
+  color: var(--accent);
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.channelWelcome h2 {
+  font:
+    800 22px Manrope,
+    Inter,
+    sans-serif;
+  letter-spacing: -0.03em;
+  margin: 16px 0 0;
+}
+.channelWelcome p {
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  color: inherit;
+  margin: 12px 0 0;
+}
+.announcementNotice {
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+  padding: 10px;
+  margin: 0;
+}
+.networkSettings textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.5;
+}
+@media (max-width: 700px) {
+  .channelWelcome {
+    margin: 8px 0;
+    padding: 14px;
+  }
+  .channelWelcome p {
+    font-size: 14px;
+  }
+}

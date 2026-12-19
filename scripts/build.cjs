@@ -4,6 +4,7 @@ async function build() {
   fs.mkdirSync('dist', { recursive: true })
   const mark = fs.readFileSync('assets/mark.svg')
   fs.copyFileSync('assets/mark.svg', 'dist/mark.svg')
+  fs.copyFileSync('assets/community.webp', 'dist/community.webp')
   const tile = Buffer.from(
     '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" rx="128" fill="#111a24"/><g transform="translate(48 48) scale(4.16)">' +
       mark.toString().replace(/<svg[^>]+>|<\/svg>/g, '') +
@@ -24,6 +25,7 @@ async function build() {
     )
   await require('esbuild').build({
     entryPoints: ['ui/app.jsx'],
+    loader: { '.webp': 'dataurl' },
     external: ['*.woff2'],
     bundle: true,
     outfile: 'dist/app.js',

@@ -1,6 +1,10 @@
-# Test record • 2026-12-15
+# Test record • 2026-12-19
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
+
+## 0.4.7 • Community and public Networks
+
+All 33 Node tests passed, including the isolated HyperDHT discovery and join test, membership opt-out, channel ordering and read-only Community welcome for new members. Packaged desktop UI, upgrade, linked-device, member-hosting and Android browser UI tests passed. The mobile test uses the built UI with a local peer, a simulated touch screen and a test vault. It covers long-press Network dragging and touch channel grips. It does not verify a physical Android handset or a separate carrier.
 
 ## 0.4.6 • Device linking and unread DMs
 

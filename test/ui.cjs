@@ -70,11 +70,46 @@ async function send(p, text) {
   await input.fill(text)
   await input.press('Enter')
 }
+async function checkWindowTheme(page) {
+  if (process.platform !== 'win32') return
+  for (const theme of ['light', 'contrast', 'dark']) {
+    await click(page, 'Settings')
+    await click(page, 'Appearance')
+    await page
+      .getByRole('combobox', { name: 'Theme', exact: true })
+      .selectOption(theme)
+    await click(page, 'Save changes')
+    await page.locator('.shell.' + theme).waitFor()
+    const bar = await page.evaluate(() => {
+      const title = document.querySelector('.windowTitle')
+      const rect = navigator.windowControlsOverlay.getTitlebarAreaRect()
+      const box = document.querySelector('.workspace').getBoundingClientRect()
+      return {
+        draggable: getComputedStyle(title).appRegion === 'drag',
+        matches:
+          getComputedStyle(title).backgroundColor ===
+          getComputedStyle(document.querySelector('.side')).backgroundColor,
+        fits:
+          rect.height > 0 &&
+          title.offsetWidth === rect.width &&
+          box.top === rect.bottom &&
+          box.bottom === innerHeight,
+      }
+    })
+    assert.deepEqual(bar, { draggable: true, matches: true, fits: true })
+  }
+  console.log('PASS Windows title bar colors, drag region and layout')
+}
 async function test() {
   const a = await setup('River')
   await click(a, 'Create Network')
   await a.getByLabel('Network name').fill('Night Shift')
   await click(a, 'Create Network')
+  await checkWindowTheme(a)
+  await click(a, 'Discover public Networks')
+  await a.locator('.disCard').getByText('Gnode Community').waitFor()
+  await a.screenshot({ path: 'test-output/public.png' })
+  await click(a, 'Close')
   await click(a, 'Invite people')
   await click(a, 'Generate invite')
   const link = await a.getByLabel('Invite link', { exact: true }).inputValue()
@@ -87,10 +122,11 @@ async function test() {
   await a.locator('.networkTitle').click()
   await a.locator('.photoPicker input').setInputFiles('dist/icon.png')
   await a.locator('.photoPicker img').waitFor()
+  await a.screenshot({ path: 'test-output/overview.png' })
   await click(a, 'Save changes')
   await b.locator('.networkTitle img').waitFor()
   await b.locator('.networkTitle').click()
-  await b.locator('dialog .netIcon img').waitFor()
+  await b.locator('dialog .netIcon img').first().waitFor()
   assert.equal(await b.locator('.photoPicker').count(), 0)
   await click(b, 'Close')
   await a.locator('.networkTitle').click()
@@ -101,10 +137,21 @@ async function test() {
   await send(a, 'Hello from River')
   await b.getByText('Hello from River').waitFor()
   await a.locator('.networkTitle').click()
+  await click(a, 'Members')
+  await a.locator('.nsPerson').filter({ hasText: 'Sky' }).click()
+  await a.screenshot({ path: 'test-output/members.png' })
+  await click(a, 'Bans')
+  await a.getByText(/No accounts are banned/).waitFor()
+  await click(a, 'Invites')
+  await click(a, 'Audit log')
+  await a.screenshot({ path: 'test-output/audit.png' })
+  await click(a, 'Roles')
   await click(a, 'Create role')
   await a.getByLabel('Role name').fill('Violet')
   await a.getByLabel('Color', { exact: true }).fill('#9955cc')
   await click(a, 'Create role')
+  await a.locator('.nsList').getByText('Violet').waitFor()
+  await click(a, 'Close')
   await a.locator('article .by button').first().click()
   await a.getByLabel('Your role').selectOption({ label: 'Violet' })
   await click(a, 'Close')
@@ -125,6 +172,7 @@ async function test() {
     'rgb(153, 85, 204)',
   )
   await a.locator('.networkTitle').click()
+  await click(a, 'Roles')
   await a.getByLabel('Your role').selectOption('member')
   await click(a, 'Close')
   await b.waitForFunction(
@@ -164,12 +212,32 @@ async function test() {
   console.log('PASS identities, create, invite, join, chat and attachment')
   await click(a, 'Add channel to Text channels')
   await a.getByLabel('Channel name').fill('studio')
+  await a.getByLabel('Welcome message').fill('Welcome to the studio!')
   await click(a, 'Create channel')
+  await a
+    .locator('.channelWelcome')
+    .getByText('Welcome to the studio!')
+    .waitFor()
   await b.getByText('studio', { exact: true }).waitFor()
   await click(a, 'Edit studio')
   await a.getByLabel('Channel name').fill('workshop')
   await click(a, 'Save channel')
   await b.getByText('workshop', { exact: true }).waitFor()
+  const drag = async (source, target) => {
+    const box = await target.boundingBox()
+    await source.hover()
+    await a.mouse.down()
+    await a.mouse.move(box.x + box.width / 2, box.y + box.height - 4, {
+      steps: 10,
+    })
+    await a.mouse.up()
+  }
+  await drag(btn(a, 'workshop'), btn(a, 'Lounge'))
+  await b.waitForFunction(() =>
+    document
+      .querySelectorAll('.channel .room')[2]
+      ?.textContent.includes('workshop'),
+  )
   await click(a, 'Edit workshop')
   await click(a, 'Delete')
   await click(a, 'Confirm')
@@ -290,6 +358,21 @@ async function test() {
   await a.locator('nav').getByRole('button', { name: 'Night Shift' }).click()
   await a.locator('.dmList').waitFor({ state: 'detached' })
   assert.equal(await a.locator('.unreadDM').count(), 0)
+  const rail = a.locator('nav .network')
+  await drag(rail.first(), rail.last())
+  await a.waitForFunction(
+    () => document.querySelector('nav .network')?.title === 'Second Network',
+  )
+  assert.equal(
+    await a.locator('.networkTitle strong').innerText(),
+    'Night Shift',
+  )
+  await apps[0].close()
+  const ordered = await launch('River')
+  await ordered.waitForFunction(
+    () => document.querySelector('nav .network')?.title === 'Second Network',
+  )
+  console.log('PASS desktop channel drag and saved Network order on restart')
   console.log(
     'PASS two desktop Networks, one conversation, hosting guide and route change',
   )

@@ -1,7 +1,16 @@
 # Changelog
 
+## 0.4.7 • Community, discovery and Network settings
+
+- Join Gnode Community by default, leave and rejoin through the compass.
+- Read the welcome in the Community announcement channel. Admins can edit channel introductions under Network settings → Channels.
+- Discover owner-listed Networks via online members of shared Networks. Public joining uses the Network key and Internet discovery.
+- Manage profiles, access, members, roles, invites, channels, bans and audit events on Windows and Android. Owners can edit existing custom roles.
+- Drag Network bubbles to set your local order. Administrators can drag channels between categories without changing their type or permissions.
+
 ## 0.4.6 • Linked devices and unread DMs
 
+- The Windows title bar and window controls follow Midnight, Daylight and High contrast.
 - Use one account on Windows and Android at once. Link by QR or temporary link, approve with the code on your other device and keep previous accounts available under Settings. Linked devices have full account access and cannot be revoked individually.
 - Load chat history and DMs from reachable hosts. Updated hosts sync signed profile changes and prevent two devices from joining calls as the same member on one Network.
 - See unread senders and counts under Direct messages in the server rail. Tap a bubble to open the conversation. Counts combine messages from the same conversation across Networks.

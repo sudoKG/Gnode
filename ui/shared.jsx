@@ -5,6 +5,7 @@ import {
   ArrowRight,
   KeyRound,
   Fingerprint,
+  Compass,
   Plus,
   Link2,
   ShieldCheck,
@@ -101,7 +102,7 @@ export function Modal({ title, close, children, wide = false }) {
       aria-label={title}
       ref={ref}
       onCancel={close}
-      className={wide ? 'wide' : ''}
+      className={wide === 'network' ? 'networkModal' : wide ? 'wide' : ''}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
@@ -301,6 +302,7 @@ function Orbit() {
 }
 export function Welcome({ profile, create, open, add, settings }) {
   const [p, set] = useState({ name: '' })
+  const [community, setCommunity] = useState(true)
   return (
     <main className="intro">
       <div className="art">
@@ -336,6 +338,10 @@ export function Welcome({ profile, create, open, add, settings }) {
               <Link2 />
               Join with an invite
             </button>
+            <button className="secondary" onClick={() => open('directory')}>
+              <Compass />
+              Discover public Networks
+            </button>
             <button className="link" onClick={() => open('backup')}>
               <KeyRound />
               Save recovery backup
@@ -354,7 +360,7 @@ export function Welcome({ profile, create, open, add, settings }) {
             className="stack"
             onSubmit={(e) => {
               e.preventDefault()
-              create(p)
+              create({ ...p, community })
             }}
           >
             <div className="eyebrow">
@@ -363,10 +369,7 @@ export function Welcome({ profile, create, open, add, settings }) {
             </div>
             <div>
               <h1>Create your identity</h1>
-              <p>
-                Choose how you’ll appear to friends. You can change your name
-                and picture anytime.
-              </p>
+              <p>Choose how you’ll appear to members of your Networks.</p>
             </div>
             <AvatarInput value={{ ...p, name: p.name || 'G' }} change={set} />
             <Input
@@ -378,6 +381,10 @@ export function Welcome({ profile, create, open, add, settings }) {
               value={p.name}
               onChange={(name) => set({ ...p, name })}
             />
+            <Toggle checked={community} onChange={setCommunity}>
+              Join Gnode Community over the Internet. Members see your profile.
+              You can leave anytime.
+            </Toggle>
             <button className="primary" disabled={!p.name.trim()}>
               Create identity <ArrowRight />
             </button>

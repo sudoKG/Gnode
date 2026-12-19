@@ -5,17 +5,25 @@ const { id, newSeed, check } = require('../core/crypto.cjs')
 const { profile, admin, field } = require('../core/rules.cjs')
 const { eligible } = require('../core/hosting.cjs')
 const direct = require('../core/direct.cjs')
+const directory = require('../core/directory.cjs')
 const accounts = require('../core/accounts.cjs')
 const Linking = require('../core/link.cjs')
 
 class Peer {
-  constructor(db, send) {
+  constructor(db, send, autoCommunity = false) {
+    this.autoCommunity = autoCommunity
     this.vault = db
     this.send = send
     this.linking = new Linking(
       () => this.update(),
       () =>
-        accounts.bundle(this.identity, this.routes, this.hosts, this.clients),
+        accounts.bundle(
+          this.identity,
+          this.routes,
+          this.hosts,
+          this.clients,
+          this.db,
+        ),
     )
     this.load()
   }
@@ -32,8 +40,33 @@ class Peer {
     this.unread = {}
   }
   async start() {
+    this.addCommunity()
     for (const route of this.routes) await this.connect(route)
     this.emit()
+  }
+  addCommunity() {
+    if (!this.autoCommunity || !this.identity || this.prefs.discovery === false)
+      return
+    const route = directory.automatic(this.db, this.routes)
+    if (route) {
+      this.routes.push(route)
+      this.db.set('routes', this.routes)
+    }
+    return route
+  }
+  removeMembership(c) {
+    if (this.clients.get(c.key) !== c || c.route.local) return
+    if (c.key === directory.COMMUNITY) this.db.set('communityLeft', true)
+    this.clients.delete(c.key)
+    this.routes = this.routes.filter((x) => x.key !== c.key)
+    this.db.set('routes', this.routes)
+    if (this.selected.key === c.key) {
+      this.selected = {}
+      this.db.set('selected', this.selected)
+    }
+    if (this.callKey === c.key) this.callKey = null
+    c.stop().catch(() => {})
+    this.update()
   }
   async connect(route) {
     const { seed, profile } = this.identity
@@ -55,6 +88,11 @@ class Peer {
       internet: !!route.publicDht && route.internet === true,
     })
     this.clients.set(c.key, c)
+    directory.attach(c, this.clients)
+    c.on('joinedPublic', () => {
+      if (this.clients.get(c.key) === c) this.db.set('routes', this.routes)
+    })
+    c.on('left', () => this.removeMembership(c))
     c.revision = this.identity.revision
     c.on('profile', (p, revision) => {
       if (
@@ -104,7 +142,13 @@ class Peer {
       unread: { ...this.unread },
       networks: [...this.clients.values()].map((x) => ({
         key: x.key,
-        name: x.meta?.name || 'Joining Network',
+        name:
+          x.meta?.name ||
+          (x.key === directory.COMMUNITY
+            ? directory.NAME
+            : x.route.publicName || 'Joining Network'),
+        community: x.key === directory.COMMUNITY,
+        joined: !!x.meta,
         photo: x.meta?.photo || '',
         status: x.status,
         via: x.via,
@@ -160,11 +204,20 @@ class Peer {
         online: u.presence !== 'offline',
         voice: u.voice,
         role: u.role,
+        until: u.until,
       }))
       Object.assign(state, {
         key: c.key,
         network: m?.name,
+        listed: !!m?.listed,
+        publicDhtEnabled: !!m?.internet,
+        community: c.key === directory.COMMUNITY,
         roles: m?.roles || {},
+        allChannels: m?.channels || [],
+        adminData:
+          m && !m.standby && admin(m, c.me)
+            ? { audit: m.audit, bans: m.bans, invites: m.invites }
+            : undefined,
         ownerId: m?.owner,
         canEditPhoto: !!(m && !m.standby && admin(m, c.me)),
         status: c.status,
@@ -236,6 +289,11 @@ class Peer {
     color,
     post,
     voice,
+    id: entryId,
+    target,
+    after,
+    args,
+    community,
   }) {
     const c = this.clients.get(key)
     if (op === 'device') {
@@ -282,9 +340,29 @@ class Peer {
     if (op === 'identity') {
       check(!this.identity, 'An identity already exists')
       this.identity = { seed: newSeed(), profile: profile({ name }) }
+      if (community === false) this.db.set('communityLeft', true)
       this.db.set('identity', this.identity)
+      const route = this.addCommunity()
+      if (route) await this.connect(route)
     } else {
       check(this.identity, 'Create your phone identity first')
+      if (op === 'directory') return directory.browse(this.clients)
+      if (op === 'orderNetworks') {
+        this.routes = require('../core/order.cjs').reorder(
+          this.routes,
+          entryId,
+          target,
+          after,
+        )
+        // Keep the same conversation open, including the implicit first selection.
+        if (!this.selected.key) this.select(this.clients.keys().next().value)
+        const ordered = new Map(this.clients)
+        this.clients.clear()
+        for (const route of this.routes)
+          this.clients.set(route.key, ordered.get(route.key))
+        this.db.set('routes', this.routes)
+        return this.emit()
+      }
       if (op === 'profile') {
         accounts.update(this.db, this.identity, this.clients, account)
         return this.emit()
@@ -313,9 +391,11 @@ class Peer {
         }
         this.db.set('mobilePrefs', prefs)
         this.prefs = prefs
+        const route = this.addCommunity()
+        if (route) await this.connect(route)
         return this.emit()
       }
-      if (op === 'join' || op === 'create') {
+      if (op === 'join' || op === 'create' || op === 'joinPublic') {
         check(this.routes.length < 32, 'Network limit reached')
         let route
         if (op === 'create') {
@@ -336,6 +416,10 @@ class Peer {
             hosts: [{ host: '127.0.0.1', port: opts.port }],
             local: opts,
           }
+        } else if (op === 'joinPublic') {
+          check(!this.clients.has(key), 'Already joined')
+          route = directory.route(key)
+          if (typeof name === 'string') route.publicName = name.slice(0, 48)
         } else {
           route = parse(link.trim())
           route.internet = route.publicDht && internet !== false
@@ -353,12 +437,55 @@ class Peer {
           await existing.stop()
           this.routes = this.routes.filter((x) => x.key !== route.key)
         }
+        if (route.key === directory.COMMUNITY) this.db.del('communityLeft')
         this.routes.push(route)
         this.db.set('routes', this.routes)
         await this.connect(route)
         this.select(route.key)
       } else {
         check(c, 'Select a Network')
+        if (op === 'manage') {
+          check(
+            c.meta && !c.meta.standby && admin(c.meta, c.me),
+            'Administrator permission required',
+          )
+          check(
+            [
+              'listing',
+              'networkPhoto',
+              'rename',
+              'customRole',
+              'updateRole',
+              'dropRole',
+              'kick',
+              'ban',
+              'unban',
+              'timeout',
+              'transfer',
+              'role',
+              'moveChannel',
+              'remove',
+              'channel',
+              'revoke',
+            ].includes(action),
+          )
+          await c.request(action, args)
+          return this.emit()
+        }
+        if (op === 'leaveNetwork') {
+          check(
+            !c.route.local && c.meta?.owner !== c.me,
+            'Transfer ownership first',
+          )
+          check(!c.activeVoice && this.callKey !== key, 'Leave the call first')
+          check(
+            c.status === 'Connected' && !c.delegate,
+            'Reconnect to the primary to leave',
+          )
+          await c.request('leave')
+          this.removeMembership(c)
+          return this.emit()
+        }
         if (op === 'role' || op === 'customRole') {
           check(
             c.meta?.owner === c.me && !c.meta.standby,
@@ -472,10 +599,7 @@ class Peer {
             (!c.meta || c.status === 'Denied') && !c.route.local,
             'Only pending joins can be cancelled',
           )
-          await c.stop()
-          this.clients.delete(key)
-          this.routes = this.routes.filter((x) => x.key !== key)
-          this.db.set('routes', this.routes)
+          this.removeMembership(c)
         } else throw Error('Unknown request')
       }
     }

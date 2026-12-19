@@ -35,7 +35,31 @@ body {
   background: var(--bg);
   color: var(--fg);
   height: 100vh;
+  padding-top: env(titlebar-area-height, 0px);
   color-scheme: dark;
+}
+.windowTitle {
+  position: fixed;
+  top: env(titlebar-area-y, 0px);
+  left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, 0px);
+  height: env(titlebar-area-height, 0px);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--side);
+  color: var(--fg);
+  font: 750 13px Manrope, Inter, sans-serif;
+  letter-spacing: -0.02em;
+  user-select: none;
+  app-region: drag;
+}
+.windowTitle img {
+  width: 18px;
+  height: 18px;
+  margin-left: 12px;
+  border-radius: 5px;
 }
 .light {
   --bg: #fff;

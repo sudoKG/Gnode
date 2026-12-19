@@ -77,7 +77,13 @@ function snapshot(h) {
     // Do not publish restricted titles or topics to the hosting pool.
     channels: channels.map((c) =>
       c.private
-        ? { ...c, name: 'Restricted channel', category: '', topic: '' }
+        ? {
+            ...c,
+            name: 'Restricted channel',
+            category: '',
+            topic: '',
+            welcome: '',
+          }
         : c,
     ),
   }
@@ -128,7 +134,13 @@ function delegateView(data, live, home, user, host) {
       .map((c) => {
         const old = home?.channels.find((x) => x.id === c.id)
         return c.private && old
-          ? { ...c, name: old.name, category: old.category, topic: old.topic }
+          ? {
+              ...c,
+              name: old.name,
+              category: old.category,
+              topic: old.topic,
+              welcome: old.welcome,
+            }
           : c
       }),
   }

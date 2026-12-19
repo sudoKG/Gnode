@@ -32,6 +32,7 @@ const {
   audience,
 } = require('./rules.cjs')
 const hosting = require('./hosting.cjs')
+const directory = require('./directory.cjs')
 const { forward } = require('./media.cjs')
 const { authentic } = require('./accounts.cjs')
 function validatedProfile(user, p, stamp) {
@@ -184,6 +185,11 @@ class Host {
   async configureInternet(on, bridge = '') {
     const target = on && bridge ? address(bridge) : null
     this.opts.internet = !!on
+    if (!on && this.m.listed) {
+      this.m.listed = false
+      this.save()
+    }
+    this.broadcast()
     this.opts.bridge = target ? bridge : ''
     this.unregister?.()
     this.unregister = null
@@ -307,7 +313,12 @@ class Host {
                 this.m.version >= req.minVersion
               : (!this.opts.secondary || this.synced) &&
                 this.m.sharing.version >= req.minVersion)
-          send(s, { available: !!available })
+          send(s, {
+            available: !!available,
+            ...(directory.isListed(this) && available
+              ? { listed: true, announced: !!this.announced }
+              : {}),
+          })
           s.end()
           return
         }
@@ -330,7 +341,7 @@ class Host {
           return
         }
         const result = this.handle(s, req)
-        this.send(s, { rid, result: result ?? true })
+        if (s.user) this.send(s, { rid, result: result ?? true })
       } catch (e) {
         const message =
           e instanceof TypeError ? 'Malformed request' : e.message.slice(0, 160)
@@ -352,9 +363,27 @@ class Host {
     const p = validatedProfile(user, r.profile, r.stamp)
     check(Number.isSafeInteger(r.after) && r.after >= 0)
     if (!m.members[user]) {
+      if (m.departed?.[user] && !r.publicJoin && !r.code) {
+        s.end(
+          Buffer.from(
+            JSON.stringify({ reject: 'Membership ended', left: true }),
+          ),
+        )
+        return
+      }
       check(Object.keys(m.members).length < 96, 'Network is full')
       let role = 'member'
-      if (user !== m.owner) {
+      if (user !== m.owner && r.publicJoin) {
+        check(
+          m.owner && r.network === this.key && directory.isListed(this),
+          'Network is no longer public',
+        )
+        check(
+          r.publicJoin === 'join' ||
+            (r.publicJoin === 'auto' && !m.departed?.[user]),
+          'Membership ended',
+        )
+      } else if (user !== m.owner) {
         const entry =
           typeof r.code === 'string' &&
           /^[\w-]{24}$/.test(r.code) &&
@@ -367,6 +396,7 @@ class Host {
         role = entry.role
         if (!m.owner) m.owner = user
       }
+      if (m.departed) delete m.departed[user]
       m.members[user] = { role }
       this.log(user, 'joined')
       this.rotate()
@@ -415,6 +445,8 @@ class Host {
     return {
       key: this.key,
       name,
+      listed: directory.isListed(this),
+      internet: !!this.opts.internet,
       photo: this.m.photo || '',
       owner,
       social,
@@ -458,7 +490,13 @@ class Host {
       }
   }
   log(user, op, target = '') {
-    this.m.audit.unshift({ user, op, target, time: Date.now() })
+    const actor = this.m.members[user]?.name
+    const subject =
+      this.m.members[target]?.name ||
+      this.m.bans[target] ||
+      this.m.roles[target]?.name ||
+      this.m.channels.find((c) => c.id === target)?.name
+    this.m.audit.unshift({ user, op, target, actor, subject, time: Date.now() })
     this.m.audit.length = Math.min(this.m.audit.length, 150)
   }
   handle(s, r) {
@@ -473,6 +511,10 @@ class Host {
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
     if (op === 'post') return this.post(s, r.event)
+    if (
+      ['browse', 'results', 'contribute', 'listing', 'publicCard'].includes(op)
+    )
+      return directory.handle(this, s, r)
     if (['hosting', 'offer', 'publish', 'withdraw', 'more'].includes(op))
       return hosting.settings(this, s, r)
     if (op === 'merge') return this.merge(s, r.event)
@@ -541,18 +583,23 @@ class Host {
     else if (op === 'revoke') {
       check(typeof r.code === 'string')
       delete m.invites[r.code]
-    } else if (op === 'customRole') {
+    } else if (op === 'customRole' || op === 'updateRole') {
       check(m.owner === u, 'Owner permission required')
+      const edit = op === 'updateRole'
+      if (edit) check(Object.hasOwn(m.roles, r.id), 'Unknown role')
       check(
-        Object.keys(m.roles).length < 24 && /^#[a-f0-9]{6}$/i.test(r.color),
+        (edit || Object.keys(m.roles).length < 24) &&
+          /^#[a-f0-9]{6}$/i.test(r.color),
         'Invalid role or too many roles',
       )
       const name = field(r.name, 32, true)
       check(
-        !Object.values(m.roles).some((x) => x.name === name),
+        !Object.entries(m.roles).some(
+          ([key, x]) => (!edit || key !== r.id) && x.name === name,
+        ),
         'Duplicate role',
       )
-      result = token()
+      result = edit ? r.id : token()
       m.roles[result] = {
         name,
         color: r.color,
@@ -590,6 +637,8 @@ class Host {
         result = token()
         m.channels.push({ ...c, id: result })
       }
+    } else if (op === 'moveChannel') {
+      m.channels = require('./order.cjs').moveChannel(m.channels, r)
     } else if (op === 'remove' || op === 'move') {
       const idx = m.channels.findIndex((x) => x.id === r.id)
       check(idx >= 0)
@@ -638,11 +687,14 @@ class Host {
       else {
         if (op === 'ban') m.bans[target] = m.members[target].name
         delete m.members[target]
+        if (this.key === directory.COMMUNITY) (m.departed ??= {})[target] = true
         m.social = m.social?.filter((x) => x.from !== target && x.to !== target)
         for (const c of this.clients)
           if (c.user === target) {
+            if (c === s && op === 'leave')
+              this.send(s, { rid: r.rid, result: true })
             c.user = null
-            this.send(c, { reject: 'Membership ended' })
+            this.send(c, { reject: 'Membership ended', left: op === 'leave' })
             if (!this.batch) c.end()
           }
       }
@@ -651,7 +703,9 @@ class Host {
     this.log(
       u,
       op,
-      typeof r.user === 'string' ? r.user.slice(0, 43) : r.id || '',
+      typeof r.user === 'string'
+        ? r.user.slice(0, 43)
+        : r.id || (['channel', 'customRole'].includes(op) ? result : ''),
     )
     this.save()
     this.broadcast()

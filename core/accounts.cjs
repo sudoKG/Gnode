@@ -1,6 +1,7 @@
 const { id, check, isKey, sign, verify } = require('./crypto.cjs')
 const { parse, invite, endpoints } = require('./transport.cjs')
 const { profile } = require('./rules.cjs')
+const { COMMUNITY } = require('./directory.cjs')
 
 // Original profiles keep their unprefixed records. Each additional identity
 // gets independent messages, cursors, outbox, preferences and host records.
@@ -61,7 +62,7 @@ function cleanRoute(value) {
   route.internet = !!(route.publicDht && value.internet)
   return route
 }
-function bundle(identity, networks, hosts, clients) {
+function bundle(identity, networks, hosts, clients, db) {
   const routes = []
   for (const entry of networks) {
     const route = entry.route || entry
@@ -92,6 +93,7 @@ function bundle(identity, networks, hosts, clients) {
     seed: identity.seed,
     profile: profile(identity.profile),
     revision: identity.revision || 0,
+    ...(db?.get('communityLeft') ? { communityLeft: true } : {}),
     routes,
   }
 }
@@ -116,6 +118,7 @@ function validate(data) {
     seed: data.seed,
     profile: profile(data.profile),
     revision: data.revision,
+    ...(data.communityLeft === true ? { communityLeft: true } : {}),
     routes,
   }
 }
@@ -129,7 +132,12 @@ function install(root, data, mobile, allowInternet) {
   const db = accountStore(root, key)
   const slot = mobile ? 'routes' : 'networks'
   const current = db.get(slot) || []
+  const optedOut =
+    db.get('communityLeft') ||
+    (data.communityLeft === true &&
+      !current.some((n) => (n.route || n).key === COMMUNITY))
   for (const route of routes) {
+    if (route.key === COMMUNITY && optedOut) continue
     route.internet = !!(route.publicDht && allowInternet)
     const i = current.findIndex((n) => (n.route || n).key === route.key)
     if (i >= 0 && (current[i].local || current[i].options)) continue
@@ -140,6 +148,20 @@ function install(root, data, mobile, allowInternet) {
     } else current.push(n)
   }
   check(current.length <= 32, 'Too many Networks to link')
+  if (optedOut) db.set('communityLeft', true)
+  if (!exists && !allowInternet) {
+    if (mobile) db.set('mobilePrefs', { discovery: false })
+    else
+      db.set('prefs', {
+        mode: 'standard',
+        internet: false,
+        tray: true,
+        alerts: true,
+        size: '15',
+        fps: '30',
+        width: '1920',
+      })
+  }
   db.set(slot, current)
   if (!exists || (db.get('identity').revision || 0) < identity.revision)
     db.set('identity', identity)
