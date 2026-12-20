@@ -1,68 +1,164 @@
-# gnode 0.4.7
+![Gnode — Chat without a center.](docs/gnode-banner.jpg)
 
-Experimental desktop chat for small, independently hosted groups. Each Network runs on a computer chosen by its members. No gnode account, company host or central database is required. See [release boundaries](KNOWN_LIMITATIONS.md) before trusting it with personal material.
+# Gnode
 
-## Gnode Community and public Networks
+**Encrypted chat, voice and video on Networks hosted by you and your community.**
 
-Gnode Community is a shared, independently hosted Network. New accounts have a checked option to join at signup. Existing accounts in Standard mode join on startup unless they opted out, disabled Internet discovery or reached the Network limit. Members see your public profile and can contact you. Select the Network title on desktop or **☰ → Network settings** on Android. Choose **Leave Network** while connected to the primary. This stops automatic joining. Use the compass to return.
+Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-The compass in the Network rail searches through online members of your connected Networks, including Community. Results contain the public Network name, key and member count. Results omit the member who contributed them. See [privacy boundaries](PRIVACY.md) for what hosts can observe. Shared and destination hosts and responding peers need 0.4.7 or later. No search results are forwarded to the next Network.
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.7/gnode-Setup-0.4.7.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.7/gnode-Android-0.4.7.apk)** · [Release v0.4.7](https://github.com/sudoKG/Gnode/releases/tag/v0.4.7) · [Build from source](#build-from-source)
 
-To list your own Network, first enable Internet invites on the primary, then select **Network settings → Access → List publicly** as owner. Anyone with the key can join as a member while listed. **Make invite-only** closes public admission and keeps existing members and invites. The primary must be reachable to join.
+> [!IMPORTANT]
+> Gnode 0.4.7 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
-Drag a Network bubble to move it on this device. On Android, hold the bubble briefly before dragging. Administrators can drag channels above or below a channel in another category. Use the channel grip on Android. Alt with the up or down arrow moves a focused item one place. Channel changes are shared.
+![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
-## Internet invitations
+*In Orbit Studio, Leo and Maya stay in Lounge while Jun runs a poll from Android. The screenshots use a local test Network and sample accounts.*
 
-Use **Invite people → Internet invites → Generate invite** on the primary for a fresh link that works beyond the LAN. See the [Internet setup guide](INTERNET.md) for remote handoff and optional relay setup.
+## Start a conversation
 
-## Try it on Android
+1. **Create an identity.** Choose a display name and an optional photo. On desktop, save an encrypted backup under **Settings → Storage**. There’s no central password reset. Already have an account? [Link your second device](#one-account-on-two-devices).
+2. **Pick a Network.** Join Gnode Community at signup, open a friend’s invite or choose **Create Network** to host your own. Each Network has its own members, rules and primary host.
+3. **Invite someone.** On the primary, open **Invite people → Generate invite**. For a friend on another Wi-Fi network or mobile data, enable **Internet invites** first and wait for **Discovery active**. Share the fresh link or QR code privately. The primary must be online for the first join.
+4. **Say hello in #general.** Post a message, share a file or start a poll. Choose **Lounge** to talk, turn on your camera or share a screen from desktop. Use different identities to test a call between two people.
 
-Use [the phone setup and handoff guide](ANDROID.md) with Android 0.4.7 in release/android. Link your account for everyday use. Create a separate identity to test calls or hosting handoff between two different members.
+[Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-Open the left drawer for Networks and channels or the right drawer for members. Your profile and settings are at the bottom of both. Voice stays connected when you switch apps or lock the screen. Your camera turns off. Allow notifications to return or hang up from Android.
+## The same Network on your phone
 
-Network owners and admins can change a Network photo from the Network title on desktop or under **☰ → Network photo** on Android. The primary host must support 0.4.3 or later for edits.
+<p align="center">
+  <img src="docs/screenshots/android-channels.png" width="31%" alt="Android's left drawer showing Orbit Studio, three text channels and Lounge">
+  <img src="docs/screenshots/android-chat.png" width="31%" alt="Jun voting in the same Orbit Studio poll from Android">
+  <img src="docs/screenshots/android-dm.png" width="31%" alt="Jun's DM with Maya showing that Orbit Studio is their only shared Network">
+</p>
 
-## Use one account on two devices
+Open the left drawer for Networks and channels or the right drawer for members. Your profile and settings are at the bottom of both. When you switch apps or lock your phone during a call, voice stays connected and the camera turns off. Allow notifications to return to the call or hang up.
 
-1. Install 0.4.7 on both devices. On the device with the account you want to share, open **Settings → Linked devices → Link another device → Create device link**.
-2. On the second device, choose **Use an existing account** on the welcome screen or under **Settings → Linked devices**. Scan the QR on Android or paste the temporary link. Links expire in three minutes. Use the same Wi-Fi or enable **Allow Internet pairing** on both devices before linking.
-3. Enter the eight digits from the second screen on the original device. Only approve a device you control. Approval gives that device a copy of your private account key, including access to DMs and owner permissions. **There is no remote sign-out or individual device revocation.**
-4. Check the account on the second device and choose **Sign in**. For Internet-enabled Networks away from home, allow Internet discovery when prompted. Pairing alone does not make a LAN-only Network accessible remotely.
+Android requires Android 8 or later, an ARM64 phone or x86-64 emulator, and a current Android System WebView. Install a matching update over the existing app. Uninstalling removes the local identity and history. The Android screenshots show the bundled interface in a mobile browser test environment.
 
-You appear as one member. The new device loads authorized history from reachable hosts. Updated primary hosts relay signed profile changes and allow one active call per account per Network. Link again to copy newly joined Networks. Drafts, read status, notification preferences and blocked lists stay local. Switch back to your previous account under **Linked devices**. Switching pauses hosting for the previous account on that device.
+### Direct messages across Networks
 
-## Try it on Windows
+Open the **Direct messages** bubble at the top left to start a private or group conversation. Unread senders appear below it, even when you’re in a channel. On Android, open the left drawer to see them.
 
-1. Open **release/0.4.7/gnode-Setup-0.4.7.exe**. This unsigned Windows build contains the runtime, UI and host. For a blank window see [troubleshooting](TROUBLESHOOTING.md).
-2. Enter a display name and optionally a picture. Choose **Create identity**. Save an encrypted recovery file somewhere safe. There is no password reset.
-3. Choose **Create Network** and give it a name. Direct invitations work best when both computers share a LAN. Leave public LAN joining off unless everyone on the subnet should be able to join.
-4. Choose **Invite people** and **Generate invite**. Send the link privately to another user. On their computer choose **Join with an invite**. The installed Windows application also handles gnode:// links. Confirm the sender independently.
-5. Type in general. Enter sends, Shift+Enter adds a line, Ctrl+F searches and Ctrl+, opens settings. Use the paperclip or drop a file. Right-click a message for more actions. Click a member for private messages or friend requests. Open the top-left **Direct messages** bubble and choose **New conversation** to select one person or a group.
-6. Select **Lounge** on both computers to start microphones. Use camera or screen sharing and select a source. Leave with the red phone. Standard calls can expose IP addresses. If direct media stalls, updated participants can use the Network host automatically. Look for **Via host**.
-7. Use the Network title for administration. The owner can create a role and assign it from a member profile. Use the channel settings icon to restrict access. The bottom user settings include notification controls, themes, privacy, audio and backups.
+The inbox groups messages by participant keys. If you share several Networks, choose one in the conversation header for new messages and calls. Earlier and queued messages keep their original route.
 
-Chat names use the same role colors as the member list. To assign yourself a role as owner, click the Network title and use **Your role**. You keep ownership and permissions. The primary host must run 0.4.4 or later.
+In the example above, Jun and Maya only share Orbit Studio. If they lose that connection, their DMs pause. **Stay connected** explains how to create a second Network together. Join with the same identities and test it before leaving the first one.
 
-To copy a channel message or DM, hover over it and click the copy icon or right-click and choose **Copy text**. On Android, long-press the message or tap **…** and choose **Copy text**. This copies the original text, including Markdown, without the author, timestamp or reactions.
+## The people are the network
 
-## Direct messages across Networks
+Every community chooses its own primary host. If Orbit Studio goes offline, other Networks keep running independently. Orbit Studio can also keep going if a member volunteers to host a synchronized copy **before** the primary disconnects.
 
-Outside the DM inbox, the left rail shows unread senders under the DM button. Select a photo or initial to open the conversation and clear its badge. On Android, open the left drawer to see the rail.
+1. **The owner chooses who can help.** Open **Network hosting** and select **Trusted members** for specific volunteers or **Community hosting** to let any member opt in. Save the settings.
+2. **A volunteer opts in.** On another member’s device, open **Network hosting → Host on this device → Enable hosting**. On Android, choose **Host on this phone**. Wait for **Ready to host**.
+3. **Existing members reconnect.** In Standard mode, Gnode tries a reachable volunteer if the primary goes offline. When the primary returns, the devices reconnect and sync their messages.
 
-The inbox combines local history for the same set of participant public keys. Different identities remain separate even if they share a display name. Select a shared Network in the conversation header for new messages and calls. Existing and pending messages stay on their original Network. Only participants receive DM decryption keys. Hosts can still see routing and membership information.
+<details>
+<summary>See Maya’s hosting settings with Leo ready to take over</summary>
 
-If only one Network connects you, click **Stay connected** to learn how to create a second Network with community hosting. Use the same identities and test the new connection before leaving the first Network.
+<p align="center">
+  <img src="docs/screenshots/network-hosting.png" width="520" alt="Trusted members selected with Leo Kim approved and one volunteer ready">
+</p>
 
-## Keep your Network online
+</details>
 
-Open **Network hosting** under the Network name. Choose **Trusted members**, select volunteers and save. Each volunteer must enable hosting on their own computer. Wait for **Ready to host** before quitting the primary. In Standard mode, existing members can reconnect to a reachable volunteer for chat and calls. New joins and administration need the primary. See the [member hosting guide](MEMBER_HOSTING.md) for the seven-day limit and how to test a handoff. Closing to the tray keeps hosting active. Use the tray’s Quit command to stop. For Internet use see [networking](NETWORKING.md) and [independent hosting](SELF_HOSTING.md).
+**What still needs the primary?** New joins, invites and administration. A volunteer’s signed authorization expires seven days after issuance. Replication is asynchronous, so the newest messages can be lost if their only copies disappear. If all hosts go offline, members can read cached history and queue messages locally.
 
-## Moving a profile
+To test a handoff, quit the primary from the Windows tray. Closing the window can leave hosting active. Keep the volunteer awake and connected, exchange a message, then reopen the primary and check that it arrives once.
 
-In the old application choose Settings → Storage → Save encrypted backup. Quit the old instance including its tray host. In an empty profile select Restore from a backup. Use a fresh backup to include recent messages, hosts and settings. Running two copies with the same secrets can fork your data. The shared 0.2 and 0.3 Windows profile is under %APPDATA%/gnode-desktop. Initial 0.1 test builds used %APPDATA%/gnode. No other profiles are imported automatically.
+[Member hosting guide](MEMBER_HOSTING.md) · [Dedicated hosting](SELF_HOSTING.md) · [Networking](NETWORKING.md)
 
-## Project information
+## One account on two devices
 
-[Feature inventory](FEATURE_PARITY.md) · [Acceptance tests](TESTING.md) · [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Threat model](THREAT_MODEL.md) · [Building](BUILD.md) · [Bot API](API.md) · [Troubleshooting](TROUBLESHOOTING.md) · [License](LICENSE).
+Link Windows and Android to appear as one member. The second device loads authorized history from reachable hosts. It receives your **private account key** and any owner permissions. Only link devices you control. **There’s no remote sign-out or individual device revocation.**
+
+<details>
+<summary>Pair a second device</summary>
+
+1. Install 0.4.7 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
+3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
+4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
+
+Allow Internet discovery for Internet-enabled Networks when prompted. A LAN-only Network stays local. Link again to copy newly joined Networks. Pending messages, drafts, read status, notification preferences and blocked lists stay local. Updated primary hosts allow one active call per account per Network.
+
+Pairing leaves hosting keys on the original device. Switching accounts under **Linked devices** pauses hosting for the previous account on that device. To test a hosting handoff, use a separate member identity.
+
+</details>
+
+<details>
+<summary>Move a desktop profile or restore a backup</summary>
+
+On the original desktop, choose **Settings → Storage → Save encrypted backup**. Use a fresh backup to include recent messages, hosting keys and settings. Quit the old instance from the tray, then select **Restore from a backup** in an empty profile. Keep the backup private. Running two restored copies can cause their data to diverge.
+
+Windows profiles from 0.2 and 0.3 use `%APPDATA%/gnode-desktop`. Initial 0.1 test builds used `%APPDATA%/gnode`. Other profiles are not imported automatically. Android has no local backup or restore screen yet.
+
+</details>
+
+## Find and manage communities
+
+<details>
+<summary>Join or leave Gnode Community and discover public Networks</summary>
+
+**Gnode Community** is an independently hosted starting point. Signup selects it by default. Members can see your public profile and contact you. Existing Standard-mode accounts join on startup unless they opted out, disabled Internet discovery or reached the Network limit.
+
+To leave, open the Network title on desktop or **☰ → Network settings** on Android while connected to the primary. Choose **Leave Network** to stop automatic joining. Use the compass to return.
+
+**The compass** asks online members of your connected Networks, including Community, which public Networks they belong to. If you and Maya share Orbit Studio and Maya also belongs to a public design group, you can find that group without seeing Maya’s name in the list. Results include the Network name, public key and member count. Searches stop after this hop. The shared host can see which peers contributed listings.
+
+Discovery requires 0.4.7 or later on the shared and destination hosts and responding peers. To list your own Network, enable Internet invites on the primary, then choose **Network settings → Access → List publicly** as owner. Anyone with the Network key can join while listed and the primary is online. **Make invite-only** closes public admission and keeps existing members and invites.
+
+</details>
+
+<details>
+<summary>Organize channels, roles and Network settings</summary>
+
+- Drag Network bubbles to reorder them on this device. On Android, briefly hold a bubble first. Administrators can drag channels between categories or use the channel grip on Android. Channel order changes for everyone. On desktop, **Alt + ↑ / ↓** moves a focused item one place.
+- Open the Network title to manage members, roles, invites, bans and the audit log. Channel settings control access. Assign a role from a member profile. Owners can use **Your role** without giving up ownership. Names use the same role colors in chat and the member list. Owner role assignment requires a primary running 0.4.4 or later.
+- Owners and admins can change the Network photo from the title on desktop or **☰ → Network photo** on Android. The primary needs 0.4.3 or later.
+- Leave public LAN joining off unless everyone on the subnet should be able to join. Confirm the sender of an invite independently before opening a `gnode://` link.
+
+</details>
+
+<details>
+<summary>Message shortcuts and everyday controls</summary>
+
+| Action | Windows |
+| --- | --- |
+| Send a message or insert a line break | **Enter** or **Shift + Enter** |
+| Search or open settings | **Ctrl + F** or **Ctrl + ,** |
+| Attach a file | Use the paperclip or drop a file into chat |
+| Copy a message | Hover and select the copy icon, or right-click → **Copy text** |
+| Start a DM or send a friend request | Select a member’s profile |
+
+On Android, long-press a message or tap **… → Copy text**. Copying preserves the original Markdown and excludes the author, timestamp and reactions.
+
+</details>
+
+## How it works
+
+| Layer | What happens |
+| --- | --- |
+| Identity | Each account and Network has an Ed25519 public key. Your device creates your identity locally. Display names can repeat. |
+| Connections | Clients verify the host key in an invitation. Direct connections use a Noise secret stream over TCP. Internet invites use HyperDHT for discovery and NAT traversal, with an optional relay. |
+| Messages and files | The sender encrypts each event with a fresh libsodium secretbox key, wraps that key for each recipient and signs the envelope. The host orders and stores encrypted events. Hosting alone gives no additional decryption keys. |
+| Voice and video | WebRTC connects participants directly when possible. In Standard mode, the active host can forward encrypted media if direct connections fail. Look for **Via host**. |
+| Storage and recovery | Desktop stores history in SQLite and protects its vault key with Electron safeStorage. Android stores each event in a separate encrypted file. Volunteers sync encrypted events with the primary. |
+
+**Privacy boundaries.** Hosts can see membership, routing, timing and traffic sizes. The primary controls future membership. Direct calls can expose IP addresses to peers. A compromised account key can expose stored history. Gnode has no forward-secret message ratchet.
+
+**Current limits.** A Network supports up to 96 member accounts, 80 concurrent host sessions and 100 channels. Calls are capped at eight people, group DMs at 16 and individual attachments at 4 MiB. These are software limits. See [known limitations](KNOWN_LIMITATIONS.md) for testing and reliability caveats.
+
+[Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Threat model](THREAT_MODEL.md)
+
+## Build from source
+
+Use Node.js 22.17 or a compatible Node 24 release and npm. The Windows desktop app uses Electron and React. The renderer bundles its fonts and assets locally.
+
+```sh
+npm ci
+npm start
+```
+
+`npm start` builds the renderer before launching Electron. Run `npm test` for integration tests, `npm run e2e` for the desktop UI and `npm run test:hosting` for a three-profile handoff. See [build instructions](BUILD.md) for packaging and the [Android guide](ANDROID.md) for mobile prerequisites.
+
+[Feature inventory](FEATURE_PARITY.md) · [Acceptance tests](TESTING.md) · [Bot API](API.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
