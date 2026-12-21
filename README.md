@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.7/gnode-Setup-0.4.7.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.7/gnode-Android-0.4.7.apk)** · [Release v0.4.7](https://github.com/sudoKG/Gnode/releases/tag/v0.4.7) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.8/gnode-Setup-0.4.8.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.8/gnode-Android-0.4.8.apk)** · [Release v0.4.8](https://github.com/sudoKG/Gnode/releases/tag/v0.4.8) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.7 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.8 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -74,7 +74,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.7 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.8 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -113,7 +113,9 @@ Discovery requires 0.4.7 or later on the shared and destination hosts and respon
 <summary>Organize channels, roles and Network settings</summary>
 
 - Drag Network bubbles to reorder them on this device. On Android, briefly hold a bubble first. Administrators can drag channels between categories or use the channel grip on Android. Channel order changes for everyone. On desktop, **Alt + ↑ / ↓** moves a focused item one place.
-- Open the Network title to manage members, roles, invites, bans and the audit log. Channel settings control access. Assign a role from a member profile. Owners can use **Your role** without giving up ownership. Names use the same role colors in chat and the member list. Owner role assignment requires a primary running 0.4.4 or later.
+- Open the Network title to manage members, roles, invites, bans and the audit log. Channel settings control access. Open a member profile to see all their roles in this Network.
+- Owners can choose **Edit roles** on any profile, including their own. Select multiple custom roles and choose the **Name color** for chat and the member list. Each selected role adds its posting, call and restricted-channel permissions. Removing a role leaves the others in place.
+- Update the primary host, volunteers and clients together for multiple roles. Existing single-role assignments carry over automatically.
 - Owners and admins can change the Network photo from the title on desktop or **☰ → Network photo** on Android. The primary needs 0.4.3 or later.
 - Leave public LAN joining off unless everyone on the subnet should be able to join. Confirm the sender of an invite independently before opening a `gnode://` link.
 

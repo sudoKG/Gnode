@@ -22,7 +22,8 @@ import {
   Settings2,
 } from 'lucide-react'
 import { NetworkIcon, PhotoPicker } from './photo'
-import { RoleSelect, roleColor } from './roles'
+import { MemberRoles, roleColor, roleIds, builtIn } from './roles'
+import { RoleSettings } from './role-settings'
 import { channelGroups } from './reorder'
 import './network-settings.css'
 
@@ -32,7 +33,7 @@ const actions = {
   revoke: 'Revoked an invite',
   networkPhoto: 'Changed the Network profile',
   rename: 'Renamed the Network',
-  role: 'Assigned a role',
+  role: 'Updated member roles',
   customRole: 'Created a role',
   updateRole: 'Edited a role',
   dropRole: 'Deleted a role',
@@ -48,11 +49,6 @@ const actions = {
   leave: 'Left the Network',
   'listed publicly': 'Listed the Network publicly',
   'made invite-only': 'Made the Network invite-only',
-}
-const builtIn = {
-  member: 'Member',
-  admin: 'Administrator',
-  reader: 'Read only',
 }
 const stamp = (time) =>
   new Date(time).toLocaleString(undefined, {
@@ -83,6 +79,7 @@ export function NetworkSettings({
   forget,
   close,
   calling,
+  roleBack,
 }) {
   const [tab, show] = useState('Overview'),
     [q, search] = useState(''),
@@ -148,7 +145,10 @@ export function NetworkSettings({
   const send = (op, args = {}, done) => run(() => request(op, args), done)
   const confirmAction = (label, body, fn) => ask({ label, body, fn })
   const match = (text) => text.toLowerCase().includes(q.trim().toLowerCase())
-  const roleName = (p) => m.roles?.[p.role]?.name || builtIn[p.role] || 'Member'
+  const roleName = (p) => {
+    const name = m.roles?.[p.role]?.name || builtIn[p.role] || 'Member'
+    return p.extraRoles?.length ? name + ' +' + p.extraRoles.length : name
+  }
   const find = (label, options = []) => (
     <div className="nsTools">
       <label>
@@ -180,7 +180,8 @@ export function NetworkSettings({
   )
   const list = members
     .filter(
-      ([id, p]) => match(p.name + ' ' + id) && (!filter || p.role === filter),
+      ([id, p]) =>
+        match(p.name + ' ' + id) && (!filter || roleIds(p).includes(filter)),
     )
     .sort(
       ([a, x], [b, y]) =>
@@ -213,23 +214,16 @@ export function NetworkSettings({
       />
     </label>
   )
-  const toggle = (label, field) => (
-    <label className="nsToggle">
-      <input
-        type="checkbox"
-        checked={!!draft[field]}
-        onChange={(e) => edit({ ...draft, [field]: e.target.checked })}
-      />
-      {label}
-    </label>
-  )
   const roleSelect = (id, p) => (
-    <RoleSelect
+    <MemberRoles
+      key={id}
       roles={m.roles}
       self={id === me}
       member={p}
       disabled={!ready || busy}
-      onChange={(role) => send('role', { user: id, role })}
+      onChange={
+        owner ? (args) => request('role', { user: id, ...args }) : undefined
+      }
     />
   )
   const titleBar = (name, action) => (
@@ -266,7 +260,7 @@ export function NetworkSettings({
     return (
       <div className="nsStack nsInset">
         <small>{id}</small>
-        {owner && roleSelect(id, p)}
+        {roleSelect(id, p)}
         {staff && id !== m.owner && (owner || p.role !== 'admin') && (
           <div className="nsActions">
             <button
@@ -564,100 +558,18 @@ export function NetworkSettings({
               </>
             )}
             {page === 'Roles' && (
-              <>
-                {titleBar(
-                  'Roles',
-                  owner && !draft && (
-                    <button
-                      disabled={!ready}
-                      onClick={() =>
-                        edit({
-                          name: '',
-                          color: '#52dbff',
-                          post: true,
-                          voice: true,
-                        })
-                      }
-                    >
-                      <Plus />
-                      Create role
-                    </button>
-                  ),
-                )}
-                {draft && owner ? (
-                  <div className="nsBlock nsStack">
-                    {editRow('Role name', 'name', 32)}
-                    {editRow('Color', 'color', 7, { type: 'color' })}
-                    {toggle('Send messages and files', 'post')}
-                    {toggle('Join calls', 'voice')}
-                    <div className="nsActions">
-                      <button onClick={() => edit(null)}>Cancel</button>
-                      <button
-                        className="primary"
-                        disabled={!ready || busy || !draft.name.trim()}
-                        onClick={() =>
-                          send(
-                            draft.id ? 'updateRole' : 'customRole',
-                            draft,
-                            () => edit(null),
-                          )
-                        }
-                      >
-                        {draft.id ? 'Save role' : 'Create role'}
-                      </button>
-                      {draft.id &&
-                        destructive(
-                          'Delete role',
-                          'Members with this role will become read-only. The owner keeps their permissions.',
-                          'dropRole',
-                          { id: draft.id },
-                        )}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {owner && roleSelect(me, m.members[me])}
-                    <div className="nsList">
-                      {[
-                        ...roles,
-                        ...Object.entries(builtIn).map(([id, name]) => [
-                          id,
-                          { name },
-                        ]),
-                      ].map(([id, r]) => (
-                        <div className="nsLine" key={id}>
-                          <i
-                            className="nsSwatch"
-                            style={{ background: r.color }}
-                          />
-                          <div>
-                            <b>{r.name}</b>
-                            <small>
-                              {r.color
-                                ? [
-                                    r.post ? 'Post' : 'Read only',
-                                    r.voice ? 'Voice' : 'No voice',
-                                  ].join(' · ')
-                                : 'Built-in role'}{' '}
-                              ·{' '}
-                              {members.filter(([, p]) => p.role === id).length}{' '}
-                              assigned
-                            </small>
-                          </div>
-                          {owner && r.color && (
-                            <button
-                              onClick={() => edit({ ...r, id })}
-                              aria-label={'Edit ' + r.name}
-                            >
-                              <Settings2 />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </>
+              <RoleSettings
+                backRef={roleBack}
+                m={m}
+                me={me}
+                ready={ready && !busy}
+                request={request}
+                ownerSelect={owner && roleSelect(me, m.members[me])}
+                viewMembers={(id) => {
+                  change('Members')
+                  setFilter(id)
+                }}
+              />
             )}
 
             {page === 'Channels' && (

@@ -567,11 +567,6 @@ summary {
   top: 0;
   z-index: 1;
 }
-.roleSelect small {
-  margin-top: 6px;
-  white-space: normal;
-  color: var(--muted);
-}
 .dmConnections {
   max-height: 25vh;
   overflow-y: auto;

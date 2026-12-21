@@ -1,6 +1,10 @@
-# Test record • 2026-12-19
+# Test record • 2026-12-20
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
+
+## 0.4.8 • Multiple roles
+
+All 36 Node tests passed. Coverage includes combined access to voice and private text channels, stale assignments, independent removal, ownership transfer and a volunteer handoff followed by a primary restart. The packaged Windows UI and Android browser UI passed role editing, assignment, name color and member filter checks. The Windows upgrade and renderer recovery test passed. The Android APK has version code 11 and the same signing certificate as 0.4.7. No physical phone was tested for this release.
 
 ## 0.4.7 • Community and public Networks
 

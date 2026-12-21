@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.8 • Multiple roles and member profiles
+
+- See every assigned role on a member's Network profile on Windows and Android.
+- Owners can assign several roles at once, choose the name color and edit custom roles without recreating them. Role counts and member filters include every assignment.
+- Posting, calls and restricted-channel access combine across roles. Removing one role preserves the rest. Existing single-role assignments carry over.
+- Update the primary, volunteer hosts and members together. Older clients see only the first role and can miss recipients in restricted channels.
+
 ## 0.4.7 • Community, discovery and Network settings
 
 - Join Gnode Community by default, leave and rejoin through the compass.

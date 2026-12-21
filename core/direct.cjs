@@ -3,6 +3,8 @@
 const { permission } = require('./rules.cjs')
 const { isKey } = require('./crypto.cjs')
 
+const { roleColor } = require('./roles.cjs')
+
 function participants(room, me) {
   if (!room?.startsWith('dm:') || room.length > 800) return
   const ids = room.slice(3).split(',')
@@ -68,12 +70,11 @@ function history(clients, room) {
     if (!ids) continue
     const append = (msg) => {
       if (msg.room === room && ids.includes(msg.author)) {
-        const role = c.meta?.members[msg.author]?.role
         rows.push({
           ...msg,
           source: c.key,
           sourceName: c.meta?.name,
-          roleColor: c.meta?.roles?.[role]?.color,
+          roleColor: roleColor(c.meta?.roles, c.meta?.members[msg.author]),
         })
       }
     }

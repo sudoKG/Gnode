@@ -124,16 +124,26 @@ async function test() {
     await page.getByLabel('Role name').fill('Violet')
     await page.getByLabel('Color', { exact: true }).fill('#9955cc')
     await click('Create role')
-    await page.getByLabel('Your role').selectOption({ label: 'Violet' })
+    await click('Edit roles')
+    await click('Violet')
+    await click('Save roles')
     await page.waitForFunction(
       () =>
         document.querySelector('article b')?.style.color ===
         'rgb(153, 85, 204)',
     )
     await click('Close')
-    console.log(
-      'PASS Android owner role creation, self-assignment and live history color',
+    await click('Networks')
+    await click('Network settings')
+    await click('Roles')
+    await require('./role-editor.cjs')(page, 'android')
+    await click('Close')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('article b')?.style.color ===
+        'rgb(67, 217, 170)',
     )
+    console.log('PASS Android role creation, self-assignment and live edits')
     await click('Message actions')
     await click('👍')
     await page.locator('.reaction[aria-pressed=true]').waitFor()
@@ -145,7 +155,7 @@ async function test() {
         .locator('article b')
         .last()
         .evaluate((el) => getComputedStyle(el).color),
-      'rgb(153, 85, 204)',
+      'rgb(67, 217, 170)',
     )
     await page
       .getByText('Hello', { exact: true })
@@ -207,6 +217,25 @@ async function test() {
       return client
     }
     const sky = await addGuest(peer.hosts.get(c.key))
+    await click('Members')
+    await page.locator('.memberRow .row').filter({ hasText: 'Sky' }).click()
+    await click('Edit roles')
+    await click('Designer')
+    await click('Studio')
+    await page.screenshot({ path: 'test-output/android-role-selection.png' })
+    await click('Save roles')
+    await page.locator('.mrBadge').nth(1).waitFor()
+    assert.deepEqual(await page.locator('.mrBadge').allTextContents(), [
+      'Designer',
+      'Studio',
+    ])
+    assert(
+      await page
+        .locator('.memberRoles')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    )
+    await page.screenshot({ path: 'test-output/android-role-profile.png' })
+    await click('Close')
     await click('Direct messages')
     await click('New conversation')
     await page.locator('.dmChoices .dmItem').filter({ hasText: 'Sky' }).click()

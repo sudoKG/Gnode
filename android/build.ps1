@@ -37,7 +37,7 @@ if($Debug){$opt+='--debug-mode'}
 if($LASTEXITCODE -ne 0){ throw 'resource build failed' }
 Invoke-GnodeTool jar uf "$out\unsigned.apk" -C "$out\dex" classes.dex -C "$out" lib
 Invoke-GnodeTool "$b\zipalign.exe" -f -p 4 "$out\unsigned.apk" "$out\aligned.apk"
-$apk=if($Debug){"$out\test.apk"}else{"$release\gnode-Android-0.4.7.apk"}
+$apk=if($Debug){"$out\test.apk"}else{"$release\gnode-Android-0.4.8.apk"}
 $store="$out\local-test.p12"
 if(!(Test-Path $store)){
   $random=New-Object byte[] 32

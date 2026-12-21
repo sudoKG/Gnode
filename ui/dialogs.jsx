@@ -3,7 +3,7 @@ import { Devices } from './devices'
 import { PhotoPicker } from './photo'
 import { Directory } from './directory'
 import { NetworkSettings } from './network-settings'
-import { RoleSelect, roleColor } from './roles'
+import { MemberRoles, roleColor } from './roles'
 import { HostingGuide, NewConversation } from './direct'
 import { inviteInfo } from './invite-info'
 import { useState, useEffect } from 'react'
@@ -842,12 +842,7 @@ export function Dialogs({
           <div>
             <h2 style={{ color: roleColor(m.roles, p) }}>{p.name}</h2>
             <p>
-              {[
-                p.pronouns,
-                data === m.owner && 'Owner',
-                m.roles?.[p.role]?.name || (data !== m.owner && p.role),
-                p.status || p.presence,
-              ]
+              {[p.pronouns, data === m.owner && 'Owner', p.status || p.presence]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
@@ -858,15 +853,14 @@ export function Dialogs({
           <code>{data}</code>
           <CopyButton text={data} />
         </div>
-        {owner && (
-          <RoleSelect
-            self={mine}
-            roles={m.roles}
-            member={p}
-            disabled={net.status !== 'Connected'}
-            onChange={safe((role) => run('role', { role }))}
-          />
-        )}
+        <MemberRoles
+          key={data}
+          self={mine}
+          roles={m.roles}
+          member={p}
+          disabled={net.status !== 'Connected'}
+          onChange={owner ? (args) => run('role', args) : undefined}
+        />
         {mine ? (
           action('Edit profile', () => open('settings'))
         ) : (

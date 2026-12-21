@@ -69,6 +69,7 @@ function snapshot(h) {
         {
           name: p.name,
           role: p.role,
+          ...(p.extraRoles?.length && { extraRoles: p.extraRoles }),
           until: p.until || 0,
           presence: p.presence === 'invisible' ? 'offline' : p.presence,
         },
@@ -109,6 +110,8 @@ function delegateView(data, live, home, user, host) {
     members[u] = {
       ...cached,
       ...p,
+      // A fresh single-role proof revokes any previously cached grants.
+      extraRoles: p.extraRoles || [],
       presence:
         current.online && p.presence !== 'invisible' ? p.presence : 'offline',
       voice: typeof current.voice === 'string' ? current.voice : undefined,

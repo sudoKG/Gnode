@@ -31,6 +31,7 @@ const {
   field,
   audience,
 } = require('./rules.cjs')
+const { roleIds, setRoles } = require('./roles.cjs')
 const hosting = require('./hosting.cjs')
 const directory = require('./directory.cjs')
 const { forward } = require('./media.cjs')
@@ -611,8 +612,17 @@ class Host {
         m.owner === u && Object.hasOwn(m.roles, r.id),
         'Owner permission required',
       )
-      for (const [user, p] of Object.entries(m.members))
-        if (p.role === r.id) p.role = user === m.owner ? 'member' : 'reader'
+      for (const [user, p] of Object.entries(m.members)) {
+        const ids = roleIds(p)
+        if (!ids.includes(r.id)) continue
+        const remaining = ids.filter((id) => id !== r.id)
+        setRoles(
+          p,
+          remaining.length
+            ? remaining
+            : [user === m.owner ? 'member' : 'reader'],
+        )
+      }
       for (const c of m.channels) if (c.allow === r.id) c.allow = ''
       delete m.roles[r.id]
     } else if (op === 'networkPhoto') {
@@ -672,16 +682,39 @@ class Host {
         'Owner permission required',
       )
       if (op === 'role') {
+        const person = m.members[target]
+        const ids = r.roles === undefined ? [r.role] : r.roles
         check(
-          typeof r.role === 'string' &&
-            (['member', 'reader', 'admin'].includes(r.role) ||
-              Object.hasOwn(m.roles, r.role)),
+          !person.extraRoles?.length || r.roles !== undefined,
+          'Update Gnode to manage multiple roles',
         )
-        m.members[target].role = r.role
+        check(
+          Array.isArray(ids) &&
+            ids.length > 0 &&
+            ids.length <= 25 &&
+            new Set(ids).size === ids.length &&
+            ids.every(
+              (id) =>
+                typeof id === 'string' &&
+                (id === 'admin' ||
+                  Object.hasOwn(m.roles, id) ||
+                  (ids.length === 1 && (id === 'member' || id === 'reader'))),
+            ),
+          'Invalid role selection',
+        )
+        if (r.previousRoles !== undefined)
+          check(
+            JSON.stringify(r.previousRoles) === JSON.stringify(roleIds(person)),
+            'Roles changed on another device. Reopen the editor.',
+          )
+        setRoles(person, ids)
       } else if (op === 'transfer') {
         m.owner = target
-        member.role = 'admin'
-        m.members[target].role = 'member'
+        const custom = (p) =>
+          roleIds(p).filter((id) => Object.hasOwn(m.roles, id))
+        setRoles(member, ['admin', ...custom(member)])
+        const next = custom(m.members[target])
+        setRoles(m.members[target], next.length ? next : ['member'])
       } else if (op === 'timeout')
         m.members[target].until = r.clear ? 0 : Date.now() + 600000
       else {

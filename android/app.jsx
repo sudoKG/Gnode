@@ -34,7 +34,8 @@ import {
 import { Avatar, SettingsScreen, presenceNames, defaults } from './settings'
 import { NetworkIcon, PhotoPicker } from '../ui/photo'
 import { ChannelWelcome } from '../ui/channel-welcome'
-import { RoleSelect, roleColor } from '../ui/roles'
+import { MemberRoles, grants, roleColor } from '../ui/roles'
+import { RoleEditor } from '../ui/role-settings'
 import {
   InboxList,
   Connections,
@@ -111,56 +112,6 @@ function MapArt() {
     </div>
   )
 }
-function CreateRole({ busy, create }) {
-  const [name, setName] = useState('')
-  const [color, setColor] = useState('#62ddff')
-  const [post, setPost] = useState(false)
-  const [voice, setVoice] = useState(false)
-  return (
-    <>
-      <label>
-        Role name
-        <input
-          value={name}
-          maxLength={32}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      <label>
-        Color
-        <input
-          className="roleColor"
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-        />
-      </label>
-      <label className="switch">
-        <input
-          type="checkbox"
-          checked={post}
-          onChange={(e) => setPost(e.target.checked)}
-        />
-        Send messages and files
-      </label>
-      <label className="switch">
-        <input
-          type="checkbox"
-          checked={voice}
-          onChange={(e) => setVoice(e.target.checked)}
-        />
-        Join calls
-      </label>
-      <button
-        className="primary"
-        disabled={busy || !name.trim()}
-        onClick={() => create({ name, color, post, voice })}
-      >
-        Create role
-      </button>
-    </>
-  )
-}
 function App() {
   const [s, S] = useState({}),
     [panel, P] = useState(''),
@@ -196,6 +147,7 @@ function App() {
     pin = useRef(true),
     before = useRef(0)
   const swipe = useRef(null)
+  const roleBack = useRef(null)
   const composer = useRef()
   const prefs = { ...defaults, ...s.prefs }
   const settingsPage = panel && /^[A-Z]/.test(panel)
@@ -274,6 +226,10 @@ function App() {
   }, [panel, prefs.discovery])
   window.goBack = () => {
     if (!panel) return false
+    if (roleBack.current) {
+      roleBack.current()
+      return true
+    }
     if (settingsPage) {
       P(panel === 'Settings' ? (s.key ? 'menu' : '') : 'Settings')
       return true
@@ -309,16 +265,20 @@ function App() {
   const viewed = person(member)
   const showProfile = (id) => {
     setMember(id)
-    P(id === me && !s.owner ? 'Profile' : 'member')
+    P('member')
   }
   const draft = drafts[current] || ''
   const who = (id) => people.find((x) => x.id === id)?.name || 'Former member'
   const dmTitle = (id) => dmName(s.inbox, id, me)
   const selectedChannel = channels.find((x) => x.id === room)
-  const announcement =
-    selectedChannel?.type === 'announcement' &&
+  const localMember = people.find((p) => p.id === me)
+  const readOnly =
+    !dm &&
+    selectedChannel &&
     me !== s.ownerId &&
-    people.find((p) => p.id === me)?.role !== 'admin'
+    localMember?.role !== 'admin' &&
+    (selectedChannel.type === 'announcement' ||
+      !grants(roles, localMember, 'post'))
   const title = room?.startsWith('dm:') ? dmTitle(room) : selectedChannel?.name
   const connected = s.status === 'Connected'
   const rooms = [
@@ -764,7 +724,7 @@ function App() {
   if (panel === 'networkSettings' && s.network)
     return (
       <div
-        className="settingsScreen"
+        className="settingsScreen networkConfig"
         role="dialog"
         aria-label="Network settings"
       >
@@ -775,6 +735,7 @@ function App() {
           </button>
         </div>
         <NetworkSettings
+          roleBack={roleBack}
           key={key}
           net={{
             key,
@@ -972,9 +933,14 @@ function App() {
     createRole: [
       'Create role',
       s.owner && !s.standby && (
-        <CreateRole
-          busy={busy || !connected}
-          create={(args) => doIt('customRole', args, () => P('member'))}
+        <RoleEditor
+          standalone
+          backRef={roleBack}
+          roles={roles}
+          me={person(me)}
+          disabled={busy || !connected}
+          save={(op, values) => ask(op, { key, ...values })}
+          close={() => P('member')}
         />
       ),
     ],
@@ -987,11 +953,7 @@ function App() {
             <div className="grow">
               <b style={{ color: roleColor(roles, viewed) }}>{viewed.name}</b>
               <small>{viewed.pronouns || presenceNames[viewed.presence]}</small>
-              <small>
-                {[member === s.ownerId && 'Owner', roles[viewed.role]?.name]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
+              {member === s.ownerId && <small>Owner</small>}
             </div>
           </div>
           {viewed.status && <p>{viewed.status}</p>}
@@ -1001,24 +963,27 @@ function App() {
               <p>{viewed.bio}</p>
             </>
           )}
+          <MemberRoles
+            key={member}
+            roles={roles}
+            member={viewed}
+            self={member === me}
+            disabled={!connected || busy}
+            onChange={
+              s.owner && !s.standby
+                ? (args) => ask('role', { key, user: member, ...args })
+                : undefined
+            }
+          />
           {s.owner && !s.standby && (
-            <>
-              <RoleSelect
-                roles={roles}
-                member={viewed}
-                self={member === me}
-                disabled={!connected || busy}
-                onChange={(role) => doIt('role', { user: member, role })}
-              />
-              <button
-                className="plain"
-                disabled={busy || !connected}
-                onClick={() => P('createRole')}
-              >
-                <Plus />
-                Create role
-              </button>
-            </>
+            <button
+              className="plain"
+              disabled={busy || !connected}
+              onClick={() => P('createRole')}
+            >
+              <Plus />
+              Create role
+            </button>
           )}
           {member === me
             ? primary('Edit profile', () => P('Profile'))
@@ -1679,12 +1644,14 @@ function App() {
                   </button>
                 </div>
               )}
-              {announcement && (
+              {readOnly && (
                 <p className="announcementNotice">
-                  Only admins can post in this channel.
+                  {selectedChannel.type === 'announcement'
+                    ? 'Only admins can post in this channel.'
+                    : 'Your roles allow read-only access.'}
                 </p>
               )}
-              {room && !announcement && (!dm || dmRoute?.writable) && (
+              {room && !readOnly && (!dm || dmRoute?.writable) && (
                 <form onSubmit={submit}>
                   <input
                     ref={composer}

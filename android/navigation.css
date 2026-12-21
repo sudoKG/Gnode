@@ -495,6 +495,16 @@ form button,
 .settingsScreen .bar h2 {
   flex: 1;
 }
+.settingsScreen.networkConfig {
+  padding-inline: max(20px, calc((100% - 910px) / 2));
+}
+.networkConfig .bar {
+  height: 68px;
+  margin-bottom: 0;
+}
+.networkConfig .nsSide {
+  top: 68px;
+}
 .settingsLink {
   min-height: 62px;
   border-bottom: 1px solid var(--line);
@@ -507,12 +517,7 @@ form button,
   width: 17px;
   color: var(--muted);
 }
-.roleColor {
-  height: 48px;
-  padding: 5px;
-}
-.settingsScreen select,
-.roleSelect select {
+.settingsScreen select {
   display: block;
   width: 100%;
   border-radius: 13px;

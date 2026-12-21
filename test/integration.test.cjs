@@ -274,6 +274,159 @@ test('only the owner can change their own role and ownership still grants chat a
   )
   assert.equal(h.m.owner, a.me)
 })
+test('multiple roles combine grants, keep access isolated and revoke independently', async (t) => {
+  const { roleIds, roleColor } = require('../core/roles.cjs')
+  const { owner, h, client } = await setup(t)
+  const a = client(owner),
+    b = client(),
+    other = client()
+  await wait(() =>
+    [a, b, other].every(
+      (c) => c.meta?.members[other.me] && c.meta.members[b.me],
+    ),
+  )
+  const writer = await a.request('customRole', {
+    name: 'Writer',
+    color: '#113355',
+    post: true,
+    voice: false,
+  })
+  const speaker = await a.request('customRole', {
+    name: 'Speaker',
+    color: '#7799ff',
+    post: false,
+    voice: true,
+  })
+  const room = await a.request('channel', {
+    channel: { name: 'writers', type: 'text', allow: writer },
+  })
+  const lounge = await a.request('channel', {
+    channel: { name: 'stage', type: 'voice', allow: speaker },
+  })
+  const assigned = () => roleIds(h.m.members[b.me])
+  const assign = (roles, extra) =>
+    a.request('role', { user: b.me, roles, ...extra })
+  await a.request('role', { user: b.me, role: speaker })
+  await assert.rejects(
+    b.request('role', { user: b.me, roles: [speaker, 'admin'] }),
+  )
+  await assign([speaker, writer], { previousRoles: [speaker] })
+  await wait(() => b.meta.members[b.me].extraRoles?.includes(writer))
+  assert.deepEqual(assigned(), [speaker, writer])
+  assert.equal(roleColor(b.meta.roles, b.meta.members[b.me]), '#7799ff')
+  await b.request('voice', { room: lounge })
+  const message = b.post(room, { text: 'Private draft' })
+  await wait(() => a.messages.has(message))
+  assert(!other.messages.has(message))
+  assert(!other.meta.channels.some((c) => c.id === room || c.id === lounge))
+  for (const roles of [
+    [],
+    [writer, writer],
+    [writer, 'unknown'],
+    [writer, 'member'],
+    ['reader', speaker],
+    null,
+    'admin',
+  ]) {
+    await assert.rejects(assign(roles), /Invalid role/)
+  }
+  await assert.rejects(
+    a.request('role', { user: b.me, role: 'member' }),
+    /Update Gnode/,
+  )
+  await assert.rejects(
+    assign([speaker], { previousRoles: [speaker] }),
+    /another device/,
+  )
+  assert.deepEqual(assigned(), [speaker, writer])
+  await assign([writer, speaker])
+  await wait(() => b.meta.members[b.me].role === writer)
+  assert.equal(roleColor(b.meta.roles, b.meta.members[b.me]), '#113355')
+  assert.equal(b.meta.members[b.me].voice, lounge)
+  await assign([writer])
+  await wait(() => !b.meta.members[b.me].voice)
+  assert(!b.meta.channels.some((c) => c.id === lounge))
+  assert(b.meta.channels.some((c) => c.id === room))
+  await assert.rejects(b.request('voice', { room: lounge }))
+  await assign([writer, speaker])
+  await a.request('dropRole', { id: writer })
+  await wait(() => !b.meta.roles[writer])
+  assert.deepEqual(assigned(), [speaker])
+  assert(!b.meta.channels.some((c) => c.id === room))
+  await b.request('voice', { room: lounge })
+  await assign([speaker, 'admin'])
+  assert.deepEqual(assigned(), ['admin', speaker])
+  await b.request('rename', { name: 'Studio' })
+  await a.request('role', { user: a.me, role: speaker })
+  await a.request('transfer', { user: b.me })
+  assert.deepEqual(roleIds(h.m.members[a.me]), ['admin', speaker])
+  assert.deepEqual(assigned(), [speaker])
+  assert.equal(h.m.owner, b.me)
+})
+test('editing a role updates live access without replacing the role or exposing its channels', async (t) => {
+  const { owner, h, client } = await setup(t)
+  const a = client(owner),
+    b = client(),
+    other = client()
+  await wait(() =>
+    [a, b, other].every(
+      (c) => c.meta?.members[other.me] && c.meta.members[b.me],
+    ),
+  )
+  const role = await a.request('customRole', {
+    name: 'Studio',
+    color: '#ABCDEF',
+    post: true,
+    voice: true,
+  })
+  await a.request('role', { user: b.me, role })
+  const room = await a.request('channel', {
+    channel: { name: 'review', type: 'text', allow: role },
+  })
+  const lounge = h.m.channels.find((c) => c.type === 'voice').id
+  await b.request('voice', { room: lounge })
+  await wait(() => b.meta.members[b.me].voice === lounge)
+  const changes = {
+    id: role,
+    name: 'Designers',
+    color: '#43D9AA',
+    post: false,
+    voice: false,
+  }
+  await a.request('role', { user: other.me, role: 'admin' })
+  await assert.rejects(other.request('updateRole', changes), /Owner/)
+  await a.request('role', { user: other.me, role: 'member' })
+  assert.equal(await a.request('updateRole', changes), role)
+  await wait(
+    () =>
+      b.meta.roles[role].name === changes.name && !b.meta.members[b.me].voice,
+  )
+  assert.equal(b.meta.roles[role].color, changes.color)
+  assert.equal(b.meta.members[b.me].role, role)
+  assert.equal(b.meta.channels.find((c) => c.id === room).allow, role)
+  await wait(() => !other.meta.channels.some((c) => c.id === room))
+  assert.equal(h.m.audit[0].op, 'updateRole')
+  assert.equal(h.m.audit[0].target, role)
+  await assert.rejects(b.request('voice', { room: lounge }), /denied/)
+  await assert.rejects(
+    b.request('post', {
+      event: seal(b.seed, h.key, room, 'message', '', [a.me, b.me], {
+        text: 'restricted',
+      }),
+    }),
+    /Read-only/,
+  )
+  await a.request('updateRole', { ...changes, post: true, voice: true })
+  await wait(() => b.meta.roles[role].post)
+  await b.request('voice', { room: lounge })
+  const message = b.post(room, { text: 'Allowed again' })
+  await wait(() => a.messages.has(message))
+  await a.request('dropRole', { id: role })
+  await wait(() => !b.meta.roles[role])
+  assert.equal(b.meta.members[b.me].role, 'reader')
+  assert(!b.meta.channels.some((c) => c.id === room))
+  assert(h.m.channels.find((c) => c.id === room).private)
+})
 test('private channels, edit, pin, reaction, poll, role change, slow mode, delete, timeout', async (t) => {
   const { owner, h, client } = await setup(t)
   const a = client(owner),

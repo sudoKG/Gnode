@@ -72,6 +72,41 @@ test('Network photos require admin permission and survive community handoff', as
   const restarted = await start()
   assert.equal(restarted.m.photo, photo)
 })
+test('secondary roles survive handoff and restart without leaking private channels', async (t) => {
+  const { a, b, c, d, h, start } = await setup(t)
+  const first = await a.request('customRole', {
+    name: 'Blue',
+    color: '#1133AA',
+  })
+  const second = await a.request('customRole', {
+    name: 'Writers',
+    color: '#22FFAA',
+    post: true,
+  })
+  const room = await a.request('channel', {
+    channel: { name: 'work', type: 'text', allow: second },
+  })
+  for (const user of [b.me, d.me])
+    await a.request('role', { user, roles: [first, second] })
+  await a.request('hosting', { mode: 'community', allowed: [] })
+  await wait(() => b.meta.sharing.mode === 'community')
+  await b.pool.volunteer(true)
+  await wait(() =>
+    d.pool.proof?.data.members[b.me].extraRoles?.includes(second),
+  )
+  await a.stop()
+  await h.stop()
+  await wait(() =>
+    [b, c, d].every((x) => x.status === 'Connected' && x.meta.standby === b.me),
+  )
+  assert.deepEqual(d.meta.members[b.me].extraRoles, [second])
+  assert(!c.meta.channels.some((x) => x.id === room))
+  const message = d.post(room, { text: 'With secondary access' })
+  await wait(() => b.messages.has(message))
+  assert(!c.messages.has(message))
+  const restarted = await start()
+  assert.deepEqual(restarted.m.members[d.me].extraRoles, [second])
+})
 test('synchronized members take two turns hosting, keep DMs private, reconcile and rejoin primary', async (t) => {
   const { a, b, c, d, h, room, start, client } = await setup(t)
   await assert.rejects(b.pool.volunteer(true), /permission/)

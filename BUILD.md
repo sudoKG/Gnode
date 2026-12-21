@@ -7,7 +7,7 @@ Use Node 22.17 or a compatible Node 24 release and npm. From the project root ru
 |npm test|Node integration tests|
 |npm run test:hosting|Three desktop profiles with forced primary exit and recovery|
 |node --test test/distributed.cjs|Isolated HyperDHT volunteer discovery|
-|node test/upgrade.cjs|Disposable Windows 0.2.0 to 0.4.7 profile upgrade with both unpacked builds|
+|node test/upgrade.cjs|Disposable Windows 0.2.0 to 0.4.8 profile upgrade with both unpacked builds|
 |npm run benchmark|Loopback benchmarks|
 |npm run e2e|Playwright against built UI with virtual media|
 |npm run package:android|Signed local Android test APK, see [mobile prerequisites](ANDROID.md)|
@@ -20,7 +20,7 @@ Use Node 22.17 or a compatible Node 24 release and npm. From the project root ru
 |node test/binary.cjs|Run a packaged host with two clients|
 |node test/portable.cjs|Launch Windows portable build using a fresh profile and a temporary loopback debugging endpoint|
 
-For Windows use x64 Node and a Windows build runner. Run `node -p "require('electron')"` before packaging to ensure the Electron distribution is present. Use a clean output path for each release, especially when testing an earlier unpacked application. Binaries in release/0.4.7 were built without a certificate. postject changes the Node binary and invalidates its original Authenticode signature. Treat the resulting host as unsigned. No signature should be inferred from the upstream binary.
+For Windows use x64 Node and a Windows build runner. Run `node -p "require('electron')"` before packaging to ensure the Electron distribution is present. Use a clean output path for each release, especially when testing an earlier unpacked application. Binaries in release/0.4.8 were built without a certificate. postject changes the Node binary and invalidates its original Authenticode signature. Treat the resulting host as unsigned. No signature should be inferred from the upstream binary.
 
 The Linux validation ran on Ubuntu 24.04 under WSL2 using a Linux Node 24.24.0 runtime. To reproduce the cross-build, run `node scripts/linux-deps.cjs` after npm ci, build the Windows distribution, then `wsl -d Ubuntu -- bash scripts/linux.sh`. This reuses platform-independent app.asar and unpacked native prebuilds with the verified Linux Electron distribution. The script uses dpkg-deb, unzip and a temporary staging tree. On native Linux install dependencies normally and use `npx electron-builder --linux` after building. On a Mac use `npx electron-builder --mac`. Native Linux and macOS builder targets remain unverified.
 

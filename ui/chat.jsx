@@ -40,7 +40,7 @@ import {
   Input,
 } from './shared'
 import { toggle } from './dialogs'
-import { roleColor } from './roles'
+import { grants, roleColor } from './roles'
 const emoji = [
   '👍',
   '❤️',
@@ -176,8 +176,7 @@ export function Chat({
     ? dmWritable
     : (m.owner === me ||
         m.members[me]?.role === 'admin' ||
-        (m.members[me]?.role !== 'reader' &&
-          m.roles?.[m.members[me]?.role]?.post !== false &&
+        (grants(m.roles, m.members[me], 'post') &&
           channel?.type !== 'announcement')) &&
       net.status !== 'Denied'
   const q = filters.q,

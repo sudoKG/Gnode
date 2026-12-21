@@ -204,6 +204,7 @@ class Peer {
         online: u.presence !== 'offline',
         voice: u.voice,
         role: u.role,
+        extraRoles: u.extraRoles,
         until: u.until,
       }))
       Object.assign(state, {
@@ -286,6 +287,8 @@ class Peer {
     settings,
     user,
     role,
+    roles,
+    previousRoles,
     color,
     post,
     voice,
@@ -493,7 +496,9 @@ class Peer {
           )
           await c.request(
             op,
-            op === 'role' ? { user, role } : { name, color, post, voice },
+            op === 'role'
+              ? { user, role, roles, previousRoles }
+              : { name, color, post, voice },
           )
           return this.emit()
         }

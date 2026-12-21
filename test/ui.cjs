@@ -153,7 +153,10 @@ async function test() {
   await a.locator('.nsList').getByText('Violet').waitFor()
   await click(a, 'Close')
   await a.locator('article .by button').first().click()
-  await a.getByLabel('Your role').selectOption({ label: 'Violet' })
+  await click(a, 'Edit roles')
+  await click(a, 'Violet')
+  await click(a, 'Save roles')
+  await a.locator('.mrBadge').filter({ hasText: 'Violet' }).waitFor()
   await click(a, 'Close')
   for (const p of [a, b]) {
     await p.waitForFunction(
@@ -173,7 +176,27 @@ async function test() {
   )
   await a.locator('.networkTitle').click()
   await click(a, 'Roles')
-  await a.getByLabel('Your role').selectOption('member')
+  await require('./role-editor.cjs')(a, 'desktop')
+  await b.waitForFunction(
+    () =>
+      document.querySelector('article .by button')?.style.color ===
+      'rgb(67, 217, 170)',
+  )
+  await b.locator('article .by button').first().click()
+  await b.locator('.mrBadge').nth(1).waitFor()
+  assert.deepEqual(await b.locator('.mrBadge').allTextContents(), [
+    'Designer',
+    'Studio',
+  ])
+  assert.equal(await btn(b, 'Edit roles').count(), 0)
+  await b.screenshot({ path: 'test-output/desktop-role-profile.png' })
+  await click(b, 'Close')
+  await click(a, 'Edit roles')
+  await click(a, 'Studio')
+  await click(a, 'Designer')
+  await a.locator('.mrFields select').selectOption('member')
+  await click(a, 'Save roles')
+  await a.locator('.mrBadge').filter({ hasText: 'Member' }).waitFor()
   await click(a, 'Close')
   await b.waitForFunction(
     () => document.querySelector('article .by button')?.style.color === '',

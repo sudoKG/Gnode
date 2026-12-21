@@ -79,13 +79,14 @@ function applyWindowTheme() {
 function emit(chan, data) {
   if (win && !win.isDestroyed()) win.webContents.send(chan, data)
 }
+function flushState() {
+  clearTimeout(timer)
+  timer = null
+  if (!quitting && !switching) emit('state', state())
+}
 function update() {
   if (quitting || switching) return
-  if (!timer)
-    timer = setTimeout(() => {
-      timer = null
-      emit('state', state())
-    }, 45)
+  if (!timer) timer = setTimeout(flushState, 45)
 }
 function state() {
   return {
@@ -542,7 +543,7 @@ async function command(_event, op, a = {}) {
       )
       return { items: items.slice(-a.limit), total: items.length }
     }
-    case 'request':
+    case 'request': {
       if (a.op === 'voice' && a.args?.room) {
         check(
           prefs.mode !== 'tor' &&
@@ -550,7 +551,13 @@ async function command(_event, op, a = {}) {
           'Calls unavailable in this mode',
         )
       }
-      return c.request(a.op, a.args)
+      const result = await c.request(a.op, a.args)
+      // The host sends the new role state before acknowledging the request.
+      // Deliver it before the editor closes instead of showing the old list.
+      if (['customRole', 'updateRole', 'dropRole', 'role'].includes(a.op))
+        flushState()
+      return result
+    }
     case 'send':
       return c.post(a.room, a.body, a.kind, a.ref)
     case 'media':

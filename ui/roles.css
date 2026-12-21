@@ -1,0 +1,142 @@
+.memberRoles {
+  --mrSurface: var(--field, var(--tile));
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  text-align: left;
+}
+.mrHeader,
+.mrBadge,
+.mrBadges,
+.mrActions,
+.mrFields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mrHeader {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+}
+.mrFields,
+.mrBadges {
+  flex-wrap: wrap;
+}
+.mrBadge {
+  max-width: 100%;
+  border-radius: 18px;
+  background: var(--mrSurface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 550;
+  padding: 6px 11px;
+  overflow-wrap: anywhere;
+}
+.memberRoles i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px #8884;
+}
+.memberRoles button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+  width: auto;
+  margin: 0;
+  padding: 8px 12px;
+}
+.memberRoles button:not(.primary) {
+  background: var(--mrSurface);
+}
+.memberRoles button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.memberRoles .mrHeader button {
+  color: var(--accent);
+}
+.mrEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.mrChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 3px;
+  margin: -3px;
+}
+.memberRoles .mrChoices button[aria-pressed] {
+  border: 1px solid var(--line);
+  text-align: left;
+  min-height: 43px;
+}
+.mrChoices button span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.mrChoices svg {
+  color: var(--muted);
+}
+.memberRoles .mrChoices button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.mrChoices [aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.memberRoles .mrFields label {
+  flex: 1 1 155px;
+  display: block;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.memberRoles .mrFields select {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0 0;
+  padding: 8px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: inherit;
+  background: var(--mrSurface);
+}
+.memberRoles .mrEditor small {
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+  color: var(--muted);
+  margin: 0;
+}
+.mrEditor [role='alert'] {
+  color: #ee6576;
+}
+.mrActions {
+  justify-content: flex-end;
+}
+@media (pointer: coarse) {
+  .memberRoles button {
+    min-height: 44px;
+  }
+}

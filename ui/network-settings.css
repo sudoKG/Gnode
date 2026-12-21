@@ -246,13 +246,6 @@ dialog.networkModal {
 .nsFace i[data-online='true'] {
   background: #3bd8a5;
 }
-.nsSwatch {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  background: var(--muted);
-  border-radius: 50%;
-}
 .nsPill {
   max-width: 31%;
   border-radius: 15px;
@@ -308,16 +301,6 @@ dialog.networkModal {
 .networkSettings .nsTools select {
   max-width: 40%;
   margin: 0;
-}
-.networkSettings .nsToggle {
-  display: flex;
-  align-items: center;
-  flex-direction: row;
-}
-.nsToggle input {
-  width: 19px;
-  height: 19px;
-  accent-color: var(--accent);
 }
 .networkSettings details > summary {
   cursor: pointer;
