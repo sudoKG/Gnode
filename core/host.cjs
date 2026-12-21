@@ -31,7 +31,12 @@ const {
   field,
   audience,
 } = require('./rules.cjs')
-const { roleIds, setRoles } = require('./roles.cjs')
+const {
+  roleIds,
+  setRoles,
+  mentionGrants,
+  mentionPermissions,
+} = require('./roles.cjs')
 const hosting = require('./hosting.cjs')
 const directory = require('./directory.cjs')
 const { forward } = require('./media.cjs')
@@ -81,7 +86,7 @@ class Host {
       ...item,
       receipt: sign(
         this.opts.seed,
-        hosting.receipt(this.key, item.event, item.time),
+        hosting.receipt(this.key, item.event, item.time, item.mentionGrants),
       ),
     }
   }
@@ -465,6 +470,7 @@ class Host {
           .map((c) => c.user),
       },
       roles: this.m.roles,
+      groupMentions: true,
       members: people,
       channels: channels.filter((c) => visible(this.m, c, user)),
       ...(staff ? { bans, invites, audit } : {}),
@@ -600,13 +606,24 @@ class Host {
         ),
         'Duplicate role',
       )
+      check(
+        (edit && m.roles[r.id].name === name) ||
+          !/^@?(everyone|here)$/i.test(name),
+        'This name is reserved for channel mentions',
+      )
       result = edit ? r.id : token()
+      const oldRole = m.roles[result]
       m.roles[result] = {
         name,
         color: r.color,
         post: !!r.post,
         voice: !!r.voice,
       }
+      for (const permission of Object.values(mentionPermissions))
+        m.roles[result][permission] =
+          r[permission] === undefined
+            ? oldRole?.[permission] === true
+            : r[permission] === true
     } else if (op === 'dropRole') {
       check(
         m.owner === u && Object.hasOwn(m.roles, r.id),
@@ -839,6 +856,12 @@ class Host {
       event: { data: d, sig },
       time: Date.now(),
       branch: this.delegated,
+    }
+    // Stamp the sender's permissions on channel posts, independently of
+    // the sealed text. The host never needs to know which tags were used.
+    if (channel && (d.kind === 'message' || d.kind === 'edit')) {
+      const rights = mentionGrants(m, u)
+      if (rights.length) item.mentionGrants = rights
     }
     this.db.append(this.scope, d.uid, item)
     item.seq = this.db.event(this.scope, d.uid).seq

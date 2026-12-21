@@ -46,6 +46,150 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('mentions remain private, use recipient IDs and are replaced on edit', async (t) => {
+  const { owner, client, h } = await setup(t)
+  const a = client(owner),
+    b = client(),
+    outsider = client()
+  await wait(() =>
+    [a, b, outsider].every(
+      (c) => c.meta?.members[outsider.me] && c.meta.members[b.me],
+    ),
+  )
+  const room = 'dm:' + [a.me, b.me].sort().join(',')
+  const tag = { id: b.me, start: 0, end: 7 }
+  const body = {
+    text: '@Member hey',
+    mentions: [tag, { ...tag, id: outsider.me }],
+  }
+  const uid = a.post(room, body)
+  assert.deepEqual(a.outbox().find((m) => m.id === uid).mentions, [tag])
+  const event = a.pending.find((p) => p.event.data.uid === uid).event
+  assert(!JSON.stringify(event).includes('@Member'))
+  assert.equal(event.data.mentions, undefined)
+  assert.deepEqual(open(b.seed, h.key, event).mentions, [tag])
+  await wait(() => b.messages.has(uid))
+  assert.deepEqual(b.messages.get(uid).mentions, [tag])
+  assert(!outsider.messages.has(uid))
+  a.post(room, { text: '@Member hey' }, 'edit', uid)
+  await wait(() => b.messages.get(uid).edited)
+  assert.equal(b.messages.get(uid).mentions, undefined)
+  const forged = seal(a.seed, h.key, room, 'message', '', [a.me, b.me], {
+    text: '@Member hey',
+    mentions: [
+      null,
+      { ...tag, id: outsider.me },
+      { ...tag, end: 999 },
+      { ...tag, start: 1 },
+      tag,
+      tag,
+    ],
+  })
+  await a.request('post', { event: forged })
+  await wait(() => b.messages.has(forged.data.uid))
+  assert.deepEqual(b.messages.get(forged.data.uid).mentions, [tag])
+})
+test('group mentions enforce independent host grants across roles and exclude DMs and offline users', async (t) => {
+  const { owner, client, h, route } = await setup(t)
+  const a = client(owner),
+    b = client(),
+    c = client(),
+    d = client()
+  const people = [a, b, c, d]
+  await wait(() =>
+    people.every(
+      (x) =>
+        x.status === 'Connected' && people.every((p) => x.meta.members[p.me]),
+    ),
+  )
+  const room = h.m.channels[0].id
+  const tag = (kind, id = kind, label = kind) => ({
+    text: '@' + label,
+    mentions: [{ id, kind, start: 0, end: 1 + label.length }],
+  })
+  const everyone = tag('everyone'),
+    here = tag('here')
+  assert.throws(() => b.post(room, everyone), /permission/)
+  assert.throws(
+    () => a.post('dm:' + [a.me, b.me].sort().join(','), here),
+    /permission/,
+  )
+  const inject = async (payload) => {
+    const event = seal(
+      b.seed,
+      h.key,
+      room,
+      'message',
+      '',
+      people.map((x) => x.me),
+      payload,
+    )
+    await b.request('post', { event })
+    await wait(() => a.messages.has(event.data.uid))
+    return a.messages.get(event.data.uid)
+  }
+  assert.equal((await inject(everyone)).mentions, undefined)
+  const staff = await a.request('customRole', {
+    name: 'Staff',
+    color: '#112233',
+    post: true,
+    mentionHere: true,
+  })
+  const artist = await a.request('customRole', {
+    name: 'Artist',
+    color: '#aabbcc',
+    mentionRoles: true,
+  })
+  await a.request('role', { user: b.me, roles: [staff, artist] })
+  await a.request('role', { user: c.me, roles: [staff, artist] })
+  await wait(() => b.meta.members[c.me].extraRoles?.includes(artist))
+  assert.throws(() => b.post(room, everyone), /permission/)
+  assert.equal((await inject(everyone)).mentions, undefined)
+  const role = b.post(room, tag('role', artist, 'Artist'))
+  await wait(() => people.every((x) => x.messages.has(role)))
+  const hit = (x, id) => x.messages.get(id).mentions[0].hit
+  assert(hit(c, role))
+  assert(!hit(b, role))
+  assert(!hit(d, role))
+  assert(!hit(a, role))
+  const stored = h.db.event(h.scope, role)
+  assert(!JSON.stringify(stored).includes(artist))
+  assert.deepEqual(stored.mentionGrants, ['role', 'here'])
+  await d.request('profile', {
+    profile: { name: 'Quiet', presence: 'invisible' },
+  })
+  await wait(() => d.meta.members[d.me].presence === 'invisible')
+  const online = b.post(room, here)
+  await wait(() => c.messages.has(online) && d.messages.has(online))
+  assert(!hit(d, online))
+  assert(hit(c, online))
+  await a.request('updateRole', {
+    id: staff,
+    name: 'Staff',
+    color: '#112233',
+    post: true,
+    mentionEveryone: true,
+    mentionHere: false,
+  })
+  await wait(() => b.meta.roles[staff].mentionEveryone)
+  assert.throws(() => b.post(room, here), /permission/)
+  assert.equal((await inject(here)).mentions, undefined)
+  await d.stop()
+  await wait(() => b.meta.members[d.me].presence === 'offline')
+  const all = b.post(room, everyone)
+  const away = a.post(room, here)
+  await wait(() => b.messages.has(away) && a.messages.has(all))
+  const back = client(d.seed, route)
+  await wait(() => back.messages.has(away) && back.messages.has(all))
+  assert(hit(back, all))
+  assert(!hit(back, away))
+  assert(!hit(back, online))
+  await a.request('role', { user: b.me, roles: ['admin'] })
+  await wait(() => b.meta.members[b.me].role === 'admin')
+  const adminTag = b.post(room, here)
+  await wait(() => a.messages.has(adminTag))
+  assert(hit(a, adminTag))
+})
 test('device link is temporary, requires approval and never shares primary or volunteer keys', async (t) => {
   const { h, owner, client } = await setup(t)
   const a = client(owner)

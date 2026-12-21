@@ -1,3 +1,6 @@
+import { mentioned } from '../core/roles.cjs'
+import { MentionInput, MentionText } from '../ui/mentions'
+import { messageBody } from '../ui/mention-draft.cjs'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -137,7 +140,7 @@ function App() {
     [invite, I] = useState(''),
     [drafts, D] = useState({}),
     [messageId, setMessageId] = useState(''),
-    [editing, setEditing] = useState(''),
+    [editing, setEditing] = useState({ text: '' }),
     [reply, setReply] = useState(null),
     [busy, B] = useState(false),
     [note, A] = useState(''),
@@ -267,10 +270,20 @@ function App() {
     setMember(id)
     P('member')
   }
-  const draft = drafts[current] || ''
+  const draft = drafts[current] || { text: '' }
   const who = (id) => people.find((x) => x.id === id)?.name || 'Former member'
   const dmTitle = (id) => dmName(s.inbox, id, me)
   const selectedChannel = channels.find((x) => x.id === room)
+  const members = Object.fromEntries(people.map((p) => [p.id, p]))
+  const mentionContext = {
+    groupMentions: s.groupMentions,
+    members,
+    roles,
+    owner: s.ownerId,
+    me,
+    room,
+    channel: selectedChannel,
+  }
   const localMember = people.find((p) => p.id === me)
   const readOnly =
     !dm &&
@@ -408,13 +421,19 @@ function App() {
   const select = (room, k = key) => doIt('select', { room, key: k }, close)
   const submit = (e) => {
     e.preventDefault()
-    if (!draft.trim() || busy) return
+    if (!draft.text.trim() || busy) return
     pin.current = true
-    doIt('post', { room, text: draft, reply: replying?.id }, () => {
-      setReply(null)
-      D((old) => (old[current] === draft ? { ...old, [current]: '' } : old))
-      composer.current?.focus()
-    })
+    doIt(
+      'post',
+      { room, ...messageBody(draft, mentionContext), reply: replying?.id },
+      () => {
+        setReply(null)
+        D((old) =>
+          old[current] === draft ? { ...old, [current]: { text: '' } } : old,
+        )
+        composer.current?.focus()
+      },
+    )
   }
   const primary = (label, click, disabled = false) => (
     <button className="primary" disabled={disabled || busy} onClick={click}>
@@ -750,8 +769,9 @@ function App() {
             photo: selectedNetwork?.photo,
             owner: s.ownerId,
             roles,
+            groupMentions: s.groupMentions,
             channels: s.allChannels,
-            members: Object.fromEntries(people.map((p) => [p.id, p])),
+            members,
             listed: s.listed,
             internet: s.publicDhtEnabled,
             standby: s.standby,
@@ -854,7 +874,10 @@ function App() {
                   <button
                     className="row"
                     onClick={() => {
-                      setEditing(selected.text)
+                      setEditing({
+                        text: selected.text,
+                        mentions: selected.mentions,
+                      })
                       P('edit')
                     }}
                   >
@@ -876,18 +899,21 @@ function App() {
       'Edit message',
       selected && (
         <>
-          <textarea
-            aria-label="Edit message"
-            maxLength={8000}
-            rows={5}
-            autoFocus
-            value={editing}
-            onChange={(e) => setEditing(e.target.value)}
-          />
+          <div className="tagEdit">
+            <MentionInput
+              aria-label="Edit message"
+              maxLength={8000}
+              rows={5}
+              autoFocus
+              draft={editing}
+              context={mentionContext}
+              onDraft={setEditing}
+            />
+          </div>
           {primary(
             'Save changes',
-            () => act('edit', selected, { text: editing }),
-            !editing.trim(),
+            () => act('edit', selected, messageBody(editing, mentionContext)),
+            !editing.text.trim(),
           )}
         </>
       ),
@@ -935,6 +961,7 @@ function App() {
       s.owner && !s.standby && (
         <RoleEditor
           standalone
+          groupMentions={s.groupMentions}
           backRef={roleBack}
           roles={roles}
           me={person(me)}
@@ -1529,6 +1556,7 @@ function App() {
                 {messages.map((m) => (
                   <article
                     key={m.id}
+                    data-mentioned={mentioned(m, me)}
                     onContextMenu={(e) => {
                       if (m.pending && !m.text) return
                       e.preventDefault()
@@ -1582,7 +1610,13 @@ function App() {
                         </small>
                       )}
                       <div className="copy">
-                        {m.text}
+                        <MentionText
+                          message={m}
+                          roles={roles}
+                          members={members}
+                          me={me}
+                          showProfile={showProfile}
+                        />
                         {m.edited && <time>edited</time>}
                       </div>
                       {m.file && <small>Attachment · {m.file}</small>}
@@ -1653,12 +1687,15 @@ function App() {
               )}
               {room && !readOnly && (!dm || dmRoute?.writable) && (
                 <form onSubmit={submit}>
-                  <input
-                    ref={composer}
+                  <MentionInput
+                    key={current}
+                    as="input"
+                    inputRef={composer}
+                    context={mentionContext}
                     aria-label="Message"
-                    value={draft}
-                    onChange={(e) =>
-                      D({ ...drafts, [current]: e.target.value })
+                    draft={draft}
+                    onDraft={(next) =>
+                      D((old) => ({ ...old, [current]: next }))
                     }
                     maxLength={8000}
                     placeholder={
@@ -1666,7 +1703,10 @@ function App() {
                     }
                     enterKeyHint="send"
                   />
-                  <button aria-label="Send" disabled={busy || !draft.trim()}>
+                  <button
+                    aria-label="Send"
+                    disabled={busy || !draft.text.trim()}
+                  >
                     <ArrowUp />
                   </button>
                 </form>

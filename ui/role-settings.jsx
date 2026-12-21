@@ -1,6 +1,8 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import {
   Check,
+  AtSign,
+  Radio,
   Lock,
   MessageSquare,
   Mic,
@@ -11,7 +13,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
-import { builtIn, roleIds } from './roles'
+import { builtIn, roleIds, mentionPermissions } from '../core/roles.cjs'
 import './role-settings.css'
 
 const descriptions = {
@@ -50,7 +52,8 @@ const sameRole = (a, b) =>
   a.name === b.name &&
   a.color.toLowerCase() === b.color.toLowerCase() &&
   a.post === b.post &&
-  a.voice === b.voice
+  a.voice === b.voice &&
+  Object.values(mentionPermissions).every((k) => !!a[k] === !!b[k])
 
 export function RoleSettings({
   m,
@@ -74,6 +77,7 @@ export function RoleSettings({
     return (
       <RoleEditor
         roles={m.roles}
+        groupMentions={m.groupMentions}
         initial={editing}
         me={m.members[me]}
         members={m.members}
@@ -198,6 +202,7 @@ export function RoleSettings({
 export function RoleEditor({
   roles = {},
   initial = defaults,
+  groupMentions,
   me,
   members,
   channels,
@@ -241,11 +246,17 @@ export function RoleEditor({
   const valid = /^[a-f0-9]{6}$/i.test(hex)
   const color = valid ? '#' + hex.toUpperCase() : initial.color
   const values = { name, color, post: draft.post, voice: draft.voice }
+  for (const key of Object.values(mentionPermissions))
+    values[key] = !!draft[key]
   const occupied = [
     ...Object.entries(roles)
       .filter(([key]) => key !== id)
       .map(([, r]) => r.name),
     ...Object.values(builtIn),
+    'here',
+    'everyone',
+    '@everyone',
+    '@here',
   ]
   const duplicate =
     name !== initial.name &&
@@ -286,7 +297,7 @@ export function RoleEditor({
       <input
         type="checkbox"
         aria-label={title}
-        checked={draft[key]}
+        checked={!!draft[key]}
         disabled={busy}
         onChange={(e) => change({ [key]: e.target.checked })}
       />
@@ -369,7 +380,9 @@ export function RoleEditor({
             </div>
           </div>
           {duplicate && (
-            <small role="alert">That role name is already in use.</small>
+            <small role="alert">
+              That role name is reserved or already in use.
+            </small>
           )}
           <div className="roleColors">
             <div className="roleColorHeading">
@@ -444,6 +457,39 @@ export function RoleEditor({
                 Channel access stays the same for{' '}
                 {restricted.map((c) => '#' + c.name).join(', ')}.
               </small>
+            )}
+          </div>
+          <div className="rolePermissions">
+            <h4>Group mentions</h4>
+            {groupMentions ? (
+              <>
+                <div className="nsList">
+                  {permission(
+                    'mentionRoles',
+                    AtSign,
+                    'Mention roles',
+                    'Tag everyone who has a specific role.',
+                  )}
+                  {permission(
+                    'mentionHere',
+                    Radio,
+                    'Mention @here',
+                    'Tag online members who can read the channel.',
+                  )}
+                  {permission(
+                    'mentionEveryone',
+                    Users,
+                    'Mention @everyone',
+                    'Include everyone with channel access, even offline members.',
+                  )}
+                </div>
+                <small>
+                  Owners and administrators can always use these mentions.
+                  Members need permission to post.
+                </small>
+              </>
+            ) : (
+              <small>Update the primary host to enable group mentions.</small>
             )}
           </div>
         </>

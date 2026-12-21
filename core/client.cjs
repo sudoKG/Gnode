@@ -6,10 +6,83 @@ const Pool = require('./pool.cjs')
 const { Media } = require('./media.cjs')
 const { audience } = require('./rules.cjs')
 const accounts = require('./accounts.cjs')
-function cleanBody(body) {
+const { roleIds, builtIn, mentionGrants } = require('./roles.cjs')
+
+// Keep the local delivery context alongside the encrypted event so replaying
+// history after reconnecting or changing roles never creates a new @here hit.
+function deliveryContext(client, item) {
+  if (
+    !Array.isArray(item.mentionGrants) ||
+    item.event.data.room.startsWith('dm:')
+  )
+    return
+  const person = client.meta?.members[client.me]
+  return {
+    roles: roleIds(person),
+    online:
+      client.status === 'Connected' &&
+      ['online', 'idle', 'busy'].includes(person?.presence),
+    own: client.me === item.event.data.author,
+  }
+}
+
+// Mentions live inside the sealed body. Only accept ordered, non-overlapping
+// @name ranges referring to a recipient of this particular event.
+function cleanMentions(text, mentions, boxes, rights, delivery) {
+  const result = []
+  let cursor = 0
+  if (!Array.isArray(mentions)) return result
+  for (const item of mentions.slice(0, 96)) {
+    if (!item) continue
+    const { id, start, end, kind } = item
+    if (
+      typeof id !== 'string' ||
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < cursor ||
+      end > text.length ||
+      end - start < 2 ||
+      end - start > 33 ||
+      text[start] !== '@' ||
+      /[\r\n]/.test(text.slice(start, end))
+    )
+      continue
+    if (kind === undefined) {
+      if (id.length !== 43 || !Object.hasOwn(boxes, id)) continue
+      result.push({ id, start, end })
+    } else {
+      if (!delivery || !rights.includes(kind)) continue
+      let hit
+      if (
+        kind === 'role' &&
+        (Object.hasOwn(builtIn, id) || /^[\w-]{24}$/.test(id))
+      ) {
+        hit = delivery.roles.includes(id)
+      } else if (
+        (kind === 'everyone' || kind === 'here') &&
+        id === kind &&
+        text.slice(start, end).toLowerCase() === '@' + kind
+      ) {
+        hit = kind === 'everyone' || delivery.online
+      } else continue
+      result.push({ id, kind, start, end, hit: hit && !delivery.own })
+    }
+    cursor = end
+  }
+  return result
+}
+function cleanBody(body, item, delivery) {
   const text = typeof body.text === 'string' ? body.text.slice(0, 8000) : ''
   const { file, poll } = body
   const value = { text }
+  const mentions = cleanMentions(
+    text,
+    body.mentions,
+    item.event.data.boxes,
+    item.mentionGrants,
+    delivery,
+  )
+  if (mentions.length) value.mentions = mentions
   if (
     file &&
     typeof file.name === 'string' &&
@@ -45,7 +118,8 @@ class Client extends EventEmitter {
     this.directRooms = new Map()
     this.calls = new Map()
     this.attempt = 0
-    for (const { item, via } of db.rows(this.scope)) this.apply(item, via)
+    for (const { item, via, delivery } of db.rows(this.scope))
+      this.apply(item, via, delivery)
     this.after = Math.max(this.after, db.get('primaryCursor:' + this.key) || 0)
   }
   update(status, error = '') {
@@ -207,8 +281,15 @@ class Client extends EventEmitter {
           if (host && !allowedPacket(this.pool.proof, item, this.me)) return
           if (host && d.author === this.me && !item.receipt)
             this.pool.remember(item.event)
-          if (this.db.append(this.scope, d.uid, { item, via: host?.key }))
-            this.apply(item, host?.key)
+          const delivery = deliveryContext(this, item)
+          if (
+            this.db.append(this.scope, d.uid, {
+              item,
+              via: host?.key,
+              delivery,
+            })
+          )
+            this.apply(item, host?.key, delivery)
           if (host) {
             this.afterByPeer[key] = item.seq
             this.db.set('cursors:' + this.key, this.afterByPeer)
@@ -249,7 +330,7 @@ class Client extends EventEmitter {
         : Math.min(12000, 700 * 2 ** Math.min(4, this.attempt / n - 1)),
     )
   }
-  apply(item, via) {
+  apply(item, via, delivery) {
     if (!via) this.after = Math.max(this.after, item.seq)
     try {
       const event = item.event,
@@ -258,7 +339,7 @@ class Client extends EventEmitter {
       const msg = this.messages.get(d.ref)
       if (d.kind === 'message') {
         const m = {
-          ...cleanBody(body),
+          ...cleanBody(body, item, delivery),
           id: d.uid,
           room: d.room,
           author: d.author,
@@ -286,7 +367,9 @@ class Client extends EventEmitter {
           this.emit('message', m)
       } else if (msg && msg.room === d.room) {
         if (d.kind === 'edit' && msg.author === d.author) {
-          msg.text = cleanBody(body).text
+          const edited = cleanBody(body, item, delivery)
+          msg.text = edited.text
+          msg.mentions = edited.mentions
           msg.edited = true
         }
         if (
@@ -360,6 +443,28 @@ class Client extends EventEmitter {
     check(this.meta && this.status !== 'Denied', 'Join a Network first')
     check(this.pending.length < 100, 'Outbox full')
     const users = audience(this.meta, room, this.me)
+    // Someone may have lost access between drafting and sending.
+    if (Array.isArray(body?.mentions)) {
+      const rights = mentionGrants(this.meta, this.me)
+      const mentions = body.mentions.filter((tag) => {
+        if (!tag?.kind) return users.includes(tag?.id)
+        check(
+          !room.startsWith('dm:') &&
+            this.meta.groupMentions &&
+            rights.includes(tag.kind),
+          'You do not have permission to use this group mention.',
+        )
+        if (tag.kind === 'role')
+          check(
+            typeof tag.id === 'string' &&
+              (Object.hasOwn(builtIn, tag.id) ||
+                Object.hasOwn(this.meta.roles, tag.id)),
+            'Mentioned role no longer exists',
+          )
+        return true
+      })
+      body = { ...body, mentions }
+    }
     const event = seal(this.seed, this.key, room, kind, ref, users, body)
     check(event.data.body.length < 8200000, 'Attachment too large')
     this.pending.push({ event })
@@ -396,7 +501,11 @@ class Client extends EventEmitter {
   }
   outbox() {
     return this.pending.map(({ event, failed }) => ({
-      ...cleanBody(open(this.seed, this.key, event)),
+      ...cleanBody(
+        open(this.seed, this.key, event),
+        { event, mentionGrants: mentionGrants(this.meta, this.me) },
+        { own: true, roles: [] },
+      ),
       id: event.data.uid,
       room: event.data.room,
       author: this.me,

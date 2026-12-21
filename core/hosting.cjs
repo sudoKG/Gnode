@@ -3,6 +3,7 @@
 const net = require('node:net')
 const { check, isKey, verify, sign } = require('./crypto.cjs')
 const { visible, permission, admin, audience } = require('./rules.cjs')
+const { mentionGrants } = require('./roles.cjs')
 const lease = 7 * 86400000
 function eligible(m, user) {
   const p = m.sharing
@@ -61,6 +62,7 @@ function snapshot(h) {
     name,
     photo: h.m.photo || '',
     roles,
+    groupMentions: true,
     mode: sharing.mode,
     hosts: sharing.hosts,
     members: Object.fromEntries(
@@ -123,6 +125,7 @@ function delegateView(data, live, home, user, host) {
     name: data.name,
     photo: data.photo || '',
     roles: data.roles,
+    groupMentions: data.groupMentions,
     members,
     social: home?.social || [],
     standby: host.user,
@@ -150,8 +153,10 @@ function delegateView(data, live, home, user, host) {
 }
 // The root can attest to history written before a permission change. A volunteer
 // cannot manufacture this exemption by relabelling a new event as old history.
-function receipt(key, event, time) {
-  return ['accepted', key, event.sig, time]
+function receipt(key, event, time, rights) {
+  const proof = ['accepted', key, event.sig, time]
+  if (rights) proof.push(rights)
+  return proof
 }
 function allowedPacket(proof, item, user) {
   const m = proof.data,
@@ -161,7 +166,11 @@ function allowedPacket(proof, item, user) {
     if (!audience(m, d.room, user).includes(user)) return false
     if (
       item.receipt &&
-      verify(m.network, receipt(m.network, event, time), item.receipt)
+      verify(
+        m.network,
+        receipt(m.network, event, time, item.mentionGrants),
+        item.receipt,
+      )
     )
       return true
     if (
@@ -172,6 +181,15 @@ function allowedPacket(proof, item, user) {
     )
       return false
     const channel = m.channels.find((c) => c.id === d.room)
+    if (item.mentionGrants) {
+      const allowed = mentionGrants(m, d.author)
+      if (
+        !channel ||
+        !Array.isArray(item.mentionGrants) ||
+        !item.mentionGrants.every((kind) => allowed.includes(kind))
+      )
+        return false
+    }
     if (
       channel &&
       (channel.type === 'announcement' || d.kind === 'pin') &&

@@ -1,15 +1,9 @@
 import { useState } from 'react'
 import { Check, Pencil, Plus } from 'lucide-react'
-import { roleIds, roleColor, grants } from '../core/roles.cjs'
+import { roleIds, roleColor, grants, builtIn } from '../core/roles.cjs'
 import './roles.css'
 
-export { roleIds, roleColor, grants }
-
-export const builtIn = {
-  member: 'Member',
-  admin: 'Administrator',
-  reader: 'Read only',
-}
+export { roleIds, roleColor, grants, builtIn }
 
 export function MemberRoles({ roles = {}, member, self, disabled, onChange }) {
   const ids = roleIds(member)

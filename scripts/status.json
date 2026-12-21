@@ -8,6 +8,9 @@
     "Message editing",
     "Message deletion",
     "Message replies",
+    "User mentions",
+    "Role mentions",
+    "Everyone and online mentions",
     "Message reactions",
     "Message pinning",
     "Polls",
@@ -112,6 +115,7 @@
     "Friend request notes"
   ],
   "Partial": [
+    "Mention notifications",
     "GIF support",
     "Markdown formatting",
     "Message delivery status",

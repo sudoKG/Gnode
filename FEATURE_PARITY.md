@@ -27,10 +27,10 @@ Open means outstanding or no implementation evidence. Built means integrated wit
 |Code blocks|Built|
 |Syntax highlighting|Open|
 |Spoiler formatting|Built|
-|User mentions|Open|
-|Role mentions|Open|
+|User mentions|Tested|
+|Role mentions|Tested|
 |Channel mentions|Open|
-|Everyone and online mentions|Open|
+|Everyone and online mentions|Tested|
 |Message pinning|Tested|
 |Message bookmarks|Built|
 |Message search|Built|
@@ -216,7 +216,7 @@ Open means outstanding or no implementation evidence. Built means integrated wit
 |In-app notifications|Partial|
 |Notification badges|Partial|
 |Unread message counts|Built|
-|Mention notifications|Open|
+|Mention notifications|Partial|
 |Direct message notifications|Built|
 |Call notifications|Partial|
 |Custom notification sounds|Open|

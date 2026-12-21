@@ -25,8 +25,55 @@ function roleColor(roles, member) {
 
 function grants(roles, member, key) {
   return roleIds(member).some(
-    (id) => id === 'admin' || id === 'member' || roles?.[id]?.[key] === true,
+    (id) =>
+      id === 'admin' ||
+      (id === 'member' && (key === 'post' || key === 'voice')) ||
+      roles?.[id]?.[key] === true,
   )
 }
 
-module.exports = { roleIds, setRoles, roleColor, grants }
+function visible(meta, channel, user) {
+  return (
+    !channel.private ||
+    meta.owner === user ||
+    meta.members[user]?.role === 'admin' ||
+    (!!channel.allow && roleIds(meta.members[user]).includes(channel.allow))
+  )
+}
+
+const builtIn = {
+  member: 'Member',
+  admin: 'Administrator',
+  reader: 'Read only',
+}
+const mentionPermissions = {
+  role: 'mentionRoles',
+  everyone: 'mentionEveryone',
+  here: 'mentionHere',
+}
+
+function mentionGrants(meta, user) {
+  const person = meta?.members?.[user]
+  if (!person) return []
+  return Object.keys(mentionPermissions).filter(
+    (kind) =>
+      meta.owner === user ||
+      grants(meta.roles, person, mentionPermissions[kind]),
+  )
+}
+
+function mentioned(message, me) {
+  return message.mentions?.some((tag) => (tag.kind ? tag.hit : tag.id === me))
+}
+
+module.exports = {
+  mentioned,
+  roleIds,
+  setRoles,
+  roleColor,
+  grants,
+  visible,
+  builtIn,
+  mentionPermissions,
+  mentionGrants,
+}

@@ -80,6 +80,7 @@ test('secondary roles survive handoff and restart without leaking private channe
   })
   const second = await a.request('customRole', {
     name: 'Writers',
+    mentionRoles: true,
     color: '#22FFAA',
     post: true,
   })
@@ -101,8 +102,21 @@ test('secondary roles survive handoff and restart without leaking private channe
   )
   assert.deepEqual(d.meta.members[b.me].extraRoles, [second])
   assert(!c.meta.channels.some((x) => x.id === room))
-  const message = d.post(room, { text: 'With secondary access' })
+  const message = d.post(room, {
+    text: '@Writers with secondary access',
+    mentions: [{ kind: 'role', id: second, start: 0, end: 8 }],
+  })
   await wait(() => b.messages.has(message))
+  assert(b.messages.get(message).mentions[0].hit)
+  const mirrored = b.db.event(b.pool.copy, message)
+  assert.deepEqual(mirrored.mentionGrants, ['role'])
+  assert(
+    !allowedPacket(
+      b.pool.proof,
+      { ...mirrored, mentionGrants: ['everyone'] },
+      b.me,
+    ),
+  )
   assert(!c.messages.has(message))
   const restarted = await start()
   assert.deepEqual(restarted.m.members[d.me].extraRoles, [second])

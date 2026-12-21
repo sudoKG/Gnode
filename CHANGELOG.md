@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.9 • User and group mentions
+
+- Type `@` in a channel or direct message to find people by name. Tap a member or use the arrow keys and Enter or Tab. Select a sent tag to see the member's profile.
+- Mention a role, use `@here` for online members or `@everyone` for everyone with channel access. Group mentions stay out of DMs.
+- Owners can grant each type of group mention separately in the role editor. The three switches start off for custom roles. Owners and administrators have all three.
+- Messages that mention you have a gold edge. Windows alerts respect your notification preferences. Android shows mentions in the app.
+- Update the primary host, volunteer hosts and clients together. Older clients show plain text. Mention targets remain inside the encrypted message.
+
 ## 0.4.8 • Multiple roles and member profiles
 
 - See every assigned role on a member's Network profile on Windows and Android.

@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
+import { mentioned } from '../core/roles.cjs'
+import { Mention, MentionInput } from './mentions'
+import { messageBody } from './mention-draft.cjs'
 import Markdown from 'react-markdown'
 import { ChannelWelcome } from './channel-welcome'
 import gfm from 'remark-gfm'
@@ -98,42 +101,74 @@ function File({ file }) {
     </div>
   )
 }
-function Rich({ text }) {
-  return (
-    <div className="md">
-      {text.split(/(\|\|[^|]+\|\|)/g).map((part, i) =>
-        i % 2 ? (
-          <button
-            key={i}
-            className="spoiler"
-            onClick={(e) => e.currentTarget.classList.toggle('revealed')}
-          >
-            {part.slice(2, -2)}
-          </button>
-        ) : (
-          <Markdown
-            key={i}
-            skipHtml
-            remarkPlugins={[gfm]}
-            components={{
-              img: ({ alt }) => <span>{alt}</span>,
-              a: ({ href, children }) => (
-                <button
-                  className="link"
-                  title={href}
-                  onClick={safe(() => api('open', { url: href }))}
-                >
-                  {children}
-                </button>
-              ),
-            }}
-          >
-            {part}
-          </Markdown>
-        ),
-      )}
-    </div>
-  )
+// Resolve only the inline nodes we inserted at known offsets. A member's
+// display name never becomes Markdown syntax or a link destination.
+function Rich({ message, ...profile }) {
+  const { text, mentions } = message
+  let offset = 0
+  function render(part, i) {
+    const start = offset
+    offset += part.length
+    if (i % 2)
+      return (
+        <button
+          key={i}
+          className="spoiler"
+          onClick={(e) => e.currentTarget.classList.toggle('revealed')}
+        >
+          {part.slice(2, -2)}
+        </button>
+      )
+    let source = '',
+      cursor = start
+    const tagged = new Map()
+    for (const tag of mentions || []) {
+      if (tag.start < start || tag.end > offset) continue
+      // Editing can put backticks around a tag that was already chosen.
+      if ((text.slice(0, tag.start).match(/\x60/g)?.length || 0) % 2) continue
+      source += text.slice(cursor, tag.start)
+      tagged.set(source.length, tag)
+      source += '![mention]()'
+      cursor = tag.end
+    }
+    source += text.slice(cursor, offset)
+    return (
+      <Markdown
+        key={i}
+        skipHtml
+        remarkPlugins={[gfm]}
+        components={{
+          img: ({ alt, node }) => {
+            const tag = tagged.get(node.position?.start.offset)
+            return tag ? (
+              <Mention tag={tag} text={text} {...profile} />
+            ) : (
+              <span>{alt}</span>
+            )
+          },
+          a: ({ href, children, node }) =>
+            node.children.some(
+              (child) =>
+                child.tagName === 'img' &&
+                tagged.has(child.position?.start.offset),
+            ) ? (
+              <span>{children}</span>
+            ) : (
+              <button
+                className="link"
+                title={href}
+                onClick={safe(() => api('open', { url: href }))}
+              >
+                {children}
+              </button>
+            ),
+        }}
+      >
+        {source}
+      </Markdown>
+    )
+  }
+  return <div className="md">{text.split(/(\|\|[^|]+\|\|)/g).map(render)}</div>
 }
 export function Chat({
   s,
@@ -154,9 +189,10 @@ export function Chat({
   const [{ items, total }, set] = useState({ items: [], total: 0 }),
     [limit, L] = useState(80),
     [file, F] = useState(),
-    [text, T] = useState(
-      prefs.drafts?.[scope] ?? prefs.drafts?.[key + room] ?? '',
-    ),
+    [draft, T] = useState(() => {
+      const value = prefs.drafts?.[scope] ?? prefs.drafts?.[key + room] ?? ''
+      return typeof value === 'string' ? { text: value } : value
+    }),
     [pop, P] = useState(),
     [edit, E] = useState(),
     [reply, R] = useState(),
@@ -171,7 +207,9 @@ export function Chat({
     last = useRef(0),
     timer = useRef(),
     first = useRef(true)
+  const { text } = draft
   const channel = m.channels.find((c) => c.id === room)
+  const mentionContext = { ...m, room, channel, me, blocked: prefs.blocked }
   const writable = dm
     ? dmWritable
     : (m.owner === me ||
@@ -235,13 +273,13 @@ export function Chat({
   }, [])
   useEffect(() => {
     if (edit) return
-    const save = () => api('draft', { scope, text })
+    const save = () => api('draft', { scope, ...draft })
     const handle = setTimeout(save, 400)
     return () => {
       clearTimeout(handle)
       save()
     }
-  }, [text, edit])
+  }, [draft, edit])
   const send = (body, kind, ref, target = room) => {
     const original =
       ref && (edit?.id === ref ? edit : items.find((x) => x.id === ref))
@@ -260,7 +298,7 @@ export function Chat({
     if (!text.trim() && !file) return
     await send(
       {
-        text: text.trim(),
+        ...messageBody(draft, mentionContext),
         file,
         reply: thread || reply?.id,
         ...(poll.trim() ? { poll: poll.trim().split('\n').slice(0, 10) } : {}),
@@ -268,7 +306,7 @@ export function Chat({
       edit ? 'edit' : 'message',
       edit?.id,
     )
-    T('')
+    T({ text: '' })
     F(null)
     E(null)
     R(null)
@@ -410,6 +448,7 @@ export function Chat({
                 )}
               <article
                 className={x.pending ? 'pending' : ''}
+                data-mentioned={mentioned(x, me)}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   P(x.id)
@@ -474,7 +513,13 @@ export function Chat({
                       Open thread
                     </button>
                   )}
-                  <Rich text={x.text} />
+                  <Rich
+                    message={x}
+                    roles={m.roles}
+                    members={m.members}
+                    me={me}
+                    showProfile={(id) => open('person', id)}
+                  />
                   {x.file && <File file={x.file} />}
                   {x.poll?.map((option, n) => (
                     <button
@@ -580,7 +625,7 @@ export function Chat({
                           label="Edit message"
                           onClick={() => {
                             P(null)
-                            T(x.text)
+                            T({ text: x.text, mentions: x.mentions })
                             E(x)
                             input.current?.focus()
                           }}
@@ -658,7 +703,7 @@ export function Chat({
         <div className="composer">
           {pop === 'emoji' &&
             picker((e) => {
-              T(text + e)
+              T({ ...draft, text: text + e })
               P(null)
               input.current.focus()
             })}
@@ -684,7 +729,7 @@ export function Chat({
                 icon={X}
                 label="Cancel"
                 onClick={() => {
-                  if (edit) T('')
+                  if (edit) T({ text: '' })
                   E(null)
                   F(null)
                   R(null)
@@ -710,17 +755,18 @@ export function Chat({
               disabled={!!edit}
               onClick={() => files.current.click()}
             />
-            <textarea
-              ref={input}
+            <MentionInput
+              inputRef={input}
+              context={mentionContext}
               rows="1"
               aria-label="Message"
               placeholder={
                 thread ? 'Reply to thread' : 'Message ' + (dm ? '' : '#') + name
               }
               maxLength={8000}
-              value={text}
-              onChange={(e) => {
-                T(e.target.value)
+              draft={draft}
+              onDraft={(next) => {
+                T(next)
                 if (Date.now() - last.current > 2200) {
                   last.current = Date.now()
                   ask('typing', { room }).catch(() => {})

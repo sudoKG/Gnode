@@ -1,6 +1,12 @@
-# Test record • 2026-12-20
+# Test record • 2026-12-21
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
+
+## 0.4.9 • User and group mentions
+
+All 41 Node tests passed along with the packaged Windows UI, Windows upgrade and recovery, and Android browser UI tests. The APK uses version code 12 and the same certificate as 0.4.8.
+
+Tests cover keyboard search and selection on Windows, touch selection in the Android web interface, multiple tags in a message, profile links, private-channel and DM filtering, message edits and encrypted mention metadata. Group tests cover three independent permission switches, unapproved tags, secondary roles, offline and invisible members, restricted channels and volunteer handoff. Windows uses the existing notification settings. Android highlights mentions in the app. No physical phone was tested.
 
 ## 0.4.8 • Multiple roles
 

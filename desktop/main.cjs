@@ -1,3 +1,4 @@
+const { mentioned } = require('../core/roles.cjs')
 const {
   app,
   BrowserWindow,
@@ -198,7 +199,8 @@ function connect(n) {
         title: prefs.discreet ? 'gnode' : c.meta.name,
         body: prefs.discreet
           ? 'New message'
-          : (c.meta.members[m.author]?.name || 'Member') + ' sent a message',
+          : (c.meta.members[m.author]?.name || 'Member') +
+            (mentioned(m, c.me) ? ' mentioned you' : ' sent a message'),
         icon,
       })
       a.on('click', () => {
@@ -513,7 +515,12 @@ async function command(_event, op, a = {}) {
       return prefs
     }
     case 'draft':
-      prefs.drafts = { ...prefs.drafts, [a.scope]: a.text }
+      prefs.drafts = {
+        ...prefs.drafts,
+        [a.scope]: a.mentions?.length
+          ? { text: a.text, mentions: a.mentions }
+          : a.text,
+      }
       db.set('prefs', prefs)
       update()
       return

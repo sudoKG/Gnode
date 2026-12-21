@@ -223,6 +223,79 @@ async function test() {
     'Hi **River**!',
   ])
   console.log('PASS right-click and hover copy preserve the original Markdown')
+  const composer = b.getByLabel('Message', { exact: true })
+  const menu = b.getByRole('listbox', { name: 'Mentions' })
+  await composer.fill('user@example')
+  assert.equal(await menu.count(), 0)
+  await composer.fill('Hello @')
+  await menu.waitFor()
+  assert.equal(await menu.locator('.tagGroup').count(), 0)
+  await composer.press('ArrowDown')
+  assert.match(await menu.locator('[aria-selected=true]').innerText(), /Sky/)
+  await composer.press('Escape')
+  assert.equal(await menu.count(), 0)
+  await composer.fill('**Hello** @')
+  await menu.waitFor()
+  await b.screenshot({ path: 'test-output/desktop-mention-picker.png' })
+  await composer.pressSequentially('rI')
+  assert.equal(await menu.getByRole('option').count(), 1)
+  await composer.press('Enter')
+  assert.equal(await composer.inputValue(), '**Hello** @River ')
+  await composer.pressSequentially('and @s')
+  await composer.press('Tab')
+  assert.equal(await composer.inputValue(), '**Hello** @River and @Sky ')
+  await composer.press('Enter')
+  const tagged = a
+    .locator('article[data-mentioned="true"]')
+    .filter({ hasText: '@River' })
+  await tagged.locator('.tagLink[data-self=true]').waitFor()
+  assert.deepEqual(await tagged.locator('.tagLink').allTextContents(), [
+    '@River',
+    '@Sky',
+  ])
+  assert.equal(await tagged.locator('strong').innerText(), 'Hello')
+  await a.screenshot({ path: 'test-output/desktop-mention-received.png' })
+  await tagged.getByRole('button', { name: '@Sky' }).click()
+  await a.getByText('Member profile', { exact: true }).waitFor()
+  await click(a, 'Close')
+  console.log(
+    'PASS mention search, keyboard navigation, multiple tags, highlighting and profile links',
+  )
+  const ownerInput = a.getByLabel('Message', { exact: true })
+  const ownerMenu = a.getByRole('listbox', { name: 'Mentions' })
+  await ownerInput.fill('Update for @s')
+  await ownerMenu.getByText('@Studio').waitFor()
+  assert.match(
+    await ownerMenu.locator('[aria-selected=true]').innerText(),
+    /Sky/,
+  )
+  await ownerInput.fill('Update for @')
+  await ownerMenu.getByText('@Designer').waitFor()
+  await a.screenshot({ path: 'test-output/desktop-group-picker.png' })
+  await ownerInput.pressSequentially('des')
+  await ownerInput.press('Enter')
+  await ownerInput.pressSequentially('@he')
+  await ownerInput.press('Tab')
+  await ownerInput.pressSequentially('and @everyone')
+  await ownerInput.press('Enter')
+  await ownerInput.press('Enter')
+  const groupPost = b
+    .locator('article[data-mentioned=true]')
+    .filter({ hasText: 'Update for' })
+  await groupPost.locator('.tagAudience').last().waitFor()
+  assert.deepEqual(await groupPost.locator('.tagAudience').allTextContents(), [
+    '@Designer',
+    '@here',
+    '@everyone',
+  ])
+  assert.deepEqual(
+    await groupPost.locator('.tagAudience[data-self=true]').allTextContents(),
+    ['@here', '@everyone'],
+  )
+  await b.screenshot({ path: 'test-output/desktop-group-received.png' })
+  console.log(
+    'PASS role, online and channel-wide mentions across desktop clients',
+  )
   await a.locator('input[type=file]').setInputFiles({
     name: 'proof.txt',
     mimeType: 'text/plain',

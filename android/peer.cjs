@@ -214,6 +214,7 @@ class Peer {
         publicDhtEnabled: !!m?.internet,
         community: c.key === directory.COMMUNITY,
         roles: m?.roles || {},
+        groupMentions: m?.groupMentions,
         allChannels: m?.channels || [],
         adminData:
           m && !m.standby && admin(m, c.me)
@@ -253,6 +254,7 @@ class Peer {
           pending: x.pending,
           failed: x.failed,
           text: x.text,
+          mentions: x.mentions,
           file: x.file?.name,
           edited: x.edited,
           reply: x.reply,
@@ -271,6 +273,7 @@ class Peer {
     key,
     room,
     text,
+    mentions,
     name,
     link,
     on,
@@ -292,6 +295,9 @@ class Peer {
     color,
     post,
     voice,
+    mentionRoles,
+    mentionEveryone,
+    mentionHere,
     id: entryId,
     target,
     after,
@@ -498,7 +504,15 @@ class Peer {
             op,
             op === 'role'
               ? { user, role, roles, previousRoles }
-              : { name, color, post, voice },
+              : {
+                  name,
+                  color,
+                  post,
+                  voice,
+                  mentionRoles,
+                  mentionEveryone,
+                  mentionHere,
+                },
           )
           return this.emit()
         }
@@ -563,14 +577,14 @@ class Peer {
                   )),
               'Original message unavailable',
             )
-          c.post(room, { text: text.trim(), reply })
+          c.post(room, { text: text.trim(), mentions, reply })
         } else if (['edit', 'delete', 'reaction', 'vote'].includes(op)) {
           const item = c.messages.get(uid)
           check(item && item.room === room, 'Original message unavailable')
           if (op === 'edit' || op === 'delete') {
             check(item.author === c.me, 'Only the author can do that')
             if (op === 'edit') text = field(text, 8000, true)
-            c.post(room, op === 'edit' ? { text } : {}, op, uid)
+            c.post(room, op === 'edit' ? { text, mentions } : {}, op, uid)
           } else if (op === 'reaction') {
             const emoji = field(text, 16, true)
             const active = !item.reactions[emoji]?.includes(c.me)

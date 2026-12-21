@@ -255,6 +255,7 @@ class Pool {
       event,
       time,
       receipt: item.receipt,
+      mentionGrants: item.mentionGrants,
       branch: !!host && !item.receipt,
     })
     if (host && item.branch && inserted) this.remember(event)

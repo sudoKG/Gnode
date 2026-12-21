@@ -1,5 +1,5 @@
 const { check, isKey, token } = require('./crypto.cjs')
-const { roleIds, grants } = require('./roles.cjs')
+const { visible, grants } = require('./roles.cjs')
 function field(s, n, required = false) {
   check(
     typeof s === 'string' && s.length <= n && (!required || s.trim()),
@@ -128,13 +128,6 @@ function initial(name, owner, template, photo = '') {
 }
 const admin = (meta, user) =>
   meta.owner === user || meta.members[user]?.role === 'admin'
-function visible(meta, c, user) {
-  return (
-    !c.private ||
-    admin(meta, user) ||
-    (!!c.allow && roleIds(meta.members[user]).includes(c.allow))
-  )
-}
 function permission(meta, user, key) {
   return meta.owner === user || grants(meta.roles, meta.members[user], key)
 }
