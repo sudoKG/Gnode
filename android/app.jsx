@@ -67,6 +67,7 @@ import { GifPicker, GifImage, GifButton } from '../ui/gifs'
 import { UpdateBanner } from '../ui/update-banner'
 import { Directory, communityPhoto } from '../ui/directory'
 import { NetworkSettings } from '../ui/network-settings'
+import { MemberMenu, useMemberMenu } from '../ui/member-menu'
 import { useReorder, channelGroups } from '../ui/reorder'
 const waiting = new Map()
 let seq = 0
@@ -191,6 +192,7 @@ function App() {
     [busy, B] = useState(false),
     [note, A] = useState(''),
     [fatal, F] = useState('')
+  const memberMenu = useMemberMenu(s.key + '|' + s.me + '|' + panel)
   const toast = useRef()
   const swipe = useRef(null)
   const roleBack = useRef(null)
@@ -276,6 +278,10 @@ function App() {
     if (panel === 'join') allowInternet(prefs.discovery)
   }, [panel, prefs.discovery])
   window.goBack = () => {
+    if (memberMenu.at) {
+      memberMenu.close()
+      return true
+    }
     const viewer = document.querySelector('dialog.imageViewer[open]')
     if (viewer) {
       viewer.close()
@@ -419,7 +425,7 @@ function App() {
           <button
             className="voicePerson"
             key={p.id}
-            onClick={() => showProfile(p.id)}
+            {...memberMenu.trigger(p.id, () => showProfile(p.id))}
           >
             <Avatar person={person(p.id)} online={false} />
             <span className="grow" style={{ color: roleColor(roles, p) }}>
@@ -1336,7 +1342,10 @@ function App() {
       <>
         {people.map((p) => (
           <div key={p.id} className="memberRow">
-            <button className="row" onClick={() => showProfile(p.id)}>
+            <button
+              className="row"
+              {...memberMenu.trigger(p.id, () => showProfile(p.id))}
+            >
               <Avatar person={person(p.id)} online={p.online} />
               <span className="grow">
                 <span style={{ color: roleColor(roles, p) }}>
@@ -1998,6 +2007,26 @@ function App() {
             )}
           </aside>
         </div>
+      )}
+      {memberMenu.at && members[memberMenu.at.id] && (
+        <MemberMenu
+          menu={memberMenu}
+          me={me}
+          person={members[memberMenu.at.id]}
+          owner={s.ownerId}
+          admin={!!s.adminData}
+          connected={connected}
+          standby={s.standby}
+          social={s.social}
+          profile={showProfile}
+          message={select}
+          request={(action, args) =>
+            action === 'friend'
+              ? ask('friend', { key, ...args })
+              : ask('manage', { key, action, args })
+          }
+          notify={notify}
+        />
       )}
       {toastNode}
     </>

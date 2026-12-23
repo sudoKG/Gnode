@@ -166,6 +166,45 @@ async function test() {
   await b.getByLabel('Invite link').fill(link)
   await click(b, 'Join Network')
   await b.getByText('Welcome to #general').waitFor()
+  const memberAction = (p, name) =>
+    p.getByRole('menuitem', { name, exact: true })
+  const rightClickMember = (p, name, selector = '.members') =>
+    p
+      .locator(selector + ' .member')
+      .filter({ hasText: name })
+      .first()
+      .click({ button: 'right' })
+  assert.equal(
+    await a
+      .locator(
+        'header [aria-label*="Favorite"], header [aria-label="Bookmarks"]',
+      )
+      .count(),
+    0,
+  )
+  await rightClickMember(a, 'Sky')
+  await memberAction(a, 'Kick').waitFor()
+  await memberAction(a, 'Ban').click()
+  await memberAction(a, 'Cancel').click()
+  await memberAction(a, 'Send friend request').click()
+  await b.waitForFunction(async () =>
+    (await gnode.call('state')).networks.some((n) => n.meta?.social?.length),
+  )
+  await rightClickMember(b, 'River')
+  assert.equal(await memberAction(b, 'Ban').count(), 0)
+  await memberAction(b, 'Accept friend request').click()
+  await a.waitForFunction(async () =>
+    (await gnode.call('state')).networks.some((n) =>
+      n.meta?.social?.some((f) => f.accepted),
+    ),
+  )
+  await rightClickMember(a, 'Sky')
+  await memberAction(a, 'Remove friend').waitFor()
+  await a.keyboard.press('Escape')
+  await a.locator('dialog.memberActions').waitFor({ state: 'detached' })
+  console.log(
+    'PASS private member actions, friend requests, moderation visibility and ban cancellation',
+  )
   await a.locator('.networkTitle').click()
   await a.locator('.photoPicker input').setInputFiles('dist/icon.png')
   await a.locator('.photoPicker img').waitFor()
@@ -500,6 +539,11 @@ async function test() {
     ),
   )
   console.log('PASS remote live audio tracks')
+  await rightClickMember(a, 'Sky', '.sideBody')
+  await memberAction(a, 'Message').waitFor()
+  await memberAction(a, 'Timeout 10 min').waitFor()
+  await a.keyboard.press('Escape')
+  console.log('PASS voice participant context menu')
   await click(a, 'Camera')
   await click(b, 'Camera')
   await Promise.all(

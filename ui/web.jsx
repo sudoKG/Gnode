@@ -1,7 +1,16 @@
 import { connection, code, parseCode, match, wire } from './pairing'
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
-import { ArrowRight, Copy, Monitor, ShieldCheck } from 'lucide-react'
+import {
+  ArrowRight,
+  Copy,
+  Monitor,
+  ShieldCheck,
+  Eye,
+  EyeOff,
+  UserRound,
+  LockKeyhole,
+} from 'lucide-react'
 import './style.css'
 import './web.css'
 import { account, saved } from '../web/account'
@@ -121,6 +130,7 @@ function openChat(send, info) {
 }
 function Start() {
   const [known] = useState(saved)
+  const [visible, setVisible] = useState(false)
   const [mode, change] = useState(known ? 'unlock' : 'create')
   const [error, E] = useState(''),
     [busy, B] = useState(false)
@@ -157,30 +167,35 @@ function Start() {
         {location.hash === '#ended' && (
           <div role="status">Session ended. Pair again to reconnect.</div>
         )}
-        <h1>
-          {known
-            ? 'Welcome back'
-            : restore
-              ? 'Restore your web account'
-              : 'Join from your browser'}
-        </h1>
-        <p>
-          {known
-            ? 'Unlock the account saved in this browser.'
-            : restore
-              ? 'Choose the encrypted file you saved with Link desktop.'
-              : 'Chat and call on web-enabled Networks. You only need the desktop app to host your own.'}
-        </p>
+        <div className="joinIntro">
+          <h1>
+            {known
+              ? 'Welcome back'
+              : restore
+                ? 'Restore your web account'
+                : 'Join from your browser'}
+          </h1>
+          <p>
+            {known
+              ? 'Unlock the account saved in this browser.'
+              : restore
+                ? 'Choose the encrypted file you saved with Link desktop.'
+                : 'Chat and call here. Use the desktop app to host a Network.'}
+          </p>
+        </div>
         {create && (
           <label>
             Display name
-            <input
-              name="name"
-              required
-              maxLength={32}
-              autoComplete="nickname"
-              placeholder="Your name"
-            />
+            <span className="joinField">
+              <UserRound size={17} aria-hidden="true" />
+              <input
+                name="name"
+                required
+                maxLength={32}
+                autoComplete="nickname"
+                placeholder="Your name"
+              />
+            </span>
           </label>
         )}
         {restore && (
@@ -189,17 +204,29 @@ function Start() {
             <input name="file" type="file" accept=".gnode" required />
           </label>
         )}
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete={create ? 'new-password' : 'current-password'}
-            required
-            minLength={10}
-            placeholder="At least 10 characters"
-          />
-        </label>
+        <div className="joinPassword">
+          <label htmlFor="webPassword">Password</label>
+          <div className="joinField">
+            <LockKeyhole size={17} aria-hidden="true" />
+            <input
+              id="webPassword"
+              name="password"
+              type={visible ? 'text' : 'password'}
+              autoComplete={create ? 'new-password' : 'current-password'}
+              required
+              minLength={10}
+              placeholder="At least 10 characters"
+            />
+            <button
+              type="button"
+              aria-label={visible ? 'Hide password' : 'Show password'}
+              aria-controls="webPassword"
+              onClick={() => setVisible((value) => !value)}
+            >
+              {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+        </div>
         {create && (
           <label className="pairCheck">
             <input type="checkbox" name="join" defaultChecked />
@@ -207,51 +234,55 @@ function Start() {
           </label>
         )}
         {!known && (
-          <div className="pairInfo">
-            <ShieldCheck />
+          <div className="pairInfo joinBackup">
+            <ShieldCheck size={18} aria-hidden="true" />
             <small>
-              Your account is saved in this browser. Save an encrypted backup
-              before clearing site data. Lost passwords cannot be reset.
+              This account is saved in your browser. Back it up before clearing
+              site data. Lost passwords cannot be reset.
             </small>
           </div>
         )}
-        <small>
-          gnode.chat sees your IP and the Network ID during connection. Google
+        {error && <p role="alert">{error}</p>}
+        <div className="joinActions">
+          <button className="primary" disabled={busy}>
+            {busy
+              ? 'Opening account...'
+              : create
+                ? 'Create account'
+                : restore
+                  ? 'Restore account'
+                  : 'Unlock account'}
+            <ArrowRight size={17} />
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => change('pair')}
+          >
+            <Monitor size={17} />
+            Pair existing desktop
+          </button>
+          {!known && (
+            <button
+              type="button"
+              className="joinRestore"
+              disabled={busy}
+              onClick={() => {
+                setVisible(false)
+                change(restore ? 'create' : 'restore')
+                E('')
+              }}
+            >
+              {restore ? 'Create a new account' : 'Restore a web account'}
+            </button>
+          )}
+        </div>
+        <small className="joinPrivacy">
+          gnode.chat sees your IP and the Network ID when you connect. Google
           STUN helps find a direct route. Hosts and call participants may see
           your IP.
         </small>
-        {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>
-          {busy
-            ? 'Opening account...'
-            : create
-              ? 'Create account'
-              : restore
-                ? 'Restore account'
-                : 'Unlock account'}
-          <ArrowRight size={17} />
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={busy}
-          onClick={() => change('pair')}
-        >
-          <Monitor size={17} />
-          Pair existing desktop
-        </button>
-        {!known && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              change(restore ? 'create' : 'restore')
-              E('')
-            }}
-          >
-            {restore ? 'Create a new account' : 'Restore a web account'}
-          </button>
-        )}
       </form>
     </main>
   )

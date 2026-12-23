@@ -8,6 +8,7 @@ async function run() {
   fs.mkdirSync('test-output', { recursive: true })
   const dir = fs.mkdtempSync(path.resolve('test-output/web-'))
   const packets = new Map()
+  let polls = 0
   const server = http
     .createServer((req, res) => {
       if (req.url === '/app/connect.php' && req.method === 'POST') {
@@ -17,6 +18,7 @@ async function run() {
           const { action, key, sid, packet } = JSON.parse(body)
           let out = { ok: true }
           if (action === 'offer') packets.set(sid, { key, sid, packet })
+          if (action === 'poll') polls++
           if (action === 'poll')
             out = {
               offers: [...packets.values()].filter(
@@ -28,6 +30,10 @@ async function run() {
           res.end(JSON.stringify(out))
         })
         return
+      }
+      if (req.url === '/favicon.ico') {
+        res.writeHead(204)
+        return res.end()
       }
       const file = req.url === '/app/' ? 'index.html' : req.url.slice(5)
       if (
@@ -101,6 +107,8 @@ async function run() {
     await host.getByLabel('Display name').waitFor()
     await host.evaluate(async () => {
       await gnode.call('identity', { name: 'Orbit', community: false })
+      if (gnode.offlineTest)
+        await gnode.call('prefs', { bootstrap: '127.0.0.1:1' })
       await gnode.call('create', {
         name: 'Local Web Test',
         hosting: 'community',
@@ -112,8 +120,92 @@ async function run() {
       process.env.GNODE_WEB_TEST_URL ||
         'http://127.0.0.1:' + server.address().port + '/app/',
     )
+    async function checkCard(screen) {
+      await web.locator('.pairBox').waitFor()
+      const original = web.viewportSize()
+      for (const [width, height] of [
+        [1317, 955],
+        [1024, 720],
+        [390, 844],
+        [320, 568],
+        [667, 375],
+      ]) {
+        await web.setViewportSize({ width, height })
+        const problems = await web
+          .locator('.pairBox')
+          .evaluate(async (card) => {
+            await document.fonts.ready
+            const page = card.parentElement,
+              bounds = card.getBoundingClientRect()
+            const issues = []
+            if (
+              page.scrollWidth > page.clientWidth ||
+              bounds.left < 0 ||
+              bounds.right > innerWidth
+            )
+              issues.push('page overflow')
+            if (
+              Math.abs(bounds.left + bounds.width / 2 - page.clientWidth / 2) >
+              1
+            )
+              issues.push('card off center')
+            if (card.scrollWidth > card.clientWidth)
+              issues.push('card overflow')
+            for (const item of card.querySelectorAll(
+              'button, input, label, textarea, p, h1, small, .pairInfo',
+            )) {
+              const r = item.getBoundingClientRect()
+              if (r.left < bounds.left + 10 || r.right > bounds.right - 10)
+                issues.push(item.tagName + ' outside card')
+              if (
+                item.matches('small, button, h1, p') &&
+                (item.scrollWidth > item.clientWidth + 1 ||
+                  item.scrollHeight > item.clientHeight + 1)
+              )
+                issues.push(
+                  item.tagName +
+                    ' clipped ' +
+                    [
+                      item.scrollWidth,
+                      item.clientWidth,
+                      item.scrollHeight,
+                      item.clientHeight,
+                    ].join('/'),
+                )
+            }
+            if (
+              page.scrollHeight > page.clientHeight &&
+              bounds.top + page.scrollTop < 0
+            )
+              issues.push('unreachable form')
+            return issues
+          })
+        assert.deepEqual(
+          problems,
+          [],
+          screen + ' at ' + width + 'px ' + problems.join(', '),
+        )
+      }
+      await web.setViewportSize(original)
+    }
+    await checkCard('create')
+    await click(web, 'Show password')
+    assert.equal(
+      await web.getByLabel('Password', { exact: true }).getAttribute('type'),
+      'text',
+    )
+    await click(web, 'Hide password')
+    await click(web, 'Restore a web account')
+    await checkCard('restore')
+    await click(web, 'Create a new account')
     await click(web, 'Pair existing desktop')
+    await checkCard('pair')
+    console.log(
+      'PASS responsive signup, restore and pairing at 320, 390, 667, 1024 and 1317 pixels',
+    )
     await click(web, 'Create pairing code')
+    await web.getByLabel('Browser pairing code').waitFor()
+    await checkCard('pairing code')
     await click(host, 'Settings')
     await click(host, 'Gnode Web')
     await host
@@ -192,16 +284,33 @@ async function run() {
       !process.env.GNODE_WEB_TEST_URL
     ) {
       try {
+        assert.equal(polls, 0, 'LAN-only hosting must not contact the website')
+        assert.equal(
+          await host.evaluate(
+            async () => (await gnode.call('state')).prefs.webMembers,
+          ),
+          true,
+        )
         await click(host, 'Invite people')
+        await host
+          .getByRole('checkbox', { name: 'Internet invites', exact: true })
+          .check()
+        await host.getByText(/Browser access is on/).waitFor()
         await click(host, 'Generate invite')
         const invite = await host
           .getByLabel('Invite link', { exact: true })
           .inputValue()
         await click(host, 'Close')
-        await host.evaluate(() => gnode.call('prefs', { webMembers: true }))
+        assert.equal(
+          await host.evaluate(
+            async () => (await gnode.call('state')).networks[0].publicDht,
+          ),
+          true,
+        )
+        console.log('PASS LAN stays offline and desktop web access defaults on')
         await web.getByLabel('Display name').fill('Nova')
         const password = 'temporary web test password'
-        await web.getByLabel('Password').fill(password)
+        await web.getByLabel('Password', { exact: true }).fill(password)
         await web.getByLabel('Join Gnode Community').uncheck()
         await click(web, 'Create account')
         await web
@@ -247,7 +356,9 @@ async function run() {
         assert.equal(id(backup.get('identity').seed), me)
         assert.equal(backup.get('networks').length, 1)
         await web.reload()
-        await web.getByLabel('Password').fill(password)
+        await checkCard('unlock')
+        console.log('PASS responsive account unlock')
+        await web.getByLabel('Password', { exact: true }).fill(password)
         await click(web, 'Unlock account')
         await input.waitFor({ timeout: 35000 })
         assert.equal(
@@ -255,6 +366,32 @@ async function run() {
           await web.evaluate(async () => (await gnode.call('state')).me),
         )
         console.log('PASS native backup, browser lock, unlock and reconnect')
+        await click(host, 'Settings')
+        await click(host, 'Connections')
+        const toggle = host.getByRole('checkbox', {
+          name: 'Allow web members on Internet Networks I host',
+        })
+        assert(await toggle.isChecked())
+        await toggle.uncheck()
+        await click(host, 'Save changes')
+        await web.waitForFunction(
+          async () =>
+            (await gnode.call('state')).networks[0]?.status !== 'Connected',
+        )
+        await host.reload()
+        await host.getByLabel('Message', { exact: true }).waitFor()
+        assert.equal(
+          await host.evaluate(
+            async () => (await gnode.call('state')).prefs.webMembers,
+          ),
+          false,
+        )
+        const count = polls
+        await host.waitForTimeout(6600)
+        assert.equal(polls, count)
+        console.log(
+          'PASS web access opt-out disconnects members, persists and stops polling',
+        )
       } catch (err) {
         console.error(err.message.slice(0, 300))
         console.error(
@@ -263,7 +400,7 @@ async function run() {
           'answers',
           [...packets.values()].filter((x) => x.answer).length,
         )
-        console.error((await web.locator('body').innerText()).slice(-430))
+        console.error('polls', polls, err.message.slice(0, 130))
         throw Error('Standalone member test failed')
       }
     }

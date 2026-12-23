@@ -87,7 +87,7 @@ const access = new WebAccess(
     prefs.webMembers === true &&
     prefs.mode === 'standard' &&
     prefs.internet !== false &&
-    (h.opts.internet || !!testEndpoint),
+    h.opts.internet,
   testEndpoint,
 )
 const linking = new Linking(update, () =>
@@ -171,6 +171,8 @@ function load() {
     fps: '30',
     width: '1920',
   }
+  // Existing profiles without a preference inherit the default. Preserve explicit opt-outs.
+  prefs.webMembers ??= true
   networks = db.get('networks') || []
   applyWindowTheme()
 }

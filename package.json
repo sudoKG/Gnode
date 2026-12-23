@@ -1,7 +1,7 @@
 {
   "name": "gnode",
   "productName": "gnode",
-  "version": "0.4.12",
+  "version": "0.4.13",
   "license": "MIT",
   "description": "Independent encrypted chat networks",
   "author": "gnode contributors",

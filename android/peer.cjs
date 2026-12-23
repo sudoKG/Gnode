@@ -266,6 +266,11 @@ class Peer {
             ? { audit: m.audit, bans: m.bans, invites: m.invites }
             : undefined,
         ownerId: m?.owner,
+        social: m?.social?.map(({ from, to, accepted }) => ({
+          from,
+          to,
+          accepted,
+        })),
         canEditPhoto: !!(m && !m.standby && admin(m, c.me)),
         status: c.status,
         via: c.via,
@@ -578,6 +583,16 @@ class Peer {
           if (action === 'browser')
             return require('../core/image-view.cjs').browserImage(url)
           return url
+        }
+        if (op === 'friend') {
+          check(
+            c.meta &&
+              !c.meta.standby &&
+              ['add', 'accept', 'remove'].includes(action),
+            'Friend requests unavailable',
+          )
+          await c.request('friend', { user, action })
+          return this.emit()
         }
         if (op === 'manage') {
           check(

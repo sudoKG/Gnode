@@ -9,7 +9,7 @@ export function useWebAccess(state) {
     state.prefs.mode === 'standard' &&
     state.prefs.internet !== false
       ? state.networks
-          .filter((n) => n.local && (n.publicDht || window.gnode.offlineTest))
+          .filter((n) => n.local && n.publicDht)
           .map((n) => n.key)
           .sort()
           .join(',')

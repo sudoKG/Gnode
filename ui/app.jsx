@@ -1,3 +1,4 @@
+import { MemberMenu, useMemberMenu } from './member-menu'
 import { useWebAccess } from './web-access'
 import { WebStatus } from './web-host'
 import { playTone } from './tones'
@@ -16,7 +17,6 @@ import {
   Settings,
   Settings2,
   Pin,
-  Bookmark,
   Lock,
   Radio,
   Network,
@@ -25,7 +25,6 @@ import {
   Bell,
   BellOff,
   Crown,
-  Star,
   Phone,
   Globe,
   ShieldCheck,
@@ -69,7 +68,6 @@ function App() {
     [search, Q] = useState(''),
     [q, F] = useState(''),
     [pins, I] = useState(false),
-    [saved, B] = useState(false),
     [call, C] = useState(),
     [unread, U] = useState({}),
     [person, A] = useState('')
@@ -145,9 +143,7 @@ function App() {
       !call,
   )
   const requests = m?.social?.filter((x) => x.to === me && !x.accepted).length
-  const favorites = (prefs?.favorites || []).filter(
-    (r) => !r.startsWith('dm:') && m?.channels.some((c) => c.id === r),
-  )
+  const memberMenu = useMemberMenu(net?.key + '|' + me + '|' + active)
   const startCall = (room) => {
     if (call) throw Error('Disconnect from your current call first.')
     C({ room, key: net.key })
@@ -210,7 +206,6 @@ function App() {
   }, [me, s?.deepLink])
   useEffect(() => {
     F('')
-    B(false)
     I(false)
     if (net) U((v) => ({ ...v, [dm ? active : net.key + active]: 0 }))
   }, [active, net?.key])
@@ -245,13 +240,13 @@ function App() {
     0,
   )
   const count = (r) => unread[net.key + r] || null
-  const entries = Object.entries(m?.members || {}).sort(
-    ([u], [v]) =>
-      Number(prefs.friends?.includes(v) || 0) -
-      Number(prefs.friends?.includes(u) || 0),
-  )
+  const entries = Object.entries(m?.members || {})
   const personRow = ([id, p]) => (
-    <button key={id} className="row member" onClick={() => open('person', id)}>
+    <button
+      key={id}
+      className="row member"
+      {...memberMenu.trigger(id, () => open('person', id))}
+    >
       <Avatar user={p} size={33} />
       <div className="grow">
         <strong style={{ color: roleColor(m.roles, p) }}>{p.name}</strong>
@@ -368,7 +363,6 @@ function App() {
                     active={dm ? room : null}
                     open={selectDM}
                     start={() => open('dm')}
-                    favorites={prefs.favorites}
                     unread={unread}
                   />
                 </div>
@@ -430,21 +424,6 @@ function App() {
                         <Users />
                         Friends {requests > 0 && <b>{requests}</b>}
                       </button>
-                      {favorites.length > 0 && (
-                        <>
-                          <div className="group">Favorites</div>
-                          {favorites.map((r) => (
-                            <button
-                              key={r}
-                              className="row"
-                              onClick={() => R(r)}
-                            >
-                              <Bookmark />
-                              {m.channels.find((c) => c.id === r).name}
-                            </button>
-                          ))}
-                        </>
-                      )}
                       {groups.map(([cat, group]) => (
                         <section key={cat}>
                           <div className="group">
@@ -552,14 +531,6 @@ function App() {
                   {dm ? 'Private conversation' : channel?.topic}
                 </span>
                 <Icon
-                  label="Favorite conversation"
-                  icon={Star}
-                  active={prefs.favorites?.includes(active)}
-                  onClick={() =>
-                    pref({ favorites: toggle(prefs.favorites, active) })
-                  }
-                />
-                <Icon
                   label="Mute notifications"
                   icon={prefs.muted?.includes(active) ? BellOff : Bell}
                   onClick={() => pref({ muted: toggle(prefs.muted, active) })}
@@ -568,19 +539,7 @@ function App() {
                   icon={Pin}
                   label="Pinned messages"
                   active={pins}
-                  onClick={() => {
-                    I(!pins)
-                    B(false)
-                  }}
-                />
-                <Icon
-                  icon={Bookmark}
-                  label="Bookmarks"
-                  active={saved}
-                  onClick={() => {
-                    B(!saved)
-                    I(false)
-                  }}
+                  onClick={() => I(!pins)}
                 />
                 {!dm && (
                   <Icon
@@ -695,10 +654,9 @@ function App() {
                       name,
                       staff,
                       open,
-                      pref,
                       ask,
                       dm,
-                      filters: { pins, saved, q },
+                      filters: { pins, q },
                     }}
                   />
                 </div>
@@ -735,6 +693,22 @@ function App() {
             )}
           </section>
         </main>
+      )}
+      {memberMenu.at && m?.members[memberMenu.at.id] && (
+        <MemberMenu
+          menu={memberMenu}
+          me={me}
+          person={m.members[memberMenu.at.id]}
+          owner={m.owner}
+          admin={staff}
+          standby={m.standby}
+          social={m.social}
+          connected={net.status === 'Connected'}
+          profile={(id) => open('person', id)}
+          message={(room) => selectDM(room, net.key)}
+          request={ask}
+          notify={notice}
+        />
       )}
       {modal && (
         <Dialogs

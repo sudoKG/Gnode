@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.13 | Member menus and browser access
+
+- Right-click a member in the member list or a voice channel. On Android, press and hold. Open a profile, start a DM or manage a friend request. Owners and administrators can time out, kick and ban eligible members. Kick and ban ask for confirmation.
+- Chat headers keep mute, pins, search and the member list. Favorites and bookmarks have been removed from the interface. Existing local records are preserved.
+- Gnode Web signup, restore, unlock and desktop pairing now fit narrow screens. The password field has a visibility toggle.
+- **Privacy change for Windows and Linux hosts.** In Standard mode, Internet Networks now accept browser connections by default, including on upgrade unless explicitly disabled. The desktop checks gnode.chat for encrypted requests about every six seconds per Network. The site sees your IP and Network ID. Google STUN assists direct connections. Turn off **Settings > Connections > Allow web members on Internet Networks I host** to stop these checks and disconnect standalone browser members. LAN-only Networks and Tor and relay-only modes do not use this service. Private Networks still require an invite.
+
 ## 0.4.12 | Web accounts and emoji search
 
 - Create a browser account at [gnode.chat/app](https://gnode.chat/app/) without pairing your own computer. Save the encrypted account file with **Link desktop**. Restore it on Windows or Linux to host Networks. Existing desktop pairing remains available.

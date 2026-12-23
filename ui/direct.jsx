@@ -155,23 +155,11 @@ export function UnreadDMs({ inbox, me, unread, open }) {
       )
     })
 }
-export function InboxList({
-  inbox,
-  me,
-  active,
-  open,
-  start,
-  unread = {},
-  favorites = [],
-}) {
+export function InboxList({ inbox, me, active, open, start, unread = {} }) {
   const [query, setQuery] = useState('')
   const list = [...inbox.threads]
   if (active && !list.some((t) => t.room === active))
     list.unshift({ room: active })
-  list.sort(
-    (a, b) =>
-      Number(favorites.includes(b.room)) - Number(favorites.includes(a.room)),
-  )
   const results = list.filter((t) =>
     dmName(inbox, t.room, me).toLowerCase().includes(query.toLowerCase()),
   )

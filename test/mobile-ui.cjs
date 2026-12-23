@@ -293,7 +293,27 @@ async function test() {
     }
     const sky = await addGuest(peer.hosts.get(c.key))
     await click('Members')
-    await page.locator('.memberRow .row').filter({ hasText: 'Sky' }).click()
+    const guestRow = page.locator('.memberRow .row').filter({ hasText: 'Sky' })
+    await guestRow.dispatchEvent('pointerdown', {
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: 180,
+      clientY: 240,
+    })
+    await page.getByRole('menuitem', { name: 'Ban', exact: true }).waitFor()
+    await page.getByRole('menuitem', { name: 'Send friend request' }).click()
+    await page.waitForFunction(
+      () => !document.querySelector('dialog.memberActions'),
+    )
+    for (let i = 0; i < 100 && !sky.meta.social?.length; i++)
+      await page.waitForTimeout(35)
+    assert.equal(sky.meta.social?.[0].from, c.me)
+    await sky.request('friend', { action: 'accept', user: c.me })
+    await page.waitForTimeout(800)
+    await guestRow.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Remove friend' }).waitFor()
+    await page.getByRole('menuitem', { name: 'View profile' }).click()
+    console.log('PASS Android long press, friend request and member profile')
     await click('Edit roles')
     await click('Designer')
     await click('Studio')

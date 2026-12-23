@@ -1,34 +1,74 @@
 .pairPage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
   overflow: auto;
-  padding: clamp(18px, 6vw, 76px) 18px;
+  padding: clamp(14px, 3vh, 42px) clamp(12px, 4vw, 24px);
   background:
-    radial-gradient(ellipse at 15% 0%, #13334a, transparent 54%),
-    radial-gradient(ellipse at 100% 90%, #242048, transparent 53%), #080c14;
+    radial-gradient(ellipse at 12% 0%, #10334a, transparent 58%),
+    radial-gradient(ellipse at 95% 96%, #211f45, transparent 54%), #080c14;
 }
 .pairBox {
   margin: auto;
-  width: min(100%, 460px);
-  padding: clamp(22px, 6vw, 40px);
+  width: min(100%, 480px);
+  padding: clamp(22px, 4vh, 36px) clamp(18px, 5vw, 38px);
   border-radius: 24px;
   border: 1px solid #ffffff20;
-  background: #101621ed;
-  box-shadow: 0 32px 80px #0005;
+  background: #101621f7;
+  box-shadow:
+    0 28px 80px #0005,
+    inset 0 1px #ffffff06;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pairBox > *,
+.pairBox label,
+.pairBox small {
+  min-width: 0;
+}
+.pairBox small {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 12px;
+  line-height: 1.55;
 }
 .pairBox h1 {
-  font: 800 clamp(25px, 4vw, 32px) Manrope;
+  font:
+    800 clamp(23px, 5.6vw, 30px)/1.45 Manrope,
+    Inter,
+    sans-serif;
   letter-spacing: -0.045em;
-  margin: 8px 0 0;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
 }
 .pairBox p,
-.pairBox label,
-.pairInfo {
+.pairInfo,
+.joinPrivacy {
   margin: 0;
-  color: #b4c2d7;
-  line-height: 1.55;
+  color: #b1bfd3;
+  line-height: 1.5;
+}
+.joinIntro,
+.pairBox > p,
+.pairBox [role='status'] {
+  text-align: center;
+  text-wrap: balance;
+}
+.joinIntro p {
+  margin: 3px 0 4px;
+}
+.pairBox label,
+.joinPassword {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  color: #dce5f1;
+  line-height: 1.45;
 }
 .pairBox a {
   color: var(--accent);
@@ -38,8 +78,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  justify-self: center;
   color: white;
-  font: 800 24px Manrope;
+  font:
+    800 23px Manrope,
+    Inter,
+    sans-serif;
+  letter-spacing: -0.04em;
   text-decoration: none;
 }
 .pairBrand img {
@@ -47,46 +92,154 @@
 }
 .pairBrand span {
   letter-spacing: 0.12em;
-  font: 700 11px Inter;
+  font: 700 10px Inter;
   color: var(--accent);
   background: #52dbff12;
-  padding: 5px 9px;
-  border-radius: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
 }
-.pairInfo,
-.pairCheck {
+.joinField {
+  position: relative;
   display: flex;
-  gap: 12px;
   align-items: center;
+  color: var(--muted);
+}
+.joinField > svg {
+  position: absolute;
+  left: 14px;
+  pointer-events: none;
+}
+.joinField:focus-within > svg {
+  color: var(--accent);
+}
+.joinField input,
+.pairBox input[type='file'] {
+  height: 46px;
+  background: #1b2330;
+  border-color: #ffffff1a;
+  font:
+    450 14px Inter,
+    system-ui;
+  color: var(--fg);
+}
+.joinField input {
+  padding-left: 41px;
+}
+.joinPassword input {
+  padding-right: 46px;
+}
+.joinField input:focus,
+.pairBox input[type='file']:focus {
+  border-color: var(--accent);
+}
+.pairBox .joinField button {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  min-height: 38px;
+}
+.pairBox .joinField button:hover {
+  color: var(--fg);
+}
+.pairBox .pairCheck,
+.pairInfo {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.pairBox .pairCheck {
+  font-size: 13px;
+  cursor: pointer;
+  width: fit-content;
+}
+.pairCheck input {
+  flex: none;
 }
 .pairInfo svg {
   color: var(--accent);
   flex: none;
 }
-.pairCheck {
-  font-size: 13px;
-  margin: 6px 0;
+.joinBackup {
+  align-items: flex-start;
+}
+.joinBackup svg {
+  margin-top: 1px;
 }
 .pairBox textarea {
   width: 100%;
-  height: 65px;
-  resize: none;
-  overflow: hidden;
+  height: 74px;
+  resize: vertical;
+  overflow: auto;
   overflow-wrap: anywhere;
-  font: 13px monospace;
+  font: 13px/1.4 monospace;
+}
+.joinActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .pairBox button {
   justify-content: center;
-  min-height: 43px;
+  min-height: 44px;
+}
+.pairBox .primary {
+  background: linear-gradient(105deg, #69edff, #50caff);
+  box-shadow: 0 4px 16px #32beed12;
+}
+.pairBox .secondary {
+  background: #ffffff08;
+  border-color: #ffffff20;
+}
+.pairBox .secondary:hover {
+  background: #ffffff10;
+}
+.pairBox .joinRestore {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 32px;
+}
+.joinPrivacy {
+  border-top: 1px solid #ffffff14;
+  padding-top: 14px;
+  text-align: center;
+  text-wrap: pretty;
+  color: #99aac2;
 }
 .matchCode {
-  font: 700 28px monospace;
+  font: 700 clamp(19px, 5vw, 28px) monospace;
   text-align: center;
   color: var(--accent);
-  padding: 22px;
+  padding: 20px 6px;
   background: #52dbff0a;
   border-radius: 14px;
 }
 .pairBox [role='alert'] {
   color: #ffa2aa;
+}
+@media (max-width: 540px) {
+  .pairBox {
+    border-radius: 18px;
+    gap: 14px;
+  }
+  .joinField input {
+    font-size: 16px;
+  }
+  .pairBox .joinRestore {
+    min-height: 40px;
+  }
+}
+@media (max-height: 760px) {
+  .pairPage {
+    padding-block: 12px;
+  }
+  .pairBox {
+    gap: 12px;
+    padding-block: 20px;
+  }
+  .joinIntro p {
+    margin-bottom: 0;
+  }
 }

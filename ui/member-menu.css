@@ -1,0 +1,87 @@
+dialog.memberActions {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(248px, calc(100vw - 16px));
+  max-width: none;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid var(--line, #ffffff22);
+  background: var(--panel, var(--tile, #202732));
+  color: var(--fg, inherit);
+  box-shadow: 0 14px 45px #0006;
+}
+dialog.memberActions::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.memberActions [role='menu'] {
+  padding: 6px;
+}
+.memberActions strong {
+  display: block;
+  font-size: 13px;
+  padding: 8px 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.memberActions hr {
+  height: 1px;
+  border: 0;
+  background: var(--line, #ffffff1a);
+  margin: 5px;
+}
+.memberActions p {
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.memberActions button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  background: none;
+  border: 0;
+  color: inherit;
+  width: 100%;
+  min-height: 37px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: left;
+  font-weight: 500;
+}
+.memberActions button:is(:hover, :focus-visible) {
+  background: var(--tint, #57ddff20);
+  color: var(--accent, var(--cyan));
+  outline: 0;
+}
+.memberActions button.memberDanger {
+  color: #ff818a;
+}
+.memberActions button.memberDanger:is(:hover, :focus-visible) {
+  background: #be3047;
+  color: white;
+}
+.light .memberActions .memberDanger,
+[data-theme='light'] .memberActions .memberDanger {
+  color: #b11b32;
+}
+@media (pointer: coarse) {
+  .memberActions button {
+    min-height: 44px;
+  }
+  dialog.memberActions::backdrop {
+    background: #04091452;
+  }
+}

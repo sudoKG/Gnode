@@ -18,7 +18,6 @@ import {
   Smile,
   SendHorizontal,
   Pin,
-  Bookmark,
   Reply,
   MoreHorizontal,
   Pencil,
@@ -46,7 +45,6 @@ import {
   Modal,
   Input,
 } from './shared'
-import { toggle } from './dialogs'
 import { grants, roleColor } from './roles'
 import { EmojiPicker, insertEmoji } from './emoji'
 const readFile = (f) =>
@@ -169,7 +167,6 @@ export function Chat({
   name,
   staff,
   open,
-  pref,
   filters,
   ask,
   dm,
@@ -210,10 +207,8 @@ export function Chat({
           channel?.type !== 'announcement')) &&
       net.status !== 'Denied'
   const q = filters.q,
-    pins = filters.pins,
-    saved = filters.saved
-  const view =
-    q || pins || saved || thread ? JSON.stringify([q, pins, saved, thread]) : ''
+    pins = filters.pins
+  const view = q || pins || thread ? JSON.stringify([q, pins, thread]) : ''
   const [box, bottom] = useHistory({
     request: api,
     me,
@@ -226,7 +221,7 @@ export function Chat({
   })
   useEffect(() => {
     let live = true
-    api('messages', { key, room, limit, q, pins, saved, thread }).then((r) => {
+    api('messages', { key, room, limit, q, pins, thread }).then((r) => {
       if (live) {
         set({ ...r, resultView: view })
         if (r.items.length > limit) L(r.items.length)
@@ -235,18 +230,7 @@ export function Chat({
     return () => {
       live = false
     }
-  }, [
-    s.version,
-    key,
-    room,
-    limit,
-    q,
-    pins,
-    saved,
-    thread,
-    prefs.saved,
-    prefs.blocked,
-  ])
+  }, [s.version, key, room, limit, q, pins, thread, prefs.blocked])
   useEffect(() => {
     const off = on('typing', ({ key: k, data }) => {
       if (
@@ -375,9 +359,9 @@ export function Chat({
             Load earlier messages
           </button>
         )}
-        {q || pins || saved ? (
+        {q || pins ? (
           <div className="results">
-            {total} {pins ? 'pinned' : saved ? 'saved' : 'matching'} messages
+            {total} {pins ? 'pinned' : 'matching'} messages
           </div>
         ) : (
           total <= items.length &&
@@ -597,15 +581,6 @@ export function Chat({
                           })}
                         />
                       )}
-                      <Icon
-                        icon={Bookmark}
-                        active={prefs.saved?.includes(x.id)}
-                        label="Bookmark"
-                        onClick={() => {
-                          P(null)
-                          pref({ saved: toggle(prefs.saved, x.id) })
-                        }}
-                      />
                       <Icon
                         icon={MessagesSquare}
                         label="Open thread"

@@ -174,6 +174,16 @@ export function Dialogs({
         see your IP. This setting applies to the Network.
       </p>
       {v.internet &&
+        !window.gnode.web &&
+        prefs.internet !== false &&
+        prefs.webMembers && (
+          <p>
+            Browser access is on. Gnode checks gnode.chat for requests, sharing
+            your IP and the Network ID. You can turn this off in Settings under
+            Connections.
+          </p>
+        )}
+      {v.internet &&
         input('bridge', 'Optional gnode relay', {
           placeholder: 'relay.example.org:45821',
           maxLength: 260,
@@ -514,9 +524,11 @@ export function Dialogs({
                       'Allow web members on Internet Networks I host',
                     )}
                     <p>
-                      Gnode checks gnode.chat for encrypted connection requests.
-                      The site sees Network IDs and IP addresses. Direct
-                      connections use Google STUN.
+                      On by default. About every six seconds, Gnode checks
+                      gnode.chat for encrypted requests for each Internet
+                      Network you host. The site sees your IP address and
+                      Network IDs. Direct connections use Google STUN. Turn this
+                      off to disconnect web members and stop those checks.
                     </p>
                     {check('checkUpdates', 'Check GitHub for app updates')}
                     <p>
@@ -973,17 +985,10 @@ export function Dialogs({
                 </>
               ))}
             {action(
-              prefs.friends?.includes(data)
-                ? 'Remove from favorites'
-                : 'Add to favorites',
-              () => pref({ friends: toggle(prefs.friends, data) }),
-              <UserPlus />,
-            )}
-            {action(
               prefs.blocked?.includes(data) ? 'Unblock' : 'Block locally',
               () => pref({ blocked: toggle(prefs.blocked, data) }),
             )}
-            {staff && data !== m.owner && (
+            {staff && data !== m.owner && (owner || p.role !== 'admin') && (
               <>
                 <div className="line">
                   {action(
