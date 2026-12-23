@@ -158,7 +158,13 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
     }
   }
   function armFallback(p, user) {
-    if (relay || p.fallback || p.connectionState === 'connected') return
+    if (
+      window.gnode?.web ||
+      relay ||
+      p.fallback ||
+      p.connectionState === 'connected'
+    )
+      return
     p.fallback = setTimeout(async () => {
       if (pcs.get(user) !== p || p.connectionState === 'connected') return
       p.route = 'Trying host'
@@ -564,7 +570,11 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
             icon={local.screen ? ScreenShareOff : ScreenShare}
             active={!!local.screen}
             onClick={safe(async () =>
-              local.screen ? off('screen') : P(await api('sources')),
+              local.screen
+                ? off('screen')
+                : window.gnode?.web
+                  ? share({})
+                  : P(await api('sources')),
             )}
           />
         )}

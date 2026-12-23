@@ -1,3 +1,4 @@
+import { useHistory } from './use-history'
 import { useState, useEffect, useRef } from 'react'
 import { MessageStatus } from './direct'
 import { InlineEdit } from './inline-edit'
@@ -198,7 +199,10 @@ export function Chat({
   const { me, prefs } = s,
     { meta: m, key } = net,
     scope = dm ? room : key + room
-  const [{ items, total }, set] = useState({ items: [], total: 0 }),
+  const [{ items, total, anchor, resultView }, set] = useState({
+      items: [],
+      total: 0,
+    }),
     [limit, L] = useState(80),
     [file, F] = useState(),
     [draft, T] = useState(() => {
@@ -211,13 +215,11 @@ export function Chat({
     [typing, Y] = useState(),
     [thread, W] = useState(''),
     [record, G] = useState(false)
-  const box = useRef(),
-    input = useRef(),
+  const input = useRef(),
     files = useRef(),
     rec = useRef(),
     last = useRef(0),
-    timer = useRef(),
-    first = useRef(true)
+    timer = useRef()
   const { text } = draft
   const channel = m.channels.find((c) => c.id === room)
   const mentionContext = { ...m, room, channel, me, blocked: prefs.blocked }
@@ -231,20 +233,24 @@ export function Chat({
   const q = filters.q,
     pins = filters.pins,
     saved = filters.saved
+  const view =
+    q || pins || saved || thread ? JSON.stringify([q, pins, saved, thread]) : ''
+  const [box, bottom] = useHistory({
+    request: api,
+    me,
+    network: key,
+    room,
+    items,
+    anchor,
+    view,
+    ready: resultView === view,
+  })
   useEffect(() => {
     let live = true
-    const el = box.current,
-      scroll =
-        first.current || el.scrollHeight - el.scrollTop - el.clientHeight < 110
     api('messages', { key, room, limit, q, pins, saved, thread }).then((r) => {
       if (live) {
-        set(r)
-        if (scroll && (r.items.length || !channel?.welcome))
-          requestAnimationFrame(() => {
-            if (box.current && !box.current.querySelector('.inlineEdit'))
-              box.current.scrollTop = box.current.scrollHeight
-          })
-        first.current = false
+        set({ ...r, resultView: view })
+        if (r.items.length > limit) L(r.items.length)
       }
     })
     return () => {
@@ -318,9 +324,7 @@ export function Chat({
     F(null)
     R(null)
     P(null)
-    requestAnimationFrame(() =>
-      box.current?.scrollTo(0, box.current.scrollHeight),
-    )
+    bottom()
   })
   const voice = safe(async () => {
     if (rec.current) {
@@ -440,7 +444,10 @@ export function Chat({
             orig = items.find((z) => z.id === x.reply)
           const date = new Date(x.time)
           return (
-            <div key={x.id + (x.pending ? 'pending' : '')}>
+            <div
+              data-message-id={x.id}
+              key={x.id + (x.pending ? 'pending' : '')}
+            >
               {x.time > 0 &&
                 date.toDateString() !==
                   new Date(items[i - 1]?.time).toDateString() && (
@@ -727,9 +734,7 @@ export function Chat({
                   await send({ ...body, reply: thread || reply?.id }, 'message')
                   P(null)
                   R(null)
-                  requestAnimationFrame(() =>
-                    box.current?.scrollTo(0, box.current.scrollHeight),
-                  )
+                  bottom()
                 }}
               />
             </Modal>

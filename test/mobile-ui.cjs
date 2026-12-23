@@ -49,6 +49,12 @@ async function test() {
     await page.exposeFunction('postMessageToGnode', async (json) => {
       const req = JSON.parse(json)
       try {
+        if (req.op === 'installUpdate') {
+          assert.equal(req.value, available)
+          await send({ updateProgress: 70 })
+          await send({ ok: req.rid })
+          return
+        }
         if (req.op === 'dismissUpdate' && req.value === available)
           available = null
         const result = ['checkUpdate', 'dismissUpdate'].includes(req.op)
@@ -78,8 +84,8 @@ async function test() {
           openImage(url) {
             window.browserLink = url
           },
-          openRelease(v) {
-            window.release = v
+          installUpdate() {
+            window.installed = true
           },
           copy() {},
           copyMessage(text) {
@@ -130,8 +136,8 @@ async function test() {
     await page.locator('.headerPhoto img').waitFor()
     await page.getByText('Gnode 0.4.11 is available').waitFor()
     await page.screenshot({ path: 'test-output/android-updates.png' })
-    await click('View release')
-    assert.equal(await page.evaluate(() => window.release), '0.4.11')
+    await click('Update now')
+    await page.waitForFunction(() => window.installed === true)
     await click('Dismiss update')
     await page.locator('.updateBanner').waitFor({ state: 'detached' })
     await click('Members')

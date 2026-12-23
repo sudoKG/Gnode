@@ -118,6 +118,7 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        Update.resume(this,code);
         if(code!=12 || photoChoice==null)return;
         ValueCallback<Uri[]> callback=photoChoice;
         photoChoice=null;
@@ -210,9 +211,8 @@ public final class Main extends Activity {
             if(url!=null && url.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/[a-f0-9]{48}\\.(gif|webp|png|jpeg)"))
                 openPage(Uri.parse(url));
         }
-        @JavascriptInterface public void openRelease(String version){
-            if(version==null||!version.matches("[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}"))return;
-            openPage(Uri.parse("https://github.com/sudoKG/Gnode/releases/tag/v"+version));
+        @JavascriptInterface public void installUpdate(){
+            runOnUiThread(()->{if(visible&&ready&&!calling)Update.start(Main.this);});
         }
         private void openPage(Uri page){
             runOnUiThread(()->{

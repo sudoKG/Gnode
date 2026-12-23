@@ -115,6 +115,24 @@ class Peer {
     c.on('message', (msg) => {
       if (
         msg.author !== c.me &&
+        c.status === 'Connected' &&
+        this.identity.profile.presence !== 'busy'
+      ) {
+        const ping = require('../core/roles.cjs').mentioned(msg, c.me)
+        if (
+          ping ||
+          msg.room.startsWith('dm:') ||
+          msg.room !== this.selected.room ||
+          c.key !== this.selected.key
+        )
+          this.send({
+            tone: ping
+              ? (this.prefs.mentionTone ?? 'prism')
+              : (this.prefs.messageTone ?? 'bubble'),
+          })
+      }
+      if (
+        msg.author !== c.me &&
         msg.room.startsWith('dm:') &&
         msg.room !== this.selected.room
       )
@@ -212,6 +230,14 @@ class Peer {
               .outbox()
               .filter((x) => x.kind === 'message' && !c.messages.has(x.id)),
           ].filter((x) => x.room === active)
+      const { anchor, count } = require('../core/reading.cjs').page(
+        this.db,
+        c.key,
+        active,
+        rows,
+        this.limit,
+      )
+      this.limit = count
       const people = Object.entries(m?.members || {}).map(([id, u]) => ({
         id,
         name: u.name,
@@ -262,6 +288,7 @@ class Peer {
         channels,
         voiceChannels: m?.channels.filter((x) => x.type === 'voice') || [],
         people,
+        anchor,
         more: rows.length > this.limit,
         messages: rows.slice(-this.limit).map((x) => ({
           id: x.id,
@@ -391,10 +418,37 @@ class Peer {
         this.gifDraft = { token, file: result }
         return { ...result, token }
       }
+      if (op === 'reading') {
+        if (c && account === c.me)
+          require('../core/reading.cjs').save(this.db, c.key, room, value)
+        return
+      }
       if (op === 'checkUpdate') {
         if (this.prefs.discovery === false || this.prefs.checkUpdates === false)
           return null
         return updates.check(this.db)
+      }
+      if (op === 'installUpdate') {
+        check(
+          this.prefs.discovery !== false && this.prefs.checkUpdates !== false,
+        )
+        const db = this.db
+        const file = await updates.download(
+          db,
+          value,
+          require('node:path').join(process.argv[2], 'updates'),
+          (updateProgress) => this.send({ updateProgress }),
+        )
+        check(
+          db === this.db &&
+            this.prefs.discovery !== false &&
+            this.prefs.checkUpdates !== false,
+        )
+        await require('node:fs/promises').rename(
+          file,
+          require('node:path').join(process.argv[2], 'updates', 'verified.apk'),
+        )
+        return
       }
       if (op === 'dismissUpdate') return updates.dismiss(this.db, value)
       if (op === 'directory') return directory.browse(this.clients)
@@ -438,6 +492,22 @@ class Peer {
           ice,
           turnUser: field(settings.turnUser || '', 128),
           turnPass: field(settings.turnPass || '', 512),
+          messageTone: opt('messageTone', [
+            'bubble',
+            'orbit',
+            'sprout',
+            'pixel',
+            'prism',
+            'off',
+          ]),
+          mentionTone: opt('mentionTone', [
+            'prism',
+            'bubble',
+            'orbit',
+            'sprout',
+            'pixel',
+            'off',
+          ]),
           checkUpdates: settings.checkUpdates !== false,
           discovery: settings.discovery !== false,
         }

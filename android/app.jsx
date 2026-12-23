@@ -1,3 +1,5 @@
+import { playTone } from '../ui/tones'
+import { useHistory } from '../ui/use-history'
 import { mentioned } from '../core/roles.cjs'
 import { MentionInput, MentionText } from '../ui/mentions'
 import { messageBody } from '../ui/mention-draft.cjs'
@@ -187,10 +189,7 @@ function App() {
     [busy, B] = useState(false),
     [note, A] = useState(''),
     [fatal, F] = useState('')
-  const scroller = useRef(),
-    toast = useRef(),
-    pin = useRef(true),
-    before = useRef(0)
+  const toast = useRef()
   const swipe = useRef(null)
   const roleBack = useRef(null)
   const composer = useRef()
@@ -244,6 +243,7 @@ function App() {
         S(d.state)
         Phone.hosting(!!d.state.serving)
       }
+      if (d.tone) playTone(d.tone)
       if (d.storage) setStorage(d.storage)
       if (d.link) {
         L(d.link)
@@ -254,6 +254,10 @@ function App() {
         P('invite')
       }
       if (d.fatal) F(d.fatal)
+      if (d.updateProgress !== undefined)
+        window.dispatchEvent(
+          new CustomEvent('updateProgress', { detail: d.updateProgress }),
+        )
       if (d.notice) notify(d.notice)
       const id = d.ok || d.failed
       if (id) {
@@ -442,24 +446,20 @@ function App() {
               : pool.syncing
                 ? 'Synchronizing…'
                 : 'Connected'
-  const last = messages.at(-1)
+  const [scroller, bottom] = useHistory({
+    request: ask,
+    me,
+    network: key,
+    room,
+    items: messages,
+    anchor: s.anchor,
+  })
   useLayoutEffect(() => {
-    pin.current = true
-    before.current = 0
     setReply(null)
     setGif(null)
     setEditing(null)
     if (panel === 'gif' || panel === 'poll') close()
   }, [current, me])
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    if (before.current) {
-      el.scrollTop += el.scrollHeight - before.current
-      before.current = 0
-    } else if (!messages.length && selectedChannel?.welcome) el.scrollTop = 0
-    else if (pin.current || last?.author === me) el.scrollTop = el.scrollHeight
-  }, [current, last?.id, last?.pending, messages.length])
   const doIt = async (op, args = {}, next) => {
     if (busy) return
     B(true)
@@ -481,7 +481,7 @@ function App() {
   const submit = (e) => {
     e.preventDefault()
     if ((!draft.text.trim() && !gif) || busy) return
-    pin.current = true
+    bottom()
     doIt(
       'post',
       {
@@ -860,7 +860,7 @@ function App() {
       <PollCreator
         cancel={close}
         publish={async (body) => {
-          pin.current = true
+          bottom()
           await ask('post', { key, room, ...body, reply: replying?.id })
           setReply(null)
           close()
@@ -1426,7 +1426,8 @@ function App() {
           key={me}
           request={ask}
           notify={notify}
-          openRelease={(value) => Phone.openRelease(value)}
+          mobile
+          calling={!!call}
         />
       )}
       {!key ? (
@@ -1587,22 +1588,9 @@ function App() {
             </div>
           ) : (
             <>
-              <section
-                ref={scroller}
-                onScroll={(e) => {
-                  const n = e.target
-                  pin.current =
-                    n.scrollHeight - n.scrollTop - n.clientHeight < 60
-                }}
-              >
+              <section key={current} ref={scroller}>
                 {s.more && messages.length < 500 ? (
-                  <button
-                    className="plain"
-                    onClick={() => {
-                      before.current = scroller.current.scrollHeight
-                      doIt('more')
-                    }}
-                  >
+                  <button className="plain" onClick={() => doIt('more')}>
                     Earlier messages
                   </button>
                 ) : selectedChannel?.welcome ? (
@@ -1627,6 +1615,7 @@ function App() {
                 {messages.map((m) => (
                   <article
                     key={m.id}
+                    data-message-id={m.id}
                     data-mentioned={mentioned(m, me)}
                     onContextMenu={(e) => {
                       if (m.pending && !m.text) return

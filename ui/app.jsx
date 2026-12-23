@@ -1,3 +1,5 @@
+import { WebStatus } from './web-host'
+import { playTone } from './tones'
 import { resolveChannel } from '../core/last-channel.cjs'
 import { createRoot } from 'react-dom/client'
 import { Component, useState, useEffect, useRef } from 'react'
@@ -152,7 +154,16 @@ function App() {
         K(key)
         R(room)
       }),
-      on('incoming', ({ key, room }) => {
+      on('incoming', ({ key, room, tone, ping }) => {
+        if (
+          tone &&
+          (ping ||
+            room.startsWith('dm:') ||
+            !document.hasFocus() ||
+            room !== view.current.room ||
+            key !== view.current.key)
+        )
+          playTone(tone)
         const id = room.startsWith('dm:') ? room : key + room
         if (
           (!room.startsWith('dm:') && key !== view.current.key) ||
@@ -252,7 +263,9 @@ function App() {
         <img src="icon.png" alt="" draggable={false} />
         gnode
       </div>
+      <WebStatus me={me} mode={prefs.mode} />
       {me &&
+        !window.gnode.web &&
         prefs.mode === 'standard' &&
         prefs.internet !== false &&
         prefs.checkUpdates !== false && (
@@ -260,7 +273,7 @@ function App() {
             key={me}
             request={api}
             notify={notice}
-            openRelease={(value) => api('openRelease', { value })}
+            calling={!!call}
           />
         )}
       {!net ? (

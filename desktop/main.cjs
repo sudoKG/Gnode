@@ -38,7 +38,11 @@ const page = pathToFileURL(path.join(__dirname, '../dist/index.html')).href
 const icon = path.join(__dirname, '../dist/icon.png')
 const GifSearch = require('../core/gifs.cjs')
 const gifs = new GifSearch()
-const updates = require('../core/updates.cjs').updateChecker(process.platform)
+const platform =
+  process.platform === 'linux' && process.env.APPIMAGE
+    ? 'appimage'
+    : process.platform
+const updates = require('../core/updates.cjs').updateChecker(platform)
 const isolated = !app.isPackaged && process.env.GNODE_TEST_DIR
 const customDir = app.commandLine.getSwitchValue('user-data-dir')
 if (!customDir || isolated)
@@ -194,7 +198,17 @@ function connect(n) {
     c.on(type, (data) => emit(type, { key, data }))
   c.on('message', (m) => {
     if (m.author === c.me || prefs.blocked?.includes(m.author)) return
-    emit('incoming', { key, room: m.room, time: m.time })
+    const ping = mentioned(m, c.me)
+    const tone =
+      c.status === 'Connected' &&
+      prefs.alerts &&
+      identity.profile.presence !== 'busy' &&
+      !prefs.muted?.includes(m.room)
+        ? ping
+          ? (prefs.mentionTone ?? 'prism')
+          : (prefs.messageTone ?? 'bubble')
+        : null
+    emit('incoming', { key, room: m.room, time: m.time, tone, ping })
     if (
       c.status === 'Connected' &&
       prefs.alerts &&
@@ -203,6 +217,7 @@ function connect(n) {
       !prefs.muted?.includes(m.room)
     ) {
       const a = new Notification({
+        silent: true,
         title: prefs.discreet ? 'gnode' : c.meta.name,
         body: prefs.discreet
           ? 'New message'
@@ -277,6 +292,10 @@ async function init() {
   update()
 }
 async function command(_event, op, a = {}) {
+  if (quitting) {
+    if (op === 'messages') return { items: [], total: 0 }
+    return
+  }
   check(!switching || op === 'state', 'Switching accounts')
   const c = clients.get(a.key)
   switch (op) {
@@ -287,26 +306,42 @@ async function command(_event, op, a = {}) {
       )
       return gifs.run(a)
     case 'checkUpdate':
+    case 'installUpdate': {
       if (
         isolated ||
         customDir ||
-        process.platform !== 'win32' ||
+        !['win32', 'linux', 'appimage'].includes(platform) ||
         !identity ||
         prefs.mode !== 'standard' ||
         prefs.internet === false ||
         prefs.checkUpdates === false
-      )
-        return null
-      return updates.check(db)
-    case 'dismissUpdate':
-      return updates.dismiss(db, a.value)
-    case 'openRelease':
+      ) {
+        if (op === 'checkUpdate') return null
+        throw Error('Updates disabled')
+      }
+      if (op === 'checkUpdate') return updates.check(db)
       check(
-        prefs.mode === 'standard' &&
+        app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE,
+        'Install the desktop app to receive updates.',
+      )
+      const account = db
+      const file = await updates.download(
+        db,
+        a.value,
+        path.join(folder, 'updates'),
+        (value) => emit('updateProgress', value),
+      )
+      check(
+        db === account &&
+          !quitting &&
+          prefs.mode === 'standard' &&
           prefs.internet !== false &&
           prefs.checkUpdates !== false,
       )
-      return shell.openExternal(updates.releaseUrl(a.value))
+      return require('./install.cjs').install(platform, file, { app, shell })
+    }
+    case 'dismissUpdate':
+      return updates.dismiss(db, a.value)
     case 'device': {
       if (!['accept', 'switch'].includes(a.action))
         return linking.run(a, !!identity, prefs.mode === 'standard')
@@ -578,6 +613,10 @@ async function command(_event, op, a = {}) {
       db.set('prefs', prefs)
       update()
       return
+    case 'reading':
+      if (c && a.account === c.me)
+        require('../core/reading.cjs').save(db, c.key, a.room, a.value)
+      return
     case 'messages': {
       if (!c) return { items: [], total: 0 }
       const rows = a.room?.startsWith('dm:')
@@ -602,7 +641,17 @@ async function command(_event, op, a = {}) {
               .toLowerCase()
               .includes(a.q.toLowerCase())),
       )
-      return { items: items.slice(-a.limit), total: items.length }
+      const { anchor, count } =
+        a.pins || a.q || a.saved || a.thread
+          ? { count: a.limit }
+          : require('../core/reading.cjs').page(
+              db,
+              c.key,
+              a.room,
+              items,
+              a.limit,
+            )
+      return { items: items.slice(-count), total: items.length, anchor }
     }
     case 'request': {
       if (a.op === 'voice' && a.args?.room) {

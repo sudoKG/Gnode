@@ -30,9 +30,14 @@ async function start() {
     const request = JSON.parse(line)
     // Keep call signaling responsive during network lookups.
     if (
-      ['directory', 'checkUpdate', 'gif', 'readImage', 'readAudio'].includes(
-        request.op,
-      )
+      [
+        'directory',
+        'checkUpdate',
+        'installUpdate',
+        'gif',
+        'readImage',
+        'readAudio',
+      ].includes(request.op)
     ) {
       const clients = peer.clients
       peer

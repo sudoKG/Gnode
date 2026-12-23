@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.11 • Gnode Web, Linux and chat preferences
+
+- **[Open Gnode Web](https://gnode.chat/app/)** in a desktop browser. Exchange codes in **Settings → Profile → Gnode Web** on a trusted Windows or Linux desktop, compare the matching code and approve. Chat, join calls and manage Networks while the desktop stays online. Hosting runs on the desktop. Closing or reloading the tab ends the session.
+- **Linux x64** is available as an AppImage and Debian package. Use a desktop keyring. Make the AppImage executable before launching.
+- Channels and DMs open at the bottom by default. Gnode remembers where you were reading and follows new messages when you’re already at the bottom.
+- Pick a sound for messages and another for mentions. Preview Bubble, Orbit, Sprout, Pixel or Prism in **Settings → Profile** on desktop or **Settings → Voice & video** on Android. Either can be turned off.
+- Starting with 0.4.11, **Update now** downloads and verifies future releases inside Gnode. Windows and AppImage builds restart. Android and Debian use the system installer. Upgrade from 0.4.10 using the downloads below.
+
 ## 0.4.10 • Chat, media and navigation
 
 - Edit a message in place without losing a draft. Create a poll with two to ten answers and see live voting percentages.

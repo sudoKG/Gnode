@@ -1,3 +1,5 @@
+import { WebHost } from './web-host'
+import { Tones } from './tones'
 import { Hosting } from './hosting'
 import { Devices } from './devices'
 import { PhotoPicker } from './photo'
@@ -351,6 +353,7 @@ export function Dialogs({
         />
       </Modal>
     )
+  if (type === 'web') return <WebHost me={me} close={close} />
   if (type === 'settings')
     return form(
       'Settings',
@@ -362,22 +365,27 @@ export function Dialogs({
       },
       <>
         <div className="tabs">
-          {['Profile', 'Appearance', 'Connections', 'Voice', 'Storage'].map(
-            (x) => (
-              <button
-                type="button"
-                key={x}
-                className={tab === x ? 'selected' : ''}
-                onClick={() => T(x)}
-              >
-                {x}
-              </button>
-            ),
-          )}
+          {(window.gnode.web
+            ? ['Profile', 'Appearance', 'Voice']
+            : ['Profile', 'Appearance', 'Connections', 'Voice', 'Storage']
+          ).map((x) => (
+            <button
+              type="button"
+              key={x}
+              className={tab === x ? 'selected' : ''}
+              onClick={() => T(x)}
+            >
+              {x}
+            </button>
+          ))}
         </div>
         {tab === 'Profile' && (
           <>
-            {action('Linked devices', () => open('devices'), <Link2 />)}
+            {!window.gnode.web &&
+              action('Linked devices', () => open('devices'), <Link2 />)}
+            {!window.gnode.web &&
+              prefs.mode === 'standard' &&
+              action('Gnode Web', () => open('web'), <Link2 />)}
             <AvatarInput value={v} change={set} />
             <div className="cols">
               {input('name', 'Display name', { required: true, maxLength: 32 })}
@@ -403,6 +411,10 @@ export function Dialogs({
             {qr && <img className="qr" src={qr} alt="Identity QR code" />}
             {check('alerts', 'Desktop notifications')}
             {check('discreet', 'Hide Network and sender in alerts')}
+            <Tones
+              value={v}
+              change={(k, x) => set((old) => ({ ...old, [k]: x }))}
+            />
           </>
         )}
         {tab === 'Appearance' && (

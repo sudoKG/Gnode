@@ -1,3 +1,4 @@
+import { Tones } from '../ui/tones'
 import { useEffect, useState } from 'react'
 import {
   ChevronLeft,
@@ -197,7 +198,7 @@ export function SettingsScreen({
               <ChevronRight />
             </button>
           ))}
-          <small className="version">gnode for Android · 0.4.10</small>
+          <small className="version">gnode for Android · 0.4.11</small>
         </>
       )}
       {page === 'Profile' && (
@@ -331,6 +332,7 @@ export function SettingsScreen({
       )}
       {page === 'Voice & video' && (
         <>
+          <Tones value={v} change={change} />
           {select('facing', 'Default camera', {
             user: 'Front',
             environment: 'Rear',

@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpCircle, ArrowUpRight, X } from 'lucide-react'
+import { ArrowUpCircle, Download, X } from 'lucide-react'
 import './update-banner.css'
 
-export function UpdateBanner({ request, openRelease, notify }) {
+export function UpdateBanner({ request, mobile = false, calling, notify }) {
   const [version, setVersion] = useState(null)
+  const [progress, P] = useState(null)
+  const [failed, F] = useState(false)
+  useEffect(() => {
+    if (!mobile) return window.gnode.on('updateProgress', P)
+    const listener = (e) => P(e.detail)
+    window.addEventListener('updateProgress', listener)
+    return () => window.removeEventListener('updateProgress', listener)
+  }, [mobile])
   useEffect(() => {
     let active = true
     const refresh = async () => {
@@ -34,17 +42,39 @@ export function UpdateBanner({ request, openRelease, notify }) {
       <strong>Gnode {version} is available</strong>
       <button
         className="viewRelease"
+        disabled={progress !== null}
+        title={
+          mobile
+            ? 'Install with Android'
+            : 'Gnode will restart to finish updating'
+        }
         onClick={async () => {
+          if (calling) return notify('Leave your call before updating Gnode.')
+          F(false)
+          P(0)
           try {
-            await openRelease(version)
+            const message = await request('installUpdate', { value: version })
+            if (mobile) Phone.installUpdate()
+            else if (message) notify(message)
           } catch {
-            notify('Could not open the release on GitHub.')
+            F(true)
+            notify('Could not verify or install the update. Please try again.')
+          } finally {
+            P(null)
           }
         }}
       >
-        View release <ArrowUpRight size={15} aria-hidden="true" />
+        {progress !== null
+          ? progress === 100
+            ? 'Installing…'
+            : progress + '%'
+          : failed
+            ? 'Retry'
+            : 'Update now'}{' '}
+        <Download size={15} aria-hidden="true" />
       </button>
       <button
+        disabled={progress !== null}
         className="hideRelease"
         aria-label="Dismiss update"
         title="Hide this version"

@@ -38,6 +38,27 @@ body {
   padding-top: env(titlebar-area-height, 0px);
   color-scheme: dark;
 }
+.webStatus {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  align-items: center;
+  color: var(--accent);
+  background: var(--side);
+  font-size: 13px;
+  height: 36px;
+}
+.webStatus button {
+  padding: 4px 8px;
+  color: var(--fg);
+  background: var(--field);
+}
+.shell:has(.webStatus) {
+  padding-top: calc(env(titlebar-area-height, 0px) + 36px);
+}
+.webStatus {
+  margin-top: -36px;
+}
 .windowTitle {
   position: fixed;
   top: env(titlebar-area-y, 0px);
@@ -50,7 +71,10 @@ body {
   gap: 7px;
   background: var(--side);
   color: var(--fg);
-  font: 750 13px Manrope, Inter, sans-serif;
+  font:
+    750 13px Manrope,
+    Inter,
+    sans-serif;
   letter-spacing: -0.02em;
   user-select: none;
   app-region: drag;

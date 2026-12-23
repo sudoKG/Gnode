@@ -1,0 +1,92 @@
+.pairPage {
+  display: grid;
+  overflow: auto;
+  padding: clamp(18px, 6vw, 76px) 18px;
+  background:
+    radial-gradient(ellipse at 15% 0%, #13334a, transparent 54%),
+    radial-gradient(ellipse at 100% 90%, #242048, transparent 53%), #080c14;
+}
+.pairBox {
+  margin: auto;
+  width: min(100%, 460px);
+  padding: clamp(22px, 6vw, 40px);
+  border-radius: 24px;
+  border: 1px solid #ffffff20;
+  background: #101621ed;
+  box-shadow: 0 32px 80px #0005;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.pairBox h1 {
+  font: 800 clamp(25px, 4vw, 32px) Manrope;
+  letter-spacing: -0.045em;
+  margin: 8px 0 0;
+}
+.pairBox p,
+.pairBox label,
+.pairInfo {
+  margin: 0;
+  color: #b4c2d7;
+  line-height: 1.55;
+}
+.pairBox a {
+  color: var(--accent);
+  text-align: center;
+}
+.pairBox .pairBrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: white;
+  font: 800 24px Manrope;
+  text-decoration: none;
+}
+.pairBrand img {
+  width: 34px;
+}
+.pairBrand span {
+  letter-spacing: 0.12em;
+  font: 700 11px Inter;
+  color: var(--accent);
+  background: #52dbff12;
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+.pairInfo,
+.pairCheck {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pairInfo svg {
+  color: var(--accent);
+  flex: none;
+}
+.pairCheck {
+  font-size: 13px;
+  margin: 6px 0;
+}
+.pairBox textarea {
+  width: 100%;
+  height: 65px;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 13px monospace;
+}
+.pairBox button {
+  justify-content: center;
+  min-height: 43px;
+}
+.matchCode {
+  font: 700 28px monospace;
+  text-align: center;
+  color: var(--accent);
+  padding: 22px;
+  background: #52dbff0a;
+  border-radius: 14px;
+}
+.pairBox [role='alert'] {
+  color: #ffa2aa;
+}

@@ -25,10 +25,30 @@ async function build() {
     )
   await require('esbuild').build({
     entryPoints: ['ui/app.jsx'],
-    loader: { '.webp': 'dataurl' },
+    loader: { '.webp': 'dataurl', '.wav': 'dataurl' },
     external: ['*.woff2'],
     bundle: true,
     outfile: 'dist/app.js',
+    minify: true,
+    jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  })
+  const web = 'dist/web'
+  fs.mkdirSync(web, { recursive: true })
+  for (const file of [
+    'index.html',
+    'icon.png',
+    'mark.svg',
+    'inter.woff2',
+    'manrope.woff2',
+  ])
+    fs.copyFileSync('dist/' + file, web + '/' + file)
+  await require('esbuild').build({
+    entryPoints: ['ui/web.jsx'],
+    loader: { '.webp': 'dataurl', '.wav': 'dataurl' },
+    external: ['*.woff2'],
+    bundle: true,
+    outfile: web + '/app.js',
     minify: true,
     jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"production"' },

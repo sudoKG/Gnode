@@ -2,6 +2,14 @@ const installed = require('../package.json').version
 const stable = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/
 const minute = 60_000
 
+function assetName(platform, version) {
+  return {
+    win32: 'gnode-Setup-' + version + '.exe',
+    android: 'gnode-Android-' + version + '.apk',
+    linux: 'gnode-desktop-' + version + '-amd64.deb',
+    appimage: 'gnode-' + version + '-x86_64.AppImage',
+  }[platform]
+}
 function availableVersion(release, platform, current = installed) {
   if (release?.draft !== false || release.prerelease !== false) return null
   const tag = release.tag_name
@@ -12,10 +20,7 @@ function availableVersion(release, platform, current = installed) {
   const next = version.split('.').map(Number)
   const diff = next.findIndex((n, i) => n !== parts[i])
   if (diff < 0 || next[diff] < parts[diff]) return null
-  const filename = {
-    win32: 'gnode-Setup-' + version + '.exe',
-    android: 'gnode-Android-' + version + '.apk',
-  }[platform]
+  const filename = assetName(platform, version)
   return filename &&
     release.assets?.some(
       (a) => a.name === filename && a.state === 'uploaded' && a.size > 0,
@@ -44,12 +49,15 @@ async function latestRelease() {
 function updateChecker(platform, load = latestRelease, now = Date.now) {
   let available = null
   let nextCheck = 0
-  let pending
+  let pending,
+    metadata,
+    busy = false
   return {
     async check(db) {
       if (now() >= nextCheck && !pending) {
         pending = load()
           .then((release) => {
+            metadata = release
             available = availableVersion(release, platform)
             nextCheck = now() + 6 * 60 * minute
           })
@@ -69,6 +77,27 @@ function updateChecker(platform, load = latestRelease, now = Date.now) {
     dismiss(db, version) {
       if (available && version === available) db.set('dismissedUpdate', version)
     },
+    async download(db, version, directory, progress) {
+      if (
+        busy ||
+        !available ||
+        version !== available ||
+        db.get('dismissedUpdate') === version
+      )
+        throw Error('Release unavailable')
+      busy = true
+      try {
+        const name = assetName(platform, version)
+        return await require('./update-download.cjs').download(
+          metadata,
+          name,
+          directory,
+          progress,
+        )
+      } finally {
+        busy = false
+      }
+    },
     releaseUrl(version) {
       if (!available || version !== available)
         throw Error('Release unavailable')
@@ -76,4 +105,4 @@ function updateChecker(platform, load = latestRelease, now = Date.now) {
     },
   }
 }
-module.exports = { availableVersion, latestRelease, updateChecker }
+module.exports = { assetName, availableVersion, latestRelease, updateChecker }

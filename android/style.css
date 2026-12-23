@@ -310,6 +310,7 @@ i {
   margin-right: 3px;
 }
 section {
+  overflow-anchor: none;
   overflow-y: auto;
   flex: 1;
   padding: 12px 17px;
