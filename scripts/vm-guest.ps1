@@ -30,6 +30,13 @@ function Invoke-GnodeCheck([string]$test){
     $cmd.WaitForExit()
     $stdout.Result -split '\r?\n' | Where-Object {$_ -like 'PASS *'} | ForEach-Object {Write-LabStatus ($_ -replace '[^a-zA-Z0-9 ._/-]',' ')}
     if($cmd.ExitCode -ne 0){
+        if($test -like '*--test *'){
+            $details=$stdout.Result -split '\r?\n' | Where-Object {$_ -match '^(not ok | +(?:error|code|failureType|location):)'} | Select-Object -First 32
+            foreach($line in $details){
+                $plain=$line -replace '[^a-zA-Z0-9 .:_/-]',' '
+                Write-LabStatus ("TEST "+$plain.Substring(0,[Math]::Min(190,$plain.Length)))
+            }
+        }
         $lines=($stdout.Result+"`n"+$stderr.Result) -split '\r?\n' | Where-Object {$_ -and $_ -notmatch 'ExperimentalWarning|trace-warnings'} | Select-Object -Last 18
         foreach($line in $lines){
             $plain=$line -replace '[^a-zA-Z0-9 .:_/-]',' '
@@ -37,7 +44,7 @@ function Invoke-GnodeCheck([string]$test){
         }
         throw "$test failed $($cmd.ExitCode)"
     }
-    if($test -like '--test*'){
+    if($test -like '*--test *'){
         $totals=$stdout.Result -split '\r?\n' | Where-Object {$_ -match '^# (pass|fail|skipped|tests) [0-9]+'}
         Write-LabStatus ('PASS '+($totals -join ' '))
     }
@@ -59,7 +66,7 @@ if((Get-FileHash "$env:LOCALAPPDATA\Programs\gnode\resources\app.asar").Hash -ne
 $failures=@()
 foreach($suite in @('web','desktop','mobile','hosting','unit')){
     if($meta.suite -in @('all',$suite)){
-        $test=@{unit='--test --test-reporter=tap test/*.test.cjs';web='test/web-ui.cjs';desktop='test/ui.cjs';mobile='test/mobile-ui.cjs';hosting='test/hosting-ui.cjs'}[$suite]
+        $test=@{unit='--require ./test/vm-network.cjs --test --test-concurrency=1 --test-reporter=tap test/*.test.cjs';web='test/web-ui.cjs';desktop='test/ui.cjs';mobile='test/mobile-ui.cjs';hosting='test/hosting-ui.cjs'}[$suite]
         try { Invoke-GnodeCheck $test } catch {
             $failures+=$suite
             Write-LabStatus ("ERROR "+$_.Exception.Message)
