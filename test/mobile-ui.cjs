@@ -21,19 +21,50 @@ async function test() {
   const errors = []
   const guests = []
   page.on('pageerror', (err) => errors.push(err.message))
-  const send = (data) => page.evaluate((d) => window.receive(d), data)
+  let simulateFailure = false
+  const send = (data) =>
+    page.evaluate(
+      (d) => {
+        if (d.simulateFailure && d.state?.messages?.length) {
+          Object.assign(d.state.messages[0], {
+            failed: 'Test failure',
+            pending: true,
+          })
+        }
+        window.receive(d)
+      },
+      { ...data, simulateFailure },
+    )
   const peer = new Peer(
     new Store(fs.mkdtempSync('test-output/mobile-ui-'), decode(newSeed())),
     send,
   )
   try {
+    const { bytes, response } = await require('./gif-fixture.cjs')()
+    peer.gifs.read = async (url) =>
+      url.startsWith('https://media.')
+        ? bytes
+        : Buffer.from(response(new URL(url).searchParams.get('q')))
+    let available = '0.4.11'
     await page.exposeFunction('postMessageToGnode', async (json) => {
       const req = JSON.parse(json)
       try {
-        const result = await peer.run(req)
+        if (req.op === 'dismissUpdate' && req.value === available)
+          available = null
+        const result = ['checkUpdate', 'dismissUpdate'].includes(req.op)
+          ? available
+          : await peer.run(req)
         await send({
           ok: req.rid,
-          result: req.op === 'directory' ? result : undefined,
+          result: [
+            'directory',
+            'checkUpdate',
+            'gif',
+            'readImage',
+            'readAudio',
+          ].includes(req.op)
+            ? result
+            : undefined,
         })
       } catch (e) {
         errors.push(e.message)
@@ -44,6 +75,12 @@ async function test() {
       () =>
         (window.Phone = {
           send: window.postMessageToGnode,
+          openImage(url) {
+            window.browserLink = url
+          },
+          openRelease(v) {
+            window.release = v
+          },
           copy() {},
           copyMessage(text) {
             window.copied = text
@@ -91,6 +128,12 @@ async function test() {
     await page.getByLabel('Network name').fill('Mobile chat')
     await click('Create and host')
     await page.locator('.headerPhoto img').waitFor()
+    await page.getByText('Gnode 0.4.11 is available').waitFor()
+    await page.screenshot({ path: 'test-output/android-updates.png' })
+    await click('View release')
+    assert.equal(await page.evaluate(() => window.release), '0.4.11')
+    await click('Dismiss update')
+    await page.locator('.updateBanner').waitFor({ state: 'detached' })
     await click('Members')
     await page.locator('.right .memberRow img').waitFor()
     await click('Close')
@@ -162,14 +205,20 @@ async function test() {
       .and(page.locator('.quoted'))
       .waitFor()
     await click('Message actions')
+    const bottom = page.getByLabel('Message', { exact: true })
+    await bottom.fill('Draft to keep')
     await click('Edit message')
+    await page.locator('article .inlineEdit textarea').waitFor()
     const revised = 'Revised 🙂\nSecond line'
-    await page.locator('textarea').fill(revised)
+    await page.locator('article .inlineEdit textarea').fill(revised)
+    await page.screenshot({ path: 'test-output/android-inline.png' })
     await click('Save changes')
     await page
       .getByText(/Revised/)
       .first()
       .waitFor()
+    assert.equal(await bottom.inputValue(), 'Draft to keep')
+    await bottom.fill('')
     await page.locator('article .copy').last().dispatchEvent('contextmenu')
     await click('Copy text')
     assert.equal(await page.evaluate(() => window.copied), revised)
@@ -190,7 +239,8 @@ async function test() {
       .locator('.channelWelcome')
       .getByText('Welcome to Gnode!')
       .waitFor()
-    c.post(c.meta.channels[0].id, { text: 'Dinner', poll: ['Tacos', 'Sushi'] })
+    assert.equal(await page.locator('.updateBanner').count(), 0)
+    await require('./poll-ui.cjs')(page, 'android')
     await page.locator('.pollOption').first().click()
     await page.locator('.pollOption[aria-pressed=true]').waitFor()
     await page.setViewportSize({ width: 320, height: 640 })
@@ -349,8 +399,35 @@ async function test() {
       document.querySelector('.sortChannel')?.innerText.includes('Lounge'),
     )
     await touch.detach()
+    // Channel drag suppresses synthetic clicks for 350ms.
+    await page.waitForTimeout(375)
     console.log('PASS touch drag on Network bubbles and channel grips')
+    const channelId = await c.request('channel', {
+      channel: { name: 'second-chat', type: 'text' },
+    })
+    await page.locator('.drawerBody').getByText('second-chat').click()
+    await page
+      .locator('header')
+      .getByText(/second-chat/)
+      .waitFor()
+    await click('Networks')
+    const switchNetwork = async (name) => {
+      await page
+        .locator('.mobileRail')
+        .getByRole('button', { name, exact: true })
+        .click()
+      await page.locator('.bar').getByText(name, { exact: true }).waitFor()
+    }
+    await switchNetwork('Quiet room')
+    await switchNetwork('Mobile chat')
+    await page
+      .locator('button.chosen')
+      .filter({ hasText: 'second-chat' })
+      .waitFor()
+    assert.equal(peer.db.get('lastChannels')[c.key], channelId)
     await page.locator('.mobileRail .dmBubble').click()
+    await page.getByText('First private note').waitFor()
+    await click('Direct messages')
     await page.locator('.dmList .dmItem').click()
     await page.locator('.dmPaths').getByText('Quiet room').click()
     await page.locator('.dmRoute').getByText('Sending via Quiet room').waitFor()
@@ -358,6 +435,40 @@ async function test() {
     await post('Second private note')
     await page.getByText('First private note').waitFor()
     await page.screenshot({ path: 'test-output/mobile-shared.png' })
+    const status = page
+      .locator('article')
+      .filter({ hasText: 'First private note' })
+      .locator('.dmStatus')
+    await status.scrollIntoViewIfNeeded()
+    const rect = await status.boundingBox()
+    const hold = await page.context().newCDPSession(page)
+    assert.equal(await page.locator('article .dmSource:visible').count(), 0)
+    await hold.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [
+        { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+      ],
+    })
+    await page.waitForTimeout(625)
+    await status.getByText('Via Mobile chat').waitFor()
+    await page.screenshot({ path: 'test-output/mobile-dm-status.png' })
+    await hold.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await hold.detach()
+    await status.locator('.dmSource').waitFor({ state: 'hidden' })
+    console.log('PASS long press shows the original DM Network only while held')
+    simulateFailure = true
+    peer.emit()
+    await page
+      .locator('.dmFailedVia')
+      .filter({ hasText: 'via Mobile chat' })
+      .waitFor()
+    simulateFailure = false
+    peer.emit()
+    await page.locator('.dmFailedVia').waitFor({ state: 'detached' })
+    console.log('PASS failed DM shows the original Network immediately')
     await page.locator('article .messageOptions').first().click()
     await click('Copy text')
     assert.equal(await page.evaluate(() => window.copied), 'First private note')
@@ -374,6 +485,15 @@ async function test() {
       .locator('.mobileRail')
       .getByRole('button', { name: 'Mobile chat' })
       .click()
+    await page
+      .locator('button.chosen')
+      .filter({ hasText: 'second-chat' })
+      .waitFor()
+    await c.request('remove', { id: channelId })
+    await page.locator('button.chosen').filter({ hasText: 'general' }).waitFor()
+    console.log(
+      'PASS Android per-Network channels, removed-channel fallback and last DM',
+    )
     sky.post(dm, { text: 'Check this out' })
     second.post(dm, { text: 'And this' })
     await page
@@ -391,6 +511,82 @@ async function test() {
     console.log(
       'PASS mobile DM guide, Network rail, dual history and separate delivery',
     )
+    await click('Search GIFs')
+    await page.getByLabel('Search GifSnap').fill('hello')
+    await click('Attach Gnode hello')
+    await page.getByAltText('Selected GIF').waitFor()
+    await click('Send')
+    await page.locator('.gifMessage img').waitFor()
+    await page.waitForFunction(
+      () => document.querySelector('.gifMessage img')?.naturalWidth === 96,
+    )
+    await page
+      .locator('article')
+      .filter({ has: page.locator('.gifMessage') })
+      .locator('.messageOptions')
+      .waitFor()
+    assert.ok(
+      [sky, second].some((client) =>
+        [...client.messages.values()].some(
+          (m) => m.room === dm && m.file?.name === 'Gnode hello.gif',
+        ),
+      ),
+    )
+    console.log(
+      'PASS mobile release banner, GIF search, DM send and inline image',
+    )
+    await page.locator('.gifMessage img').click()
+    await click('Zoom in')
+    await page.getByText('140%').waitFor()
+    await click('Open in browser')
+    await page.waitForFunction(() => window.browserLink)
+    const url = await page.evaluate(() => window.browserLink)
+    const external = await browser.newPage()
+    await external.goto(url)
+    await external.waitForFunction(
+      () => document.querySelector('img')?.naturalWidth === 96,
+    )
+    await external.close()
+    assert.equal(await page.evaluate(() => window.goBack()), true)
+    await page.locator('dialog.imageViewer').waitFor({ state: 'detached' })
+    console.log('PASS Android image viewer, zoom, browser display and Back')
+    const audio = await page.evaluate(async () => {
+      const context = new AudioContext()
+      const dest = context.createMediaStreamDestination()
+      const oscillator = context.createOscillator()
+      oscillator.connect(dest)
+      oscillator.start()
+      await context.resume()
+      const recorder = new MediaRecorder(dest.stream, {
+        mimeType: 'audio/webm',
+      })
+      const clip = new Promise((resolve) => {
+        recorder.ondataavailable = (event) => resolve(event.data)
+      })
+      recorder.start()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      recorder.stop()
+      const blob = await clip
+      await context.close()
+      return new Promise((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.readAsDataURL(new Blob([blob], { type: 'audio/webm' }))
+      })
+    })
+    sky.post(dm, { text: '', file: { name: 'Voice message.webm', url: audio } })
+    const recording = page.locator('article audio[controls]').first()
+    await recording.scrollIntoViewIfNeeded()
+    await page.waitForFunction(
+      () => document.querySelector('article audio')?.readyState >= 1,
+    )
+    await recording.evaluate(async (player) => {
+      player.muted = true
+      await player.play()
+    })
+    assert.equal(await page.getByText(/Voice message\.webm/).count(), 0)
+    await page.screenshot({ path: 'test-output/mobile-recording.png' })
+    console.log('PASS mobile voice playback without the filename')
     assert.deepEqual(errors, [])
     console.log(
       'PASS messages, reactions, replies, editing, deletion and voting',

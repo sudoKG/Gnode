@@ -106,6 +106,27 @@ async function test() {
   await a.getByLabel('Network name').fill('Night Shift')
   await click(a, 'Create Network')
   await checkWindowTheme(a)
+  const { bytes, response } = await require('./gif-fixture.cjs')()
+  await apps[0].evaluate(
+    (_, { image, body }) => {
+      const original = global.fetch
+      global.fetch = (url, options) => {
+        if (url === 'https://media.gifsnap.com/gifs/test-1.gif')
+          return Promise.resolve(new Response(Buffer.from(image, 'base64')))
+        if (String(url).startsWith('https://gifsnap.com/api/'))
+          return Promise.resolve(new Response(body))
+        return original(url, options)
+      }
+    },
+    { image: bytes.toString('base64'), body: response('hello') },
+  )
+  await click(a, 'Search GIFs')
+  await a.locator('.gifPreview img').waitFor()
+  await click(a, 'Attach Gnode hello')
+  await a.getByAltText('Selected GIF').waitFor()
+  await click(a, 'Cancel')
+  await a.getByAltText('Selected GIF').waitFor({ state: 'detached' })
+  console.log('PASS Windows GIF picker preview, selection and removal')
   await click(a, 'Discover public Networks')
   await a.locator('.disCard').getByText('Gnode Community').waitFor()
   await a.screenshot({ path: 'test-output/public.png' })
@@ -303,6 +324,104 @@ async function test() {
   })
   await click(a, 'Send')
   await b.getByText('proof.txt').waitFor()
+  await click(a, 'Voice message')
+  await a.locator('button.active[aria-label="Voice message"]').waitFor()
+  await a.waitForTimeout(700)
+  await click(a, 'Voice message')
+  await a.getByText('Voice message', { exact: true }).waitFor()
+  await click(a, 'Send')
+  const recording = b.locator('article audio[controls]').first()
+  await recording.waitFor()
+  await recording.evaluate(async (player) => {
+    player.muted = true
+    await player.play()
+  })
+  assert.equal(await b.getByText('Voice message.webm').count(), 0)
+  await recording
+    .locator('..')
+    .click({ button: 'right', position: { x: 3, y: 3 } })
+  await btn(b, 'Download recording').waitFor()
+  await b.screenshot({ path: 'test-output/desktop-recording.png' })
+  console.log('PASS desktop voice playback, hidden filename and menu download')
+  await send(a, 'Before editing')
+  await b.getByText('Before editing').waitFor()
+  const bottom = a.getByLabel('Message', { exact: true })
+  await bottom.fill('Unsent draft')
+  const startEdit = async () => {
+    await a
+      .getByText('Before editing', { exact: true })
+      .click({ button: 'right' })
+    await click(a, 'Edit message')
+  }
+  const inline = a.locator('article .inlineEdit textarea')
+  await startEdit()
+  await inline.fill('Canceled')
+  await inline.press('Escape')
+  assert.equal(await bottom.inputValue(), 'Unsent draft')
+  await startEdit()
+  await inline.fill('After editing')
+  await a.screenshot({ path: 'test-output/desktop-inline.png' })
+  await inline.press('Enter')
+  await b.getByText('After editing').waitFor()
+  assert.equal(await bottom.inputValue(), 'Unsent draft')
+  await bottom.fill('')
+  console.log(
+    'PASS desktop inline cancel, save, delivery and draft preservation',
+  )
+  await click(a, 'Search GIFs')
+  await click(a, 'Attach Gnode hello')
+  await click(a, 'Send')
+  const image = b.getByAltText('Gnode hello.gif')
+  await image.waitFor()
+  assert.equal(await b.getByText('Gnode hello.gif', { exact: true }).count(), 0)
+  await apps[1].evaluate(({ shell }) => {
+    shell.openExternal = async (url) => {
+      globalThis.browserLink = url
+    }
+  })
+  await image.click({ button: 'right' })
+  await click(b, 'Open in browser')
+  const url = await apps[1].evaluate(() => globalThis.browserLink)
+  assert.match(url, /^http:\/\/127\.0\.0\.1:/)
+  assert.ok(Buffer.from(await (await fetch(url)).arrayBuffer()).equals(bytes))
+  await image.click()
+  await btn(b, 'Download image').waitFor()
+  await click(b, 'Zoom in')
+  await b.getByText('140%').waitFor()
+  await click(b, 'Actual size')
+  await b.getByText('100%', { exact: true }).waitFor()
+  await click(b, 'Close')
+  const wide = await a.screenshot({
+    clip: { x: 0, y: 65, width: 1180, height: 145 },
+  })
+  await a
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: wide })
+  await click(a, 'Send')
+  await b.getByAltText('wide.png').click()
+  const stage = b.locator('.imageStage img')
+  await b.waitForFunction(
+    () =>
+      document.querySelector('.imageStage img')?.getBoundingClientRect().width >
+      1000,
+  )
+  await b.screenshot({ path: 'test-output/wide-viewer.png' })
+  await click(b, 'Zoom in')
+  const initial = await stage.boundingBox()
+  await b.mouse.move(570, 390)
+  await b.mouse.down()
+  await b.mouse.move(370, 390, { steps: 4 })
+  await b.mouse.up()
+  assert.ok((await stage.boundingBox()).x < initial.x)
+  await click(b, 'Fit image')
+  await b.keyboard.press('Escape')
+  await stage.waitFor({ state: 'detached' })
+  console.log('PASS large image viewer, zoom, pan and browser action')
+  await require('./poll-ui.cjs')(a, 'desktop')
+  await b.locator('.pollOption').first().click()
+  await a.getByText('1 · 100%', { exact: true }).waitFor()
+  await b.locator('.pollOption').last().click()
+  await a.locator('.pollOption').last().getByText('1 · 100%').waitFor()
   await a.screenshot({ path: 'test-output/chat.png' })
   await audit(a, 'chat')
   console.log('PASS identities, create, invite, join, chat and attachment')
@@ -450,10 +569,48 @@ async function test() {
   await a.getByText('Through the second Network').waitFor()
   assert.equal(await a.locator('.dmList .dmItem').count(), 1)
   await a.getByText('Through Night Shift').waitFor()
+  const outgoing = a
+    .locator('article')
+    .filter({ hasText: 'Through Night Shift' })
+    .locator('.dmStatus')
+  const incoming = a
+    .locator('article')
+    .filter({ hasText: 'Through the second Network' })
+    .locator('.dmStatus')
+  await a.mouse.move(10, 100)
+  await outgoing.waitFor()
+  assert.equal(await a.locator('article .dmSource:visible').count(), 0)
   await a.screenshot({ path: 'test-output/inbox-desktop.png' })
+  await outgoing.locator('svg').hover()
+  await outgoing.getByText('Via Night Shift').waitFor()
+  await incoming.locator('time').hover()
+  await incoming.getByText('Via Second Network').waitFor()
+  assert.equal(await a.locator('article .dmSource:visible').count(), 1)
+  await a.screenshot({ path: 'test-output/desktop-dm-status.png' })
+  await a.mouse.move(10, 100)
+  assert.equal(await a.locator('article .dmSource:visible').count(), 0)
+  console.log('PASS hover reveals the correct Network per DM and hides on exit')
   await a.locator('nav').getByRole('button', { name: 'Night Shift' }).click()
   await a.locator('.dmList').waitFor({ state: 'detached' })
   assert.equal(await a.locator('.unreadDM').count(), 0)
+  await click(a, 'Add channel to Text channels')
+  await a.getByLabel('Channel name').fill('second-chat')
+  await click(a, 'Create channel')
+  const currentChannel = (page) =>
+    page
+      .locator('.channel.selected .room')
+      .filter({ hasText: 'second-chat' })
+      .waitFor()
+  const switchNetwork = (page, name) =>
+    page.locator('nav').getByRole('button', { name, exact: true }).click()
+  await currentChannel(a)
+  await switchNetwork(a, 'Second Network')
+  await switchNetwork(a, 'Night Shift')
+  await currentChannel(a)
+  await click(a, 'Direct messages')
+  await a.getByText('Through the second Network').waitFor()
+  await switchNetwork(a, 'Night Shift')
+  await currentChannel(a)
   const rail = a.locator('nav .network')
   await drag(rail.first(), rail.last())
   await a.waitForFunction(
@@ -468,6 +625,11 @@ async function test() {
   await ordered.waitForFunction(
     () => document.querySelector('nav .network')?.title === 'Second Network',
   )
+  await switchNetwork(ordered, 'Night Shift')
+  await currentChannel(ordered)
+  await click(ordered, 'Direct messages')
+  await ordered.getByText('Through the second Network').waitFor()
+  console.log('PASS Windows channel and last DM restoration across restarts')
   console.log('PASS desktop channel drag and saved Network order on restart')
   console.log(
     'PASS two desktop Networks, one conversation, hosting guide and route change',

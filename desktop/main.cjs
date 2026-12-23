@@ -36,6 +36,9 @@ const accounts = require('../core/accounts.cjs')
 const Linking = require('../core/link.cjs')
 const page = pathToFileURL(path.join(__dirname, '../dist/index.html')).href
 const icon = path.join(__dirname, '../dist/icon.png')
+const GifSearch = require('../core/gifs.cjs')
+const gifs = new GifSearch()
+const updates = require('../core/updates.cjs').updateChecker(process.platform)
 const isolated = !app.isPackaged && process.env.GNODE_TEST_DIR
 const customDir = app.commandLine.getSwitchValue('user-data-dir')
 if (!customDir || isolated)
@@ -54,6 +57,7 @@ let win,
   db,
   identity,
   prefs,
+  lastDM,
   networks,
   timer,
   quitting,
@@ -98,12 +102,14 @@ function state() {
     prefs,
     deepLink,
     version,
+    lastDM,
     inbox: direct.inbox(clients, prefs.blocked),
     networks: networks.map((n) => {
       const c = clients.get(n.route.key),
         h = hosts.get(n.route.key)
       return {
         key: n.route.key,
+        lastChannel: n.lastChannel,
         community: n.route.key === directory.COMMUNITY,
         label:
           n.route.key === directory.COMMUNITY
@@ -130,6 +136,7 @@ function state() {
 function load() {
   db = accounts.active(vault)
   accountChoices = accounts.list(vault)
+  lastDM = db.get('lastDM')
   identity = db.get('identity')
   prefs = db.get('prefs') || {
     mode: 'standard',
@@ -273,6 +280,33 @@ async function command(_event, op, a = {}) {
   check(!switching || op === 'state', 'Switching accounts')
   const c = clients.get(a.key)
   switch (op) {
+    case 'gif':
+      check(
+        identity && prefs.mode === 'standard' && prefs.internet !== false,
+        'GIF search requires a standard Internet connection',
+      )
+      return gifs.run(a)
+    case 'checkUpdate':
+      if (
+        isolated ||
+        customDir ||
+        process.platform !== 'win32' ||
+        !identity ||
+        prefs.mode !== 'standard' ||
+        prefs.internet === false ||
+        prefs.checkUpdates === false
+      )
+        return null
+      return updates.check(db)
+    case 'dismissUpdate':
+      return updates.dismiss(db, a.value)
+    case 'openRelease':
+      check(
+        prefs.mode === 'standard' &&
+          prefs.internet !== false &&
+          prefs.checkUpdates !== false,
+      )
+      return shell.openExternal(updates.releaseUrl(a.value))
     case 'device': {
       if (!['accept', 'switch'].includes(a.action))
         return linking.run(a, !!identity, prefs.mode === 'standard')
@@ -302,6 +336,26 @@ async function command(_event, op, a = {}) {
         switching = false
       }
       update()
+      return
+    }
+    case 'rememberChannel': {
+      if (c && direct.participants(a.room, c.me)) {
+        if (lastDM?.key !== c.key || lastDM?.room !== a.room) {
+          lastDM = { key: c.key, room: a.room }
+          db.set('lastDM', lastDM)
+          update()
+        }
+        return
+      }
+      const network = networks.find((item) => item.route.key === a.key)
+      if (
+        network &&
+        network.lastChannel !== a.room &&
+        c?.meta?.channels.some((ch) => ch.id === a.room && ch.type !== 'voice')
+      ) {
+        network.lastChannel = a.room
+        save()
+      }
       return
     }
     case 'state':
@@ -591,6 +645,14 @@ async function command(_event, op, a = {}) {
       return
     case 'qr':
       return QR.toDataURL(a.text, { margin: 2, width: 240 })
+    case 'openImage': {
+      check(
+        prefs.mode === 'standard',
+        'External links disabled in privacy modes',
+      )
+      const { browserImage } = require('../core/image-view.cjs')
+      return shell.openExternal(await browserImage(a.url))
+    }
     case 'open':
       check(
         prefs.mode === 'standard',

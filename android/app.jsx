@@ -11,6 +11,7 @@ import {
   ScanLine,
   Link2,
   Plus,
+  BarChart3,
   Hash,
   Users,
   X,
@@ -41,10 +42,12 @@ import { MemberRoles, grants, roleColor } from '../ui/roles'
 import { RoleEditor } from '../ui/role-settings'
 import {
   InboxList,
+  MessageStatus,
   Connections,
   HostingGuide,
   NewConversation,
   sharedPaths,
+  resumeDM,
   dmName,
 } from '../ui/direct'
 import { Call } from '../ui/call'
@@ -54,6 +57,10 @@ import { UnreadDMs } from '../ui/direct'
 import { inviteInfo } from '../ui/invite-info'
 import './style.css'
 import './navigation.css'
+import { InlineEdit } from '../ui/inline-edit'
+import { PollCreator, PollResults } from '../ui/polls'
+import { GifPicker, GifImage, GifButton } from '../ui/gifs'
+import { UpdateBanner } from '../ui/update-banner'
 import { Directory, communityPhoto } from '../ui/directory'
 import { NetworkSettings } from '../ui/network-settings'
 import { useReorder, channelGroups } from '../ui/reorder'
@@ -68,6 +75,40 @@ function ask(op, data = {}) {
     Phone.send(payload)
   })
 }
+function VoiceMessage({ network, room, id }) {
+  const player = useRef()
+  const [audio, setAudio] = useState()
+  useEffect(() => {
+    let active = true
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      ask('readAudio', { key: network, room, uid: id })
+        .catch(() => null)
+        .then((src) => {
+          if (active) setAudio(src || null)
+        })
+    })
+    observer.observe(player.current)
+    return () => {
+      active = false
+      observer.disconnect()
+    }
+  }, [network, room, id])
+  return audio === null ? (
+    <small>Voice message unavailable</small>
+  ) : (
+    <audio
+      controls
+      ref={player}
+      preload="metadata"
+      aria-label="Voice message"
+      src={audio}
+      onError={() => setAudio(null)}
+    />
+  )
+}
+
 const mobile = {
   calling: (active) => Phone.calling(active),
   api(op, data) {
@@ -118,6 +159,7 @@ function MapArt() {
 function App() {
   const [s, S] = useState({}),
     [panel, P] = useState(''),
+    [gif, setGif] = useState(null),
     [call, setCall] = useState(null),
     [target, setTarget] = useState(''),
     [media, setMedia] = useState({
@@ -140,7 +182,7 @@ function App() {
     [invite, I] = useState(''),
     [drafts, D] = useState({}),
     [messageId, setMessageId] = useState(''),
-    [editing, setEditing] = useState({ text: '' }),
+    [editing, setEditing] = useState(null),
     [reply, setReply] = useState(null),
     [busy, B] = useState(false),
     [note, A] = useState(''),
@@ -228,6 +270,15 @@ function App() {
     if (panel === 'join') allowInternet(prefs.discovery)
   }, [panel, prefs.discovery])
   window.goBack = () => {
+    const viewer = document.querySelector('dialog.imageViewer[open]')
+    if (viewer) {
+      viewer.close()
+      return true
+    }
+    if (!panel && editing) {
+      setEditing(null)
+      return true
+    }
     if (!panel) return false
     if (roleBack.current) {
       roleBack.current()
@@ -396,7 +447,10 @@ function App() {
     pin.current = true
     before.current = 0
     setReply(null)
-  }, [current])
+    setGif(null)
+    setEditing(null)
+    if (panel === 'gif' || panel === 'poll') close()
+  }, [current, me])
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
@@ -419,14 +473,25 @@ function App() {
     }
   }
   const select = (room, k = key) => doIt('select', { room, key: k }, close)
+  const openInbox = () => {
+    const last = !dm && resumeDM(s.inbox, me, s.lastDM)
+    if (last) select(last.room, last.key)
+    else P('inbox')
+  }
   const submit = (e) => {
     e.preventDefault()
-    if (!draft.text.trim() || busy) return
+    if ((!draft.text.trim() && !gif) || busy) return
     pin.current = true
     doIt(
       'post',
-      { room, ...messageBody(draft, mentionContext), reply: replying?.id },
+      {
+        room,
+        ...messageBody(draft, mentionContext),
+        reply: replying?.id,
+        value: gif?.token,
+      },
       () => {
+        setGif(null)
         setReply(null)
         D((old) =>
           old[current] === draft ? { ...old, [current]: { text: '' } } : old,
@@ -739,7 +804,9 @@ function App() {
   const act = (op, msg, args = {}) =>
     doIt(op, { key: msg.source || key, room, uid: msg.id, ...args }, close)
   const summary = (msg) =>
-    msg?.text || msg?.file || (msg?.poll ? 'Poll' : 'Message unavailable')
+    msg?.text ||
+    (msg?.recording ? 'Voice message' : msg?.file) ||
+    (msg?.poll ? 'Poll' : 'Message unavailable')
   if (panel === 'networkSettings' && s.network)
     return (
       <div
@@ -788,6 +855,28 @@ function App() {
       </div>
     )
   const panels = {
+    poll: [
+      'Create a poll',
+      <PollCreator
+        cancel={close}
+        publish={async (body) => {
+          pin.current = true
+          await ask('post', { key, room, ...body, reply: replying?.id })
+          setReply(null)
+          close()
+        }}
+      />,
+    ],
+    gif: [
+      'Search GIFs',
+      <GifPicker
+        request={ask}
+        choose={(asset) => {
+          setGif(asset)
+          close()
+        }}
+      />,
+    ],
     directory: [
       'Public Networks',
       <Directory
@@ -874,11 +963,8 @@ function App() {
                   <button
                     className="row"
                     onClick={() => {
-                      setEditing({
-                        text: selected.text,
-                        mentions: selected.mentions,
-                      })
-                      P('edit')
+                      setEditing(selected.id)
+                      close()
                     }}
                   >
                     <Pencil />
@@ -891,29 +977,6 @@ function App() {
                 </>
               )}
             </>
-          )}
-        </>
-      ),
-    ],
-    edit: [
-      'Edit message',
-      selected && (
-        <>
-          <div className="tagEdit">
-            <MentionInput
-              aria-label="Edit message"
-              maxLength={8000}
-              rows={5}
-              autoFocus
-              draft={editing}
-              context={mentionContext}
-              onDraft={setEditing}
-            />
-          </div>
-          {primary(
-            'Save changes',
-            () => act('edit', selected, messageBody(editing, mentionContext)),
-            !editing.text.trim(),
           )}
         </>
       ),
@@ -1358,6 +1421,14 @@ function App() {
   }
   return (
     <>
+      {prefs.discovery && prefs.checkUpdates && (
+        <UpdateBanner
+          key={me}
+          request={ask}
+          notify={notify}
+          openRelease={(value) => Phone.openRelease(value)}
+        />
+      )}
       {!key ? (
         <main className="start">
           {mark}
@@ -1386,7 +1457,7 @@ function App() {
               className="dmBubble"
               aria-label="Direct messages"
               aria-pressed={!!dm}
-              onClick={() => P('inbox')}
+              onClick={openInbox}
             >
               <MessageSquare />
               {!!dmCount && <b>{dmCount}</b>}
@@ -1577,7 +1648,7 @@ function App() {
                       />
                     </button>
                     <div className="grow">
-                      {(!m.pending || m.text) && (
+                      {editing !== m.id && (!m.pending || m.text) && (
                         <button
                           className="messageOptions"
                           aria-label="Message actions"
@@ -1599,42 +1670,69 @@ function App() {
                         {who(m.author)}
                       </b>
                       {m.author === me && <em>You</em>}
-                      <time>{m.pending ? 'Queued' : clock(m.time)}</time>
-                      {dm && m.sourceName && (
-                        <span className="dmOrigin">{m.sourceName}</span>
-                      )}
+                      <MessageStatus
+                        mobile
+                        dm={dm}
+                        message={m}
+                        own={m.author === me}
+                        label={clock(m.time)}
+                      />
                       {m.reply && (
                         <small className="quoted">
                           <Reply />
                           {summary(messages.find((x) => x.id === m.reply))}
                         </small>
                       )}
-                      <div className="copy">
-                        <MentionText
+                      {editing === m.id && m.author === me ? (
+                        <InlineEdit
                           message={m}
-                          roles={roles}
-                          members={members}
-                          me={me}
-                          showProfile={showProfile}
-                        />
-                        {m.edited && <time>edited</time>}
-                      </div>
-                      {m.file && <small>Attachment · {m.file}</small>}
-                      {m.poll?.map((option, index) => (
-                        <button
-                          className="pollOption"
-                          key={index}
-                          aria-pressed={m.votes?.[me] === index}
-                          onClick={() => act('vote', m, { index })}
-                        >
-                          <span className="grow">{option}</span>
-                          {
-                            Object.values(m.votes || {}).filter(
-                              (v) => v === index,
-                            ).length
+                          context={mentionContext}
+                          save={(body) =>
+                            ask('edit', {
+                              key: m.source || key,
+                              room,
+                              uid: m.id,
+                              ...body,
+                            })
                           }
-                        </button>
-                      ))}
+                          close={() =>
+                            setEditing((id) => (id === m.id ? null : id))
+                          }
+                        />
+                      ) : (
+                        <div className="copy">
+                          <MentionText
+                            message={m}
+                            roles={roles}
+                            members={members}
+                            me={me}
+                            showProfile={showProfile}
+                          />
+                          {m.edited && <time>edited</time>}
+                        </div>
+                      )}
+                      {m.recording ? (
+                        <VoiceMessage
+                          network={m.source || key}
+                          room={room}
+                          id={m.id}
+                        />
+                      ) : m.image ? (
+                        <GifImage
+                          request={ask}
+                          id={m.id}
+                          network={m.source || key}
+                          room={room}
+                          title={m.file}
+                        />
+                      ) : (
+                        m.file && <small>Attachment · {m.file}</small>
+                      )}
+                      <PollResults
+                        message={m}
+                        me={me}
+                        vote={(index) => act('vote', m, { index })}
+                      />
                       {Object.entries(m.reactions || {}).map(
                         ([emoji, ids]) =>
                           ids.length > 0 && (
@@ -1664,6 +1762,19 @@ function App() {
                   </article>
                 ))}
               </section>
+              {gif && (
+                <div className="replying">
+                  <img className="gifDraft" src={gif.url} alt="Selected GIF" />
+                  <span className="grow">GIF attached</span>
+                  <button
+                    aria-label="Remove GIF"
+                    onClick={() => setGif(null)}
+                    disabled={busy}
+                  >
+                    <X />
+                  </button>
+                </div>
+              )}
               {replying && (
                 <div className="replying">
                   <Reply />
@@ -1704,8 +1815,20 @@ function App() {
                     enterKeyHint="send"
                   />
                   <button
+                    className="pollButton"
+                    type="button"
+                    aria-label="Poll"
+                    disabled={busy}
+                    onClick={() => P('poll')}
+                  >
+                    <BarChart3 size={19} />
+                  </button>
+                  {prefs.discovery && (
+                    <GifButton open={() => P('gif')} disabled={busy || !!gif} />
+                  )}
+                  <button
                     aria-label="Send"
-                    disabled={busy || !draft.text.trim()}
+                    disabled={busy || (!draft.text.trim() && !gif)}
                   >
                     <ArrowUp />
                   </button>
@@ -1757,7 +1880,7 @@ function App() {
                   className="dmBubble"
                   aria-label="Direct messages"
                   aria-pressed={panel === 'inbox'}
-                  onClick={() => P('inbox')}
+                  onClick={openInbox}
                 >
                   <MessageSquare />
                   {!!dmCount && <b>{dmCount}</b>}

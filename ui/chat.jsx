@@ -1,4 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
+import { MessageStatus } from './direct'
+import { InlineEdit } from './inline-edit'
+import { ImageAttachment } from './image-viewer'
+import { PollCreator, PollResults } from './polls'
+import { GifPicker, GifButton } from './gifs'
 import { mentioned } from '../core/roles.cjs'
 import { Mention, MentionInput } from './mentions'
 import { messageBody } from './mention-draft.cjs'
@@ -19,8 +24,6 @@ import {
   Trash2,
   X,
   Download,
-  CheckCheck,
-  Clock,
   RefreshCw,
   BarChart3,
   Mic,
@@ -75,28 +78,37 @@ const readFile = (f) =>
     r.onerror = () => reject(Error('Could not read file'))
     r.readAsDataURL(f)
   })
-function File({ file }) {
-  const [full, F] = useState(false)
+const isRecording = (file) => file?.url?.startsWith('data:audio/webm;')
+function File({ file, allowBrowser }) {
   const src = file.url
+  const image = /^data:image\/(jpeg|jpg|gif|png|webp);/.test(src)
+  const download = safe(() => api('download', file))
   return (
     <div className="file">
-      {/^data:image\/(jpeg|jpg|gif|png|webp);/.test(src) ? (
-        <button onClick={() => F(true)}>
-          <img src={src} alt={file.name} />
-        </button>
+      {image ? (
+        <ImageAttachment
+          src={src}
+          title={file.name}
+          notify={notice}
+          download={download}
+          browser={
+            allowBrowser ? () => api('openImage', { url: src }) : undefined
+          }
+        />
       ) : src.startsWith('data:audio/') ? (
-        <audio controls src={src} />
+        <audio
+          controls
+          src={src}
+          aria-label={isRecording(file) ? 'Voice message' : file.name}
+        />
       ) : src.startsWith('data:video/') ? (
         <video controls src={src} />
       ) : null}
-      <button className="line" onClick={safe(() => api('download', file))}>
-        <Download size={16} />
-        {file.name}
-      </button>
-      {full && (
-        <Modal title={file.name} close={() => F(false)} wide>
-          <img className="preview" alt={file.name} src={src} />
-        </Modal>
+      {!image && !isRecording(file) && (
+        <button className="line" onClick={download}>
+          <Download size={16} />
+          {file.name}
+        </button>
       )}
     </div>
   )
@@ -198,7 +210,6 @@ export function Chat({
     [reply, R] = useState(),
     [typing, Y] = useState(),
     [thread, W] = useState(''),
-    [poll, V] = useState(''),
     [record, G] = useState(false)
   const box = useRef(),
     input = useRef(),
@@ -230,7 +241,8 @@ export function Chat({
         set(r)
         if (scroll && (r.items.length || !channel?.welcome))
           requestAnimationFrame(() => {
-            if (box.current) box.current.scrollTop = box.current.scrollHeight
+            if (box.current && !box.current.querySelector('.inlineEdit'))
+              box.current.scrollTop = box.current.scrollHeight
           })
         first.current = false
       }
@@ -272,17 +284,15 @@ export function Chat({
     }
   }, [])
   useEffect(() => {
-    if (edit) return
     const save = () => api('draft', { scope, ...draft })
     const handle = setTimeout(save, 400)
     return () => {
       clearTimeout(handle)
       save()
     }
-  }, [draft, edit])
+  }, [draft])
   const send = (body, kind, ref, target = room) => {
-    const original =
-      ref && (edit?.id === ref ? edit : items.find((x) => x.id === ref))
+    const original = ref && items.find((x) => x.id === ref)
     return api('send', {
       key: original?.source || key,
       room: target,
@@ -301,17 +311,13 @@ export function Chat({
         ...messageBody(draft, mentionContext),
         file,
         reply: thread || reply?.id,
-        ...(poll.trim() ? { poll: poll.trim().split('\n').slice(0, 10) } : {}),
       },
-      edit ? 'edit' : 'message',
-      edit?.id,
+      'message',
     )
     T({ text: '' })
     F(null)
-    E(null)
     R(null)
     P(null)
-    V('')
     requestAnimationFrame(() =>
       box.current?.scrollTo(0, box.current.scrollHeight),
     )
@@ -494,18 +500,17 @@ export function Chat({
                     >
                       {author(x)}
                     </button>
-                    <time>
-                      {x.time
-                        ? date.toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : 'Queued'}
-                    </time>
-                    {dm && x.sourceName && <small>{x.sourceName}</small>}
+                    <MessageStatus
+                      message={x}
+                      own={own}
+                      dm={dm}
+                      label={date.toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    />
                     {x.pin && <Pin />}
                     {x.edited && <small>edited</small>}
-                    {own && (x.pending ? <Clock /> : <CheckCheck />)}
                   </div>
                   {channel?.type === 'forum' && !thread && x.reply == null && (
                     <button className="link" onClick={() => W(x.id)}>
@@ -513,29 +518,33 @@ export function Chat({
                       Open thread
                     </button>
                   )}
-                  <Rich
+                  {edit === x.id && own ? (
+                    <InlineEdit
+                      message={x}
+                      context={mentionContext}
+                      save={(body) => send(body, 'edit', x.id)}
+                      close={() => E((id) => (id === x.id ? null : id))}
+                    />
+                  ) : (
+                    <Rich
+                      message={x}
+                      roles={m.roles}
+                      members={m.members}
+                      me={me}
+                      showProfile={(id) => open('person', id)}
+                    />
+                  )}
+                  {x.file && (
+                    <File
+                      file={x.file}
+                      allowBrowser={prefs.mode === 'standard'}
+                    />
+                  )}
+                  <PollResults
                     message={x}
-                    roles={m.roles}
-                    members={m.members}
                     me={me}
-                    showProfile={(id) => open('person', id)}
+                    vote={safe((index) => send({ index }, 'vote', x.id))}
                   />
-                  {x.file && <File file={x.file} />}
-                  {x.poll?.map((option, n) => (
-                    <button
-                      className={
-                        'vote ' + (x.votes?.[me] === n ? 'selected' : '')
-                      }
-                      key={n}
-                      onClick={safe(() => send({ index: n }, 'vote', x.id))}
-                    >
-                      {option} ·{' '}
-                      {
-                        Object.values(x.votes || {}).filter((j) => j === n)
-                          .length
-                      }
-                    </button>
-                  ))}
                   <div className="line wrap">
                     {Object.entries(x.reactions || {})
                       .filter(([, u]) => u.length)
@@ -579,6 +588,17 @@ export function Chat({
                   {pop === 'react' + x.id && picker((e) => react(x, e))}
                   {pop === x.id && (
                     <div className="options">
+                      {isRecording(x.file) && (
+                        <button
+                          className="link"
+                          onClick={safe(() => {
+                            P(null)
+                            return api('download', x.file)
+                          })}
+                        >
+                          <Download size={16} /> Download recording
+                        </button>
+                      )}
                       {x.text && (
                         <CopyButton
                           text={x.text}
@@ -625,9 +645,7 @@ export function Chat({
                           label="Edit message"
                           onClick={() => {
                             P(null)
-                            T({ text: x.text, mentions: x.mentions })
-                            E(x)
-                            input.current?.focus()
+                            E(x.id)
                           }}
                         />
                       )}
@@ -669,7 +687,7 @@ export function Chat({
                     </Modal>
                   )}
                 </div>
-                {!x.pending && (
+                {!x.pending && edit !== x.id && (
                   <div className="tools">
                     {x.text && pop !== x.id && (
                       <CopyButton text={x.text} label="Copy text" />
@@ -701,40 +719,56 @@ export function Chat({
       </div>
       {writable ? (
         <div className="composer">
+          {pop === 'poll' && (
+            <Modal title="Create a poll" close={() => P(null)}>
+              <PollCreator
+                cancel={() => P(null)}
+                publish={async (body) => {
+                  await send({ ...body, reply: thread || reply?.id }, 'message')
+                  P(null)
+                  R(null)
+                  requestAnimationFrame(() =>
+                    box.current?.scrollTo(0, box.current.scrollHeight),
+                  )
+                }}
+              />
+            </Modal>
+          )}
+          {pop === 'gif' && (
+            <Modal title="Search GIFs" close={() => P(null)} wide>
+              <GifPicker
+                request={api}
+                choose={(asset) => {
+                  F(asset)
+                  P(null)
+                  requestAnimationFrame(() => input.current?.focus())
+                }}
+              />
+            </Modal>
+          )}
           {pop === 'emoji' &&
             picker((e) => {
               T({ ...draft, text: text + e })
               P(null)
               input.current.focus()
             })}
-          {(file || reply || edit || pop === 'poll' || poll) && (
+          {(file || reply) && (
             <div className="line context">
+              {/^data:image\/(gif|webp);/.test(file?.url) && (
+                <img className="gifDraft" src={file.url} alt="Selected GIF" />
+              )}
               <div className="grow">
-                {file?.name ||
-                  (reply
-                    ? 'Replying to ' + author(reply)
-                    : edit
-                      ? 'Editing message'
-                      : 'Poll options')}
-                {(pop === 'poll' || poll) && (
-                  <textarea
-                    aria-label="Poll options"
-                    placeholder="One option per line"
-                    value={poll}
-                    onChange={(e) => V(e.target.value)}
-                  />
-                )}
+                {isRecording(file)
+                  ? 'Voice message'
+                  : file?.name || (reply && 'Replying to ' + author(reply))}
               </div>
               <Icon
                 icon={X}
                 label="Cancel"
                 onClick={() => {
-                  if (edit) T({ text: '' })
-                  E(null)
                   F(null)
                   R(null)
                   P(null)
-                  V('')
                 }}
               />
             </div>
@@ -752,7 +786,6 @@ export function Chat({
             <Icon
               icon={Paperclip}
               label="Attach file"
-              disabled={!!edit}
               onClick={() => files.current.click()}
             />
             <MentionInput
@@ -787,6 +820,9 @@ export function Chat({
                 }
               }}
             />
+            {prefs.mode === 'standard' && prefs.internet !== false && (
+              <GifButton open={() => P('gif')} disabled={!!file} />
+            )}
             <Icon icon={BarChart3} label="Poll" onClick={() => P('poll')} />
             <Icon
               icon={Smile}

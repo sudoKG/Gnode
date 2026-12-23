@@ -1,3 +1,4 @@
+import { resolveChannel } from '../core/last-channel.cjs'
 import { createRoot } from 'react-dom/client'
 import { Component, useState, useEffect, useRef } from 'react'
 import {
@@ -39,11 +40,13 @@ import {
   InboxList,
   Connections,
   sharedPaths,
+  resumeDM,
   dmName,
   UnreadDMs,
 } from './direct'
 import { Chat } from './chat'
 import './style.css'
+import { UpdateBanner } from './update-banner'
 import { communityPhoto } from './directory'
 import { useReorder, channelGroups } from './reorder'
 const icons = {
@@ -56,6 +59,7 @@ function App() {
   const [s, S] = useState(),
     [key, K] = useState(),
     [room, R] = useState(),
+    [recent, setRecent] = useState({}),
     [modal, D] = useState(),
     [toast, N] = useState(),
     [people, H] = useState(true),
@@ -81,9 +85,31 @@ function App() {
     me = s?.me,
     prefs = s?.prefs
   const dm = room?.startsWith('dm:'),
-    channel = m?.channels.find((c) => c.id === room) || m?.channels[0]
+    channel = resolveChannel(
+      m?.channels,
+      room,
+      recent[net?.key] || net?.lastChannel,
+    )
   const inInbox = dm || room === 'inbox'
   const active = inInbox ? room : channel?.id
+  useEffect(() => {
+    if (
+      !net ||
+      !active ||
+      active === 'inbox' ||
+      (!dm && channel?.type === 'voice')
+    )
+      return
+    // Remember the selection immediately, even before the next state event.
+    setRecent((old) =>
+      dm
+        ? { ...old, dm: { key: net.key, room: active } }
+        : { ...old, [net.key]: active },
+    )
+    api('rememberChannel', { key: net.key, room: active }).catch((e) =>
+      notice(e.message),
+    )
+  }, [net?.key, active, channel?.type, inInbox])
   const paths = dm && s ? sharedPaths(s.inbox, room, me) : []
   const route = paths.find((p) => p.key === net?.key)
   const selectDM = (id, network) => {
@@ -226,6 +252,17 @@ function App() {
         <img src="icon.png" alt="" draggable={false} />
         gnode
       </div>
+      {me &&
+        prefs.mode === 'standard' &&
+        prefs.internet !== false &&
+        prefs.checkUpdates !== false && (
+          <UpdateBanner
+            key={me}
+            request={api}
+            notify={notice}
+            openRelease={(value) => api('openRelease', { value })}
+          />
+        )}
       {!net ? (
         <Welcome
           profile={s.profile}
@@ -243,7 +280,10 @@ function App() {
               aria-label="Direct messages"
               aria-pressed={!!inInbox}
               onClick={() => {
-                if (!inInbox) R('inbox')
+                if (inInbox) return
+                const last = resumeDM(s.inbox, me, recent.dm || s.lastDM)
+                if (last) selectDM(last.room, last.key)
+                else R('inbox')
               }}
             >
               <MessageCircle />

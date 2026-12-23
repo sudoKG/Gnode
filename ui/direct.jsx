@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Check,
+  CheckCheck,
+  Clock,
   MessageCircle,
   Users,
   Plus,
@@ -36,6 +38,75 @@ export function preferredPath(paths, last) {
     paths[0]
   )
 }
+// Prefer the route the user picked. A removed or blocked conversation must
+// not send them into an unrelated thread just because it has newer activity.
+export function resumeDM(inbox, me, last) {
+  if (!last?.room?.startsWith('dm:')) return
+  const thread = inbox.threads.find((t) => t.room === last.room)
+  const paths = sharedPaths(inbox, last.room, me)
+  const key = preferredPath(paths, last.key)?.key || thread?.key
+  if (key) return { room: last.room, key }
+}
+export function MessageStatus({ message, own, label, dm, mobile = false }) {
+  const { pending, failed, sourceName } = message
+  const timestamp = (
+    <time>{failed ? 'Failed' : pending ? 'Queued' : label}</time>
+  )
+  const mark =
+    own && !failed && (pending ? <Clock size={13} /> : <CheckCheck size={13} />)
+  if (!dm || !sourceName)
+    return (
+      <>
+        {timestamp}
+        {!mobile && mark}
+      </>
+    )
+  if (failed)
+    return (
+      <>
+        {timestamp}
+        <span className="dmFailedVia">via {sourceName}</span>
+      </>
+    )
+  return <DMStatus {...{ pending, own, sourceName, label, timestamp, mark }} />
+}
+function DMStatus({ pending, own, sourceName, label, timestamp, mark }) {
+  const [held, setHeld] = useState(false)
+  const timer = useRef()
+  const release = () => {
+    clearTimeout(timer.current)
+    setHeld(false)
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const status = pending ? 'Queued' : own ? 'Sent' : 'Received'
+  return (
+    <button
+      className="dmStatus"
+      data-held={held}
+      onTouchStart={() => {
+        clearTimeout(timer.current)
+        timer.current = setTimeout(() => setHeld(true), 250)
+      }}
+      onTouchEnd={release}
+      onTouchCancel={release}
+      type="button"
+      aria-label={
+        status + ' via ' + sourceName + (pending ? '' : ' at ' + label)
+      }
+      onContextMenu={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
+      {timestamp}
+      {mark}
+      <span className="dmSource" role="tooltip">
+        Via {sourceName}
+      </span>
+    </button>
+  )
+}
+
 function Portrait({ user, group }) {
   return (
     <span className="dmPortrait" aria-hidden="true">

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.10 • Chat, media and navigation
+
+- Edit a message in place without losing a draft. Create a poll with two to ten answers and see live voting percentages.
+- Find GIFs with GifSnap, add a caption and send the image as an encrypted attachment. Voice recordings and inline images no longer show a filename row.
+- Open images full-screen, zoom and pan, or use **Open in browser** from the viewer or the desktop image menu.
+- Return to the last text channel in each Network and the last open DM. Hover over a DM timestamp or checkmarks, or hold the status on mobile, to see the Network used for that message. Failed messages show it automatically.
+- Get a dismissible notice for a newer stable GitHub release when your device's download is available. Change this in **Settings → Connections**. Downloads and installation remain manual.
+
 ## 0.4.9 • User and group mentions
 
 - Type `@` in a channel or direct message to find people by name. Tap a member or use the arrow keys and Enter or Tab. Select a sent tag to see the member's profile.

@@ -21,7 +21,7 @@ Open means outstanding or no implementation evidence. Built means integrated wit
 |Emoji picker|Built|
 |Custom Network emojis|Open|
 |Animated emojis|Open|
-|GIF support|Partial|
+|GIF support|Tested|
 |Stickers|Open|
 |Markdown formatting|Partial|
 |Code blocks|Built|

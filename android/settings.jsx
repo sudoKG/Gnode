@@ -33,6 +33,7 @@ export const defaults = {
   turnUser: '',
   turnPass: '',
   discovery: true,
+  checkUpdates: true,
 }
 export const presenceNames = {
   online: 'Online',
@@ -196,7 +197,7 @@ export function SettingsScreen({
               <ChevronRight />
             </button>
           ))}
-          <small className="version">gnode for Android · 0.4.9</small>
+          <small className="version">gnode for Android · 0.4.10</small>
         </>
       )}
       {page === 'Profile' && (
@@ -294,6 +295,15 @@ export function SettingsScreen({
             Sets the default when joining a Network. Discovery peers can see
             your IP address.
           </p>
+          {v.discovery && (
+            <>
+              {toggle('checkUpdates', 'Check GitHub for app updates')}
+              <p>
+                GitHub sees your IP address. Downloads start only when you
+                choose them.
+              </p>
+            </>
+          )}
           <h3>Saved Networks · {s.networks.length}</h3>
           {s.networks.map((n) => (
             <div key={n.key} className="row">

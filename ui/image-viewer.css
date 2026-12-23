@@ -1,0 +1,131 @@
+button.imageThumb {
+  padding: 0;
+  display: block;
+  cursor: zoom-in;
+  border-radius: 10px;
+  overflow: hidden;
+  max-width: 100%;
+}
+.imageThumb img {
+  display: block;
+}
+.gifMessage .imageThumb {
+  height: 100%;
+  width: 100%;
+}
+dialog.imageViewer,
+dialog.imageActions {
+  color: #f6f8ff;
+  background: #0c1018;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  color-scheme: dark;
+  overflow: hidden;
+}
+dialog.imageViewer[open] {
+  inset: 0;
+  max-height: none;
+  max-width: none;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+.imageViewer::backdrop {
+  background: #0c1018;
+}
+.imageStage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.imageStage:active {
+  cursor: grabbing;
+}
+.imageStage img {
+  flex: none;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+}
+.imageViewer [role='alert'] {
+  padding: 6px;
+  text-align: center;
+}
+.imageToolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  align-self: center;
+  padding: 4px;
+  margin: 8px;
+  gap: 3px;
+  background: #1c222e;
+  border: 1px solid #ffffff16;
+  border-radius: 16px;
+}
+.imageToolbar button,
+.imageActions button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  color: inherit;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.imageToolbar button:hover,
+.imageActions button:hover,
+.imageActions button:focus-visible {
+  background: #303949;
+  color: #74e0ff;
+}
+.imageToolbar button:last-child {
+  background: #303949;
+}
+dialog.imageActions {
+  position: fixed;
+  padding: 5px;
+  width: 210px;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #0008;
+  border: 1px solid #ffffff20;
+  background: #1c222e;
+}
+.imageActions button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 12px;
+}
+.imageActions::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+@media (max-width: 360px) {
+  .imageToolbar {
+    gap: 0;
+    padding: 2px;
+    margin: 5px;
+  }
+  .imageToolbar button {
+    min-width: 36px;
+    padding: 0 4px;
+  }
+}

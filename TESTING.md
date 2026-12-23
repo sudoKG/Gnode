@@ -1,6 +1,12 @@
-# Test record • 2026-12-21
+# Test record • 2026-12-23
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
+
+## 0.4.10 • Chat, media and navigation
+
+All 46 Node tests passed. The packaged Windows UI, profile upgrade from 0.2.0 and renderer recovery checks passed. The Android browser UI passed on a simulated touch screen. The APK uses version code 13 and the same development certificate as 0.4.9. No physical phone was tested for this release.
+
+Two-Network DM tests cover hovering on sent and received messages, long press and release, and a simulated send failure. Other checks cover saved channel and DM selection, inline edits with a separate draft, GIF attachments, playback of WebM voice messages, polls, image zoom and browser handoff. Update tests use simulated releases to check version comparison, platform downloads, retry and dismissal.
 
 ## 0.4.9 • User and group mentions
 

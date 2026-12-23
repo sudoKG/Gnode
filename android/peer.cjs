@@ -1,3 +1,4 @@
+const { resolveChannel } = require('../core/last-channel.cjs')
 const Client = require('../core/client.cjs')
 const Host = require('../core/host.cjs')
 const { parse, address } = require('../core/transport.cjs')
@@ -7,6 +8,8 @@ const { eligible } = require('../core/hosting.cjs')
 const direct = require('../core/direct.cjs')
 const directory = require('../core/directory.cjs')
 const accounts = require('../core/accounts.cjs')
+const GifSearch = require('../core/gifs.cjs')
+const updates = require('../core/updates.cjs').updateChecker('android')
 const Linking = require('../core/link.cjs')
 
 class Peer {
@@ -33,9 +36,13 @@ class Peer {
     this.hosts = new Map()
     this.identity = db.get('identity')
     this.accountChoices = accounts.list(this.vault)
+    this.gifs = new GifSearch()
+    this.gifDraft = null
     this.prefs = db.get('mobilePrefs') || {}
     this.routes = db.get('routes') || []
     this.selected = db.get('selected') || {}
+    this.lastDM = db.get('lastDM')
+    this.lastChannels = db.get('lastChannels') || {}
     this.limit = 80
     this.unread = {}
   }
@@ -60,6 +67,8 @@ class Peer {
     this.clients.delete(c.key)
     this.routes = this.routes.filter((x) => x.key !== c.key)
     this.db.set('routes', this.routes)
+    delete this.lastChannels[c.key]
+    this.db.set('lastChannels', this.lastChannels)
     if (this.selected.key === c.key) {
       this.selected = {}
       this.db.set('selected', this.selected)
@@ -122,7 +131,11 @@ class Peer {
   select(key, room) {
     check(this.clients.has(key), 'Unknown Network')
     this.selected = { key, room }
-    if (room?.startsWith('dm:')) delete this.unread[room]
+    if (direct.participants(room, this.clients.get(key).me)) {
+      delete this.unread[room]
+      this.lastDM = { key, room }
+      this.db.set('lastDM', this.lastDM)
+    }
     this.db.set('selected', this.selected)
     this.limit = 80
   }
@@ -138,6 +151,7 @@ class Peer {
       me: this.identity && id(this.identity.seed),
       accounts: this.accountChoices,
       linking: this.linking.state,
+      lastDM: this.lastDM,
       inbox: direct.inbox(this.clients),
       unread: { ...this.unread },
       networks: [...this.clients.values()].map((x) => ({
@@ -182,9 +196,14 @@ class Peer {
       const m = c.meta,
         p = m?.sharing
       const channels = m?.channels.filter((x) => x.type !== 'voice') || []
-      let active = channels.find((x) => x.id === room)?.id || channels[0]?.id
       const dm = direct.participants(room, c.me)
-      if (dm) active = room
+      const active = dm
+        ? room
+        : resolveChannel(channels, room, this.lastChannels[c.key])?.id
+      if (!dm && active && this.lastChannels[c.key] !== active) {
+        this.lastChannels[c.key] = active
+        this.db.set('lastChannels', this.lastChannels)
+      }
       const rows = dm
         ? direct.history(this.clients, room)
         : [
@@ -256,6 +275,8 @@ class Peer {
           text: x.text,
           mentions: x.mentions,
           file: x.file?.name,
+          recording: x.file?.url.startsWith('data:audio/webm;'),
+          image: /^data:image\/(gif|webp|png|jpe?g);base64,/.test(x.file?.url),
           edited: x.edited,
           reply: x.reply,
           poll: x.poll,
@@ -274,6 +295,7 @@ class Peer {
     room,
     text,
     mentions,
+    poll,
     name,
     link,
     on,
@@ -355,6 +377,26 @@ class Peer {
       if (route) await this.connect(route)
     } else {
       check(this.identity, 'Create your phone identity first')
+      if (op === 'gif') {
+        check(
+          this.prefs.discovery !== false,
+          'Enable Internet discovery to search GIFs',
+        )
+        const gifs = this.gifs
+        const result = await gifs.run({ action, text, index, uid })
+        if (action !== 'select') return result
+        check(gifs === this.gifs, 'Account changed')
+        // Keep the file on the engine side of Android's 64 KiB request bridge.
+        const token = require('node:crypto').randomUUID()
+        this.gifDraft = { token, file: result }
+        return { ...result, token }
+      }
+      if (op === 'checkUpdate') {
+        if (this.prefs.discovery === false || this.prefs.checkUpdates === false)
+          return null
+        return updates.check(this.db)
+      }
+      if (op === 'dismissUpdate') return updates.dismiss(this.db, value)
       if (op === 'directory') return directory.browse(this.clients)
       if (op === 'orderNetworks') {
         this.routes = require('../core/order.cjs').reorder(
@@ -396,6 +438,7 @@ class Peer {
           ice,
           turnUser: field(settings.turnUser || '', 128),
           turnPass: field(settings.turnPass || '', 512),
+          checkUpdates: settings.checkUpdates !== false,
           discovery: settings.discovery !== false,
         }
         this.db.set('mobilePrefs', prefs)
@@ -453,6 +496,19 @@ class Peer {
         this.select(route.key)
       } else {
         check(c, 'Select a Network')
+        if (op === 'readImage' || op === 'readAudio') {
+          const message =
+            c.messages.get(uid) || c.outbox().find((item) => item.id === uid)
+          const url = message?.file?.url
+          if (message?.room !== room) return null
+          if (op === 'readAudio')
+            return url?.startsWith('data:audio/webm;base64,') ? url : null
+          if (!/^data:image\/(gif|webp|png|jpe?g);base64,/.test(url))
+            return null
+          if (action === 'browser')
+            return require('../core/image-view.cjs').browserImage(url)
+          return url
+        }
         if (op === 'manage') {
           check(
             c.meta && !c.meta.standby && admin(c.meta, c.me),
@@ -564,8 +620,13 @@ class Peer {
             this.hosts.delete(key)
           }
         } else if (op === 'post') {
+          if (value)
+            check(this.gifDraft?.token === value, 'Choose the GIF again')
+          const file = value ? this.gifDraft.file : undefined
           check(
-            typeof text === 'string' && text.trim() && text.length <= 8000,
+            typeof text === 'string' &&
+              (text.trim() || file) &&
+              text.length <= 8000,
             'Write up to 8000 characters',
           )
           if (reply)
@@ -577,7 +638,25 @@ class Peer {
                   )),
               'Original message unavailable',
             )
-          c.post(room, { text: text.trim(), mentions, reply })
+          if (poll !== undefined)
+            check(
+              text.trim() &&
+                !file &&
+                Array.isArray(poll) &&
+                poll.length >= 2 &&
+                poll.length <= 10 &&
+                poll.every(
+                  (option) =>
+                    typeof option === 'string' &&
+                    option.trim() &&
+                    option.length <= 128,
+                ) &&
+                new Set(poll.map((option) => option.trim().toLowerCase()))
+                  .size === poll.length,
+              'Choose 2 to 10 different answers',
+            )
+          c.post(room, { text: text.trim(), mentions, reply, file, poll })
+          if (file) this.gifDraft = null
         } else if (['edit', 'delete', 'reaction', 'vote'].includes(op)) {
           const item = c.messages.get(uid)
           check(item && item.room === room, 'Original message unavailable')

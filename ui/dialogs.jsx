@@ -59,7 +59,7 @@ export function Dialogs({
     type === 'create' && data?.privateDM
       ? { hosting: 'community', name: 'Private chat' }
       : type === 'settings'
-        ? { ...prefs, ...s.profile }
+        ? { checkUpdates: true, ...prefs, ...s.profile }
         : type === 'channel'
           ? data || { type: 'text' }
           : type === 'join'
@@ -460,6 +460,15 @@ export function Dialogs({
                   Uses public HyperDHT nodes unless you specify your own.
                   Discovery exposes your IP.
                 </p>
+                {v.internet !== false && (
+                  <>
+                    {check('checkUpdates', 'Check GitHub for app updates')}
+                    <p>
+                      GitHub sees your IP address. Downloads start only when you
+                      choose them.
+                    </p>
+                  </>
+                )}
                 {input('bootstrap', 'Custom bootstrap nodes', {
                   placeholder: 'host:port,host:port',
                 })}

@@ -28,13 +28,18 @@ async function start() {
       continue
     }
     const request = JSON.parse(line)
-    // Directory scans can take several seconds. Keep call signaling responsive.
-    if (request.op === 'directory') {
+    // Keep call signaling responsive during network lookups.
+    if (
+      ['directory', 'checkUpdate', 'gif', 'readImage', 'readAudio'].includes(
+        request.op,
+      )
+    ) {
       const clients = peer.clients
       peer
         .run(request)
         .then((result) => {
           if (clients === peer.clients) send({ ok: request.rid, result })
+          else send({ failed: request.rid })
         })
         .catch((e) => send({ failed: request.rid, notice: e.message }))
       continue

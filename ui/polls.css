@@ -1,0 +1,145 @@
+.pollCreator,
+.pollResults {
+  color: var(--fg, var(--text));
+  display: grid;
+  gap: 9px;
+  text-align: left;
+}
+.pollCreator label {
+  margin: 0;
+  display: grid;
+  gap: 9px;
+}
+.pollCreator input {
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+  margin: 0;
+  background: var(--field, var(--tile));
+  color: inherit;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 15px;
+}
+.pollCreator input:focus {
+  outline: 1px solid var(--accent);
+}
+.pollCreator button,
+.pollLabel,
+.pollActions,
+.pollRow,
+.pollMark,
+.pollResults .pollOption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pollCreator button {
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 40px;
+}
+.pollLabel {
+  justify-content: space-between;
+  font-weight: 650;
+  color: var(--fg, var(--text));
+  font-size: 14px;
+}
+.pollCreator > .pollLabel {
+  margin-top: 11px;
+}
+.pollRow > span {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: center;
+  min-width: 18px;
+}
+.pollRow button {
+  min-width: 36px;
+  color: var(--muted);
+  padding: 0;
+}
+.pollCreator .pollAdd {
+  color: var(--accent);
+  border: 1px dashed var(--muted);
+}
+.pollCreator small,
+.pollResults small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-weight: 500;
+}
+.pollActions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 6px;
+}
+.pollActions button {
+  padding: 0 15px;
+}
+.pollActions button:not(.primary) {
+  color: inherit;
+}
+.pollResults {
+  width: min(100%, 395px);
+  gap: 6px;
+  margin: 9px 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pollResults .pollOption {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  justify-content: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--field, var(--tile));
+  color: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  padding: 10px 12px;
+  min-height: 43px;
+  margin: 0;
+  text-align: left;
+}
+.pollAnswer {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.pollFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  background: var(--accent);
+  opacity: 0.09;
+}
+.pollMark {
+  justify-content: center;
+  border: 1px solid var(--muted);
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  flex: none;
+}
+.pollResults .pollOption[aria-pressed='true'],
+.pollResults .pollOption:hover {
+  border-color: var(--accent);
+}
+.pollOption[aria-pressed='true'] .pollMark {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pollOption[aria-pressed='true'] .pollFill {
+  opacity: 0.16;
+}
+form .pollButton {
+  background: none;
+  color: var(--muted);
+  min-width: 32px;
+}

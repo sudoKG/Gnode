@@ -206,6 +206,23 @@ public final class Main extends Activity {
         stopService(new Intent(this,CallService.class));
     }
     private final class Bridge {
+        @JavascriptInterface public void openImage(String url){
+            if(url!=null && url.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/[a-f0-9]{48}\\.(gif|webp|png|jpeg)"))
+                openPage(Uri.parse(url));
+        }
+        @JavascriptInterface public void openRelease(String version){
+            if(version==null||!version.matches("[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}"))return;
+            openPage(Uri.parse("https://github.com/sudoKG/Gnode/releases/tag/v"+version));
+        }
+        private void openPage(Uri page){
+            runOnUiThread(()->{
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,page));
+                } catch(ActivityNotFoundException e) {
+                    deliver("{\"notice\":\"No browser available.\"}");
+                }
+            });
+        }
         @JavascriptInterface public void notifications(){runOnUiThread(Main.this::askNotifications);}
         @JavascriptInterface public void calling(boolean on){
             runOnUiThread(()->{

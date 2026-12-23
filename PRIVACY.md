@@ -2,6 +2,12 @@
 
 Gnode Community joins by default in Standard mode with Internet discovery permitted. Community is a public Network. Other members, including strangers, can see your profile and contact you. Clear the signup checkbox to opt out or leave in Network settings. The Community primary remembers departed account keys to prevent automatic readmission. Leaving does not erase delivered messages or copies already held by peers.
 
+Windows and Android check GitHub for the latest public Gnode release after you open your profile and about every six hours while the app is visible. GitHub receives your IP address and a generic Gnode user agent. The request contains no profile, Network, device identifier or chat data. Disable checks in **Settings → Connections**. Turning off Internet discovery or using desktop Tor or relay-only mode also disables checks. Dismissals are saved per profile on this device. Viewing a release opens GitHub externally. Gnode never installs or downloads an update automatically.
+
+**Open in browser** gives your browser a decrypted image through a one-use address on this device. The address expires after one minute. Browser history, downloads and copies made by other apps are outside Gnode’s encrypted storage.
+
+Opening the GIF picker loads trending results from GifSnap. Searching sends your search terms to GifSnap as you type. Its servers can see your IP address. The picker is disabled with Internet discovery off or in desktop relay-only or Tor mode. Gnode sends the chosen image as an encrypted attachment so recipients can view it without contacting GifSnap.
+
 The public directory asks connected Networks for short-lived, signed listings of other public Networks their online members have joined. The app contributes these listings when another member searches, even if you never open the browser yourself. A listing contains a Network key, name, member count, version and expiry. The results shown to users omit contributor names and account keys. Shared hosts can associate contributions with connected accounts, and small groups may allow inference. Listings are public and can be copied. A valid listing confirms which Network signed it, without verifying its name or trustworthiness. Invite-only Networks are excluded from contributions.
 
 |Party|Information available|

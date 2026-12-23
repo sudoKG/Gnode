@@ -1044,17 +1044,12 @@ article:focus-within .tools {
   font-size: 21px;
   padding: 6px;
 }
-.react,
-.vote {
+.react {
   color: var(--fg);
   padding: 5px 9px;
   font-size: 13px;
   margin-top: 6px;
   background: var(--field);
-}
-.vote {
-  display: block;
-  min-width: 160px;
 }
 .pending {
   opacity: 0.72;
@@ -1062,7 +1057,7 @@ article:focus-within .tools {
 .file {
   margin: 7px 0;
 }
-.file img,
+.file > button > img,
 .file video,
 .file audio {
   max-height: 270px;
@@ -1076,9 +1071,6 @@ article:focus-within .tools {
   color: var(--accent);
   font-size: 13px;
   padding: 6px;
-}
-.preview {
-  width: 100%;
 }
 .composer {
   margin: 0 20px;

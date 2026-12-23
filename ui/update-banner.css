@@ -1,0 +1,83 @@
+.updateBanner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  gap: 9px;
+  height: 38px;
+  padding: 0 44px;
+  background-color: var(--side, var(--surface));
+  background-image: linear-gradient(#51cdfa12, #51cdfa12);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--fg, var(--text));
+}
+.updateBanner + .workspace,
+.updateBanner + .intro {
+  height: calc(100% - 38px);
+}
+.updateBanner > svg,
+.updateBanner .viewRelease {
+  color: var(--accent);
+}
+.updateBanner button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: transparent;
+  padding: 0 6px;
+  border-radius: 6px;
+  height: 28px;
+  font-size: inherit;
+  font-weight: 650;
+}
+.updateBanner .hideRelease {
+  color: inherit;
+  position: absolute;
+  right: 8px;
+}
+.updateBanner button:hover {
+  background: var(--hover, var(--tile));
+}
+@media (max-width: 780px) {
+  .updateBanner {
+    height: 46px;
+    padding: 0 46px 0 12px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .updateBanner strong {
+    font-weight: 600;
+  }
+  .updateBanner .viewRelease {
+    min-height: 44px;
+    white-space: nowrap;
+    flex: none;
+    padding: 0 3px;
+  }
+  .updateBanner .hideRelease {
+    min-height: 44px;
+    min-width: 44px;
+    right: 0;
+  }
+  .updateBanner + .workspace,
+  .updateBanner + .intro {
+    height: calc(100% - 46px);
+  }
+}
+#root > .updateBanner {
+  height: 46px;
+}
+#root > .updateBanner + .chat,
+#root > .updateBanner + .start {
+  height: calc(100vh - 46px);
+}
+#root > .updateBanner + .start .startSettings {
+  top: 62px;
+}
+@media (max-width: 355px) {
+  .updateBanner > svg {
+    display: none;
+  }
+}

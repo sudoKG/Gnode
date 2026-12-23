@@ -34,7 +34,7 @@ async function test() {
     return [s.me, s.networks[0].key]
   })
   await app.close()
-  const b = await launch('0.4.9')
+  const b = await launch('0.4.10')
   await b.getByText('Connected · Hosting here').waitFor()
   await b.locator('article').getByText('Kept this history').waitFor()
   assert.equal(await b.getByLabel('Message', { exact: true }).inputValue(), '')

@@ -1,0 +1,62 @@
+.inlineEdit {
+  clear: both;
+  margin: 6px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--field, var(--tile));
+  scroll-margin-block: 16px;
+}
+.inlineEdit:focus-within {
+  border-color: var(--accent);
+}
+.inlineEdit textarea {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  max-height: min(32vh, 280px);
+  resize: none;
+  border: none;
+  outline: 0;
+  margin: 0;
+  padding: 4px;
+  font: inherit;
+  font-size: var(--message-size, var(--text, 15px));
+  line-height: 1.5;
+  color: inherit;
+  background: transparent;
+}
+.inlineEdit textarea:focus {
+  box-shadow: none;
+}
+.inlineEdit .editActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+.inlineEdit .editActions button {
+  width: auto;
+  margin: 0;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 9px;
+}
+.inlineEdit .editActions button:not(.primary) {
+  color: inherit;
+}
+.inlineEdit [role='alert'] {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .inlineEdit textarea {
+    font-size: var(--message-size, 15px);
+  }
+  .inlineEdit .editActions button {
+    min-height: 40px;
+  }
+}

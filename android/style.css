@@ -399,6 +399,11 @@ em {
   font-style: normal;
   margin-left: 6px;
 }
+article audio {
+  display: block;
+  max-width: 100%;
+  margin-top: 6px;
+}
 .copy {
   color: #dce1eb;
   white-space: pre-wrap;

@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.9/gnode-Setup-0.4.9.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.9/gnode-Android-0.4.9.apk)** · [Release v0.4.9](https://github.com/sudoKG/Gnode/releases/tag/v0.4.9) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.10/gnode-Setup-0.4.10.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.10/gnode-Android-0.4.10.apk)** · [Release v0.4.10](https://github.com/sudoKG/Gnode/releases/tag/v0.4.10) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.9 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.10 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -35,6 +35,14 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 Open the left drawer for Networks and channels or the right drawer for members. Your profile and settings are at the bottom of both. When you switch apps or lock your phone during a call, voice stays connected and the camera turns off. Allow notifications to return to the call or hang up.
 
 Android requires Android 8 or later, an ARM64 phone or x86-64 emulator, and a current Android System WebView. Install a matching update over the existing app. Uninstalling removes the local identity and history. The Android screenshots show the bundled interface in a mobile browser test environment.
+
+### Chat and share media
+
+Select **GIF** to search GifSnap, then choose a result and add an optional caption. The recipient gets an encrypted attachment. Use the poll button to ask a question with two to ten choices. Open **… → Edit message** to edit in place while keeping a separate draft.
+
+Gnode remembers your last channel per Network and your last DM on this device. Hover over a DM timestamp or the checkmarks, or press and hold on mobile, to see which Network carried that message. Failed messages show it automatically.
+
+On Windows and Android, **Settings → Connections** controls optional GitHub release checks. You choose when to download and install. See [Privacy](PRIVACY.md) for external requests made by the GIF picker and update checks.
 
 ### Mention a member, a role or the channel
 
@@ -84,7 +92,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.9 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.10 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.

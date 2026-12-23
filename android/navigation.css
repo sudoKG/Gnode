@@ -112,16 +112,14 @@ form button,
   border-bottom: 1px solid var(--line);
 }
 .quickReactions button,
-.reaction,
-.pollOption {
+.reaction {
   padding: 4px 9px;
   background: var(--tile);
   border: 1px solid var(--line);
   font-size: 18px;
   min-width: 38px;
 }
-.reaction,
-.pollOption {
+.reaction {
   font-size: 14px;
   margin: 6px 5px 0 0;
   overflow-wrap: anywhere;
@@ -130,11 +128,7 @@ form button,
   display: inline-flex;
   min-height: 34px;
 }
-.pollOption {
-  width: 100%;
-}
 .reaction[aria-pressed='true'],
-.pollOption[aria-pressed='true'],
 .quickReactions button[aria-pressed='true'] {
   border-color: var(--cyan);
   color: var(--cyan);
@@ -337,13 +331,16 @@ form button,
   max-height: 26vh;
   overflow-y: auto;
 }
-.dmOrigin {
-  display: inline-block;
-  font-size: 11px;
+.chat article button.dmStatus {
   margin-left: 8px;
-  color: var(--muted);
-  max-width: 100%;
-  overflow-wrap: anywhere;
+  min-height: 26px;
+  margin-block: -5px;
+}
+article .dmStatus time {
+  margin-left: 0;
+}
+.dmFailedVia {
+  margin-left: 6px;
 }
 @media (max-width: 375px) {
   .chat header {
