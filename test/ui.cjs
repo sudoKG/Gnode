@@ -18,6 +18,12 @@ async function launch(user) {
     args: [
       ...(process.env.GNODE_PACKAGE ? ['--user-data-dir=' + dir] : ['.']),
       '--use-fake-device-for-media-stream',
+      ...(process.env.GNODE_DISC
+        ? [
+            '--allow-loopback-in-peer-connection',
+            '--disable-features=WebRtcHideLocalIpsWithMdns',
+          ]
+        : []),
       '--mute-audio',
       '--disable-backgrounding-occluded-windows',
     ],
@@ -106,6 +112,26 @@ async function test() {
   await a.getByLabel('Network name').fill('Night Shift')
   await click(a, 'Create Network')
   await checkWindowTheme(a)
+  const emojiInput = a.getByLabel('Message', { exact: true })
+  await emojiInput.fill('Hello world')
+  await emojiInput.evaluate((el) => el.setSelectionRange(6, 6))
+  await click(a, 'Emoji')
+  await click(a, 'Medium skin tone')
+  await a.getByLabel('Search emoji').fill('thumbsup')
+  await click(a, 'Thumbs Up')
+  assert.equal(await emojiInput.inputValue(), 'Hello \u{1f44d}\u{1f3fd}world')
+  await click(a, 'Emoji')
+  assert.equal(await a.locator('.emojiGrid button').count(), 1)
+  await click(a, 'Animals & nature')
+  await click(a, 'Otter')
+  assert.equal(
+    await emojiInput.inputValue(),
+    'Hello \u{1f44d}\u{1f3fd}\u{1f9a6}world',
+  )
+  await emojiInput.fill('')
+  console.log(
+    'PASS desktop emoji search, skin tone, recent choices, categories and cursor insertion',
+  )
   const { bytes, response } = await require('./gif-fixture.cjs')()
   await apps[0].evaluate(
     (_, { image, body }) => {

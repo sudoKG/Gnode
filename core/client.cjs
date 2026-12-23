@@ -173,7 +173,7 @@ class Client extends EventEmitter {
       verified = false
     const timer = setTimeout(
       () => s.destroy(),
-      target.dht ? 30000 : this.pool.proof ? 3200 : 6500,
+      target.web ? 62000 : target.dht ? 30000 : this.pool.proof ? 3200 : 6500,
     )
     s.setKeepAlive(4000)
     s.setTimeout(15000)
@@ -252,13 +252,15 @@ class Client extends EventEmitter {
           s.mediaReady = r.mediaReady === true
           clearTimeout(timer)
           this.attempt = 0
-          this.via = target.dht
-            ? 'HyperDHT'
-            : target.relay || target.bridge
-              ? 'Relay'
-              : target.tor
-                ? 'Tor'
-                : 'TCP'
+          this.via = target.web
+            ? 'WebRTC'
+            : target.dht
+              ? 'HyperDHT'
+              : target.relay || target.bridge
+                ? 'Relay'
+                : target.tor
+                  ? 'Tor'
+                  : 'TCP'
           this.update('Connected')
           if (!host && this.route.publicJoin) {
             delete this.route.publicJoin

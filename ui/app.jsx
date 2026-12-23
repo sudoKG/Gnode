@@ -1,3 +1,4 @@
+import { useWebAccess } from './web-access'
 import { WebStatus } from './web-host'
 import { playTone } from './tones'
 import { resolveChannel } from '../core/last-channel.cjs'
@@ -72,10 +73,22 @@ function App() {
     [call, C] = useState(),
     [unread, U] = useState({}),
     [person, A] = useState('')
+  useWebAccess(s)
   const searchRef = useRef(),
     toastTimer = useRef(),
     view = useRef({})
-  const open = (type, data) => D({ type, data }),
+  const open = (type, data) =>
+      D({
+        type: window.gnode.member
+          ? {
+              create: 'webExport',
+              backup: 'webExport',
+              devices: 'webExport',
+              add: 'join',
+            }[type] || type
+          : type,
+        data,
+      }),
     close = () => D(null)
   const choose = (k) => {
     K(k)
@@ -263,7 +276,7 @@ function App() {
         <img src="icon.png" alt="" draggable={false} />
         gnode
       </div>
-      <WebStatus me={me} mode={prefs.mode} />
+      <WebStatus open={open} me={me} mode={prefs.mode} />
       {me &&
         !window.gnode.web &&
         prefs.mode === 'standard' &&
@@ -379,7 +392,15 @@ function App() {
                     className="status"
                     title="Network hosting"
                     aria-label="Network hosting"
-                    onClick={() => open(m ? 'hosting' : 'settings')}
+                    onClick={() =>
+                      open(
+                        window.gnode.member
+                          ? 'webExport'
+                          : m
+                            ? 'hosting'
+                            : 'settings',
+                      )
+                    }
                   >
                     <i className={'dot ' + net.status} />
                     {net.status}{' '}
@@ -638,6 +659,11 @@ function App() {
               <div className="loading">
                 <Network />
                 <h2>{net.status}</h2>
+                {window.gnode.member && (
+                  <button className="primary" onClick={() => open('join')}>
+                    Join another Network
+                  </button>
+                )}
                 <p>{net.error || 'Checking the Network identity…'}</p>
                 <button
                   className="secondary"

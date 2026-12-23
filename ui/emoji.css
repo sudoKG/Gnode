@@ -1,0 +1,138 @@
+.emojiMenu {
+  margin: auto;
+  padding: 0;
+  width: min(420px, 96vw);
+  max-width: 96vw;
+  max-height: 94vh;
+  border: 1px solid #ffffff20;
+  border-radius: 20px;
+  color: #ecf4ff;
+  background: #181e28;
+  box-shadow: 0 24px 80px #0007;
+  overflow: hidden;
+  color-scheme: dark;
+}
+.emojiMenu::backdrop {
+  background: #04081199;
+}
+.emojiMenu section {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  height: min(490px, 90vh);
+  height: min(490px, 90dvh);
+  box-sizing: border-box;
+}
+.emojiMenu button {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  height: 36px;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.emojiMenu button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: #294354;
+  color: #65defc;
+}
+.emojiMenu button:disabled {
+  opacity: 0.35;
+}
+.emojiSearch,
+.emojiTabs,
+.emojiTones {
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: #abbaca;
+}
+.emojiSearch {
+  border-radius: 10px;
+  padding-left: 12px;
+  background: #0c111a;
+  gap: 10px;
+}
+.emojiSearch input {
+  padding: 0;
+  height: 42px;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  outline: none;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 16px;
+  color: white;
+}
+.emojiSearch button {
+  width: 38px;
+}
+.emojiTabs {
+  padding: 8px 0;
+  border-bottom: 1px solid #ffffff15;
+}
+.emojiLabel {
+  line-height: 1.3;
+  font-size: 12px;
+  font-weight: 600;
+  color: #acbdd2;
+  padding: 10px 4px 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.emojiGrid {
+  display: grid;
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(39px, 1fr));
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.emojiGrid p {
+  grid-column: 1/-1;
+  text-align: center;
+}
+.emojiMenu .emojiGrid button,
+.emojiMenu .emojiTones button {
+  font:
+    25px/1 'Segoe UI Emoji',
+    'Apple Color Emoji',
+    'Noto Color Emoji',
+    sans-serif;
+  height: 41px;
+  color: #fff;
+}
+.emojiTones {
+  border-top: 1px solid #ffffff15;
+  padding-top: 7px;
+  justify-content: space-between;
+}
+.emojiTones span {
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 0 5px;
+}
+.emojiMenu .emojiTones button {
+  font-size: 20px;
+  max-width: 42px;
+  height: 34px;
+}
+@media (max-height: 390px) {
+  .emojiTabs {
+    padding: 0;
+  }
+  .emojiLabel {
+    display: none;
+  }
+  .emojiTones {
+    padding: 0;
+  }
+}

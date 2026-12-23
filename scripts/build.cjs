@@ -43,8 +43,18 @@ async function build() {
     'manrope.woff2',
   ])
     fs.copyFileSync('dist/' + file, web + '/' + file)
+  fs.writeFileSync(
+    web + '/index.html',
+    fs
+      .readFileSync('ui/index.html', 'utf8')
+      .replace("connect-src 'none'", "connect-src 'self'")
+      .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"),
+  )
+  fs.copyFileSync('web/connect.php', web + '/connect.php')
   await require('esbuild').build({
     entryPoints: ['ui/web.jsx'],
+    plugins: [require('../web/plugin.cjs')],
+    inject: ['web/globals.js'],
     loader: { '.webp': 'dataurl', '.wav': 'dataurl' },
     external: ['*.woff2'],
     bundle: true,

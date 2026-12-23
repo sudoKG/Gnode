@@ -17,6 +17,12 @@ async function launch(name, fresh = true) {
     args: [
       ...(executablePath ? ['--user-data-dir=' + dir] : ['.']),
       '--use-fake-device-for-media-stream',
+      ...(process.env.GNODE_DISC
+        ? [
+            '--allow-loopback-in-peer-connection',
+            '--disable-features=WebRtcHideLocalIpsWithMdns',
+          ]
+        : []),
       '--mute-audio',
       '--disable-backgrounding-occluded-windows',
     ],

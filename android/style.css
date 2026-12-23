@@ -507,6 +507,7 @@ aside {
   opacity: 0.76;
 }
 .notice {
+  pointer-events: none;
   position: fixed;
   z-index: 5;
   left: 15px;

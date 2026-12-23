@@ -164,7 +164,7 @@ function approve() {
   show({ connected: true })
   send({ approved: true })
 }
-export function WebStatus({ me, mode }) {
+export function WebStatus({ me, mode, open }) {
   const [status, set] = useState(view)
   useEffect(() => {
     const change = () => set(view)
@@ -174,6 +174,15 @@ export function WebStatus({ me, mode }) {
       stop()
     }
   }, [me, mode])
+  if (window.gnode.member)
+    return (
+      <div className="webStatus">
+        <Globe size={15} />
+        Gnode Web{' '}
+        <button onClick={() => open('webExport')}>Link desktop</button>
+        <button onClick={() => window.gnode.disconnect()}>Lock</button>
+      </div>
+    )
   if (window.gnode.web)
     return (
       <div className="webStatus">

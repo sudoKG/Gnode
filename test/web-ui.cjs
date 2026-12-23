@@ -7,8 +7,28 @@ const { once } = require('node:events')
 async function run() {
   fs.mkdirSync('test-output', { recursive: true })
   const dir = fs.mkdtempSync(path.resolve('test-output/web-'))
+  const packets = new Map()
   const server = http
     .createServer((req, res) => {
+      if (req.url === '/app/connect.php' && req.method === 'POST') {
+        let body = ''
+        req.on('data', (chunk) => (body += chunk))
+        req.on('end', () => {
+          const { action, key, sid, packet } = JSON.parse(body)
+          let out = { ok: true }
+          if (action === 'offer') packets.set(sid, { key, sid, packet })
+          if (action === 'poll')
+            out = {
+              offers: [...packets.values()].filter(
+                (x) => x.key === key && !x.answer,
+              ),
+            }
+          if (action === 'answer') packets.get(sid).answer = packet
+          if (action === 'read') out = { packet: packets.get(sid)?.answer }
+          res.end(JSON.stringify(out))
+        })
+        return
+      }
       const file = req.url === '/app/' ? 'index.html' : req.url.slice(5)
       if (
         !/^(index.html|app.js|app.css|icon.png|mark.svg|inter.woff2|manrope.woff2)$/.test(
@@ -34,14 +54,39 @@ async function run() {
   let app, browser
   try {
     app = await electron.launch({
-      args: ['.', '--mute-audio'],
-      env: { ...process.env, GNODE_TEST_DIR: dir },
+      executablePath: process.env.GNODE_PACKAGE,
+      args: [
+        process.env.GNODE_PACKAGE ? '--user-data-dir=' + dir : '.',
+        ...(process.env.GNODE_DISC
+          ? [
+              '--allow-loopback-in-peer-connection',
+              '--disable-features=WebRtcHideLocalIpsWithMdns',
+            ]
+          : []),
+        '--mute-audio',
+      ],
+      env: {
+        ...process.env,
+        GNODE_TEST_DIR: dir,
+        GNODE_WEB_TEST_ENDPOINT:
+          'http://127.0.0.1:' + server.address().port + '/app/connect.php',
+      },
     })
     const host = await app.firstWindow()
     browser = await chromium.launch({
-      channel: 'msedge',
+      ...(process.env.GNODE_BROWSER
+        ? { executablePath: process.env.GNODE_BROWSER }
+        : { channel: 'msedge' }),
       headless: true,
-      args: ['--mute-audio'],
+      args: [
+        ...(process.env.GNODE_DISC
+          ? [
+              '--allow-loopback-in-peer-connection',
+              '--disable-features=WebRtcHideLocalIpsWithMdns',
+            ]
+          : []),
+        '--mute-audio',
+      ],
     })
     const web = await browser.newPage()
     for (const p of [host, web]) {
@@ -67,6 +112,7 @@ async function run() {
       process.env.GNODE_WEB_TEST_URL ||
         'http://127.0.0.1:' + server.address().port + '/app/',
     )
+    await click(web, 'Pair existing desktop')
     await click(web, 'Create pairing code')
     await click(host, 'Settings')
     await click(host, 'Gnode Web')
@@ -140,6 +186,87 @@ async function run() {
     console.log(
       'PASS pairing, approval, web chat, command restrictions, revocation, sticky bottom and reading position after reload',
     )
+    if (
+      !process.env.GNODE_PACKAGE &&
+      process.env.GNODE_DISC &&
+      !process.env.GNODE_WEB_TEST_URL
+    ) {
+      try {
+        await click(host, 'Invite people')
+        await click(host, 'Generate invite')
+        const invite = await host
+          .getByLabel('Invite link', { exact: true })
+          .inputValue()
+        await click(host, 'Close')
+        await host.evaluate(() => gnode.call('prefs', { webMembers: true }))
+        await web.getByLabel('Display name').fill('Nova')
+        const password = 'temporary web test password'
+        await web.getByLabel('Password').fill(password)
+        await web.getByLabel('Join Gnode Community').uncheck()
+        await click(web, 'Create account')
+        await web
+          .getByRole('button', { name: 'Join with an invite' })
+          .waitFor({ timeout: 35000 })
+        const me = await web.evaluate(
+          async () => (await gnode.call('state')).me,
+        )
+        assert.equal(await web.getByText('Create Network').count(), 0)
+        assert.notEqual(
+          me,
+          await host.evaluate(async () => (await gnode.call('state')).me),
+        )
+        console.log('PASS independent browser account created')
+        await click(web, 'Join with an invite')
+        await web.getByLabel('Invite link').fill(invite)
+        await click(web, 'Join Network')
+        await input.waitFor({ timeout: 35000 })
+        assert(
+          packets.size > 0 &&
+            !JSON.stringify([...packets.values()]).includes(me),
+        )
+        await click(web, 'Emoji')
+        await web.getByLabel('Search emoji').fill('otter')
+        await click(web, 'Otter')
+        assert.equal(await input.inputValue(), String.fromCodePoint(0x1f9a6))
+        await input.fill('Web member here')
+        await input.press('Enter')
+        await host.getByText('Web member here', { exact: true }).waitFor()
+        const other = host.getByLabel('Message', { exact: true })
+        await other.fill('Hi from the host')
+        await other.press('Enter')
+        await web.getByText('Hi from the host', { exact: true }).waitFor()
+        console.log(
+          'PASS independent WebRTC member, private ID, emoji and two-way encrypted chat',
+        )
+        await click(web, 'Link desktop')
+        const downloaded = web.waitForEvent('download')
+        await click(web, 'Save account file')
+        const file = await (await downloaded).path()
+        const { restore, id } = require('../core/crypto.cjs')
+        const backup = new Map(restore(fs.readFileSync(file), password).items)
+        assert.equal(id(backup.get('identity').seed), me)
+        assert.equal(backup.get('networks').length, 1)
+        await web.reload()
+        await web.getByLabel('Password').fill(password)
+        await click(web, 'Unlock account')
+        await input.waitFor({ timeout: 35000 })
+        assert.equal(
+          me,
+          await web.evaluate(async () => (await gnode.call('state')).me),
+        )
+        console.log('PASS native backup, browser lock, unlock and reconnect')
+      } catch (err) {
+        console.error(err.message.slice(0, 300))
+        console.error(
+          'packets',
+          packets.size,
+          'answers',
+          [...packets.values()].filter((x) => x.answer).length,
+        )
+        console.error((await web.locator('body').innerText()).slice(-430))
+        throw Error('Standalone member test failed')
+      }
+    }
   } finally {
     await browser?.close()
     await app?.close()

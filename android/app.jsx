@@ -1,6 +1,7 @@
 import { playTone } from '../ui/tones'
 import { useHistory } from '../ui/use-history'
 import { mentioned } from '../core/roles.cjs'
+import { EmojiPicker, insertEmoji } from '../ui/emoji'
 import { MentionInput, MentionText } from '../ui/mentions'
 import { messageBody } from '../ui/mention-draft.cjs'
 import { createRoot } from 'react-dom/client'
@@ -14,6 +15,7 @@ import {
   Link2,
   Plus,
   BarChart3,
+  Smile,
   Hash,
   Users,
   X,
@@ -946,6 +948,12 @@ function App() {
                     {text}
                   </button>
                 ))}
+                <button
+                  aria-label="More reactions"
+                  onClick={() => P('reactEmoji')}
+                >
+                  <Smile size={20} />
+                </button>
               </div>
               <button
                 className="row"
@@ -1804,6 +1812,15 @@ function App() {
                     enterKeyHint="send"
                   />
                   <button
+                    type="button"
+                    className="pollButton"
+                    aria-label="Emoji"
+                    disabled={busy}
+                    onClick={() => P('emoji')}
+                  >
+                    <Smile size={20} />
+                  </button>
+                  <button
                     className="pollButton"
                     type="button"
                     aria-label="Poll"
@@ -1826,6 +1843,27 @@ function App() {
             </>
           )}
         </main>
+      )}
+      {panel === 'emoji' && (
+        <EmojiPicker
+          user={me}
+          choose={(value) =>
+            insertEmoji(
+              composer,
+              draft,
+              (next) => D((old) => ({ ...old, [current]: next })),
+              value,
+            )
+          }
+          close={close}
+        />
+      )}
+      {panel === 'reactEmoji' && selected && (
+        <EmojiPicker
+          user={me}
+          choose={(text) => act('reaction', selected, { text })}
+          close={close}
+        />
       )}
       {settingsPage && (
         <SettingsScreen

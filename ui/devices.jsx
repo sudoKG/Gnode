@@ -11,6 +11,7 @@ import QRCode from 'qrcode'
 import './devices.css'
 
 export function Devices({ s, run, copy, Scanner, close, calling }) {
+  const [password, setPassword] = useState('')
   const [mode, setMode] = useState(s.me ? 'home' : 'receive')
   const [internet, setInternet] = useState(false)
   const [allow, setAllow] = useState(false)
@@ -68,7 +69,9 @@ export function Devices({ s, run, copy, Scanner, close, calling }) {
         checked={internet}
         onChange={(e) => setInternet(e.target.checked)}
       />
-      Allow Internet pairing via HyperDHT
+      {mode === 'webFile'
+        ? 'Reconnect over the Internet via HyperDHT'
+        : 'Allow Internet pairing via HyperDHT'}
     </label>
   )
   const warning = (
@@ -96,6 +99,41 @@ export function Devices({ s, run, copy, Scanner, close, calling }) {
     return <Scanner device back={() => setMode('receive')} accept={receive} />
   return (
     <div className="deviceFlow">
+      {mode === 'webFile' && (
+        <>
+          <h3>Import web account</h3>
+          {switching}
+          <p>
+            Use the file from Link desktop in Gnode Web. Enter the password you
+            chose in the browser.
+          </p>
+          <label>
+            Web account password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {toggle}
+          <button
+            disabled={busy || password.length < 10}
+            className="primary"
+            onClick={() => act('importWeb', { password, internet })}
+          >
+            Choose file and switch
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setPassword('')
+              reset()
+            }}
+          >
+            Cancel
+          </button>
+        </>
+      )}
       {home && (
         <>
           <div className="deviceIdentity">
@@ -115,6 +153,17 @@ export function Devices({ s, run, copy, Scanner, close, calling }) {
           <button className="secondary" onClick={() => setMode('receive')}>
             Use an existing account
           </button>
+          {!Scanner && !window.gnode?.web && (
+            <button
+              className="secondary"
+              onClick={() => {
+                setInternet(true)
+                setMode('webFile')
+              }}
+            >
+              Import web account
+            </button>
+          )}
           {s.accounts.length > 1 && (
             <>
               <h3>Switch accounts</h3>

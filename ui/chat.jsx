@@ -48,28 +48,7 @@ import {
 } from './shared'
 import { toggle } from './dialogs'
 import { grants, roleColor } from './roles'
-const emoji = [
-  '👍',
-  '❤️',
-  '😂',
-  '🎉',
-  '👀',
-  '🔥',
-  '😄',
-  '🙌',
-  '🤔',
-  '😎',
-  '😢',
-  '🚀',
-  '✨',
-  '👋',
-  '💯',
-  '✅',
-  '🫡',
-  '💙',
-  '👏',
-  '🥳',
-]
+import { EmojiPicker, insertEmoji } from './emoji'
 const readFile = (f) =>
   new Promise((resolve, reject) => {
     if (f.size > 4 * 1024 * 1024)
@@ -359,13 +338,7 @@ export function Chat({
     )
   }
   const picker = (fn) => (
-    <div className="picker">
-      {emoji.map((e) => (
-        <button key={e} onClick={safe(() => fn(e))}>
-          {e}
-        </button>
-      ))}
-    </div>
+    <EmojiPicker user={me} choose={safe(fn)} close={() => P(null)} />
   )
   const sourceMeta = (x) =>
     x.source ? s.networks.find((n) => n.key === x.source)?.meta : m
@@ -751,12 +724,7 @@ export function Chat({
               />
             </Modal>
           )}
-          {pop === 'emoji' &&
-            picker((e) => {
-              T({ ...draft, text: text + e })
-              P(null)
-              input.current.focus()
-            })}
+          {pop === 'emoji' && picker((e) => insertEmoji(input, draft, T, e))}
           {(file || reply) && (
             <div className="line context">
               {/^data:image\/(gif|webp);/.test(file?.url) && (
@@ -825,9 +793,11 @@ export function Chat({
                 }
               }}
             />
-            {prefs.mode === 'standard' && prefs.internet !== false && (
-              <GifButton open={() => P('gif')} disabled={!!file} />
-            )}
+            {!window.gnode.member &&
+              prefs.mode === 'standard' &&
+              prefs.internet !== false && (
+                <GifButton open={() => P('gif')} disabled={!!file} />
+              )}
             <Icon icon={BarChart3} label="Poll" onClick={() => P('poll')} />
             <Icon
               icon={Smile}

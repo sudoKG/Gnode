@@ -11,13 +11,18 @@ const { parse } = require('../core/transport.cjs')
 const DesktopStore = require('../core/store.cjs')
 async function test() {
   fs.mkdirSync('test-output', { recursive: true })
-  const browser = await chromium.launch({ channel: 'msedge', headless: true })
+  const browser = await chromium.launch({
+    ...(process.env.GNODE_BROWSER
+      ? { executablePath: process.env.GNODE_BROWSER }
+      : { channel: 'msedge' }),
+    headless: true,
+  })
   const page = await browser.newPage({
     viewport: { width: 360, height: 740 },
     hasTouch: true,
     isMobile: true,
   })
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(process.env.GNODE_DISC ? 18000 : 5000)
   const errors = []
   const guests = []
   page.on('pageerror', (err) => errors.push(err.message))
@@ -196,6 +201,20 @@ async function test() {
     await click('Message actions')
     await click('👍')
     await page.locator('.reaction[aria-pressed=true]').waitFor()
+    await click('Message actions')
+    await click('More reactions')
+    await page.getByLabel('Search emoji').fill('otter')
+    await click('Otter')
+    await page
+      .locator('.reaction[aria-pressed=true]')
+      .filter({ hasText: '\u{1f9a6}' })
+      .waitFor()
+    await click('Emoji')
+    await click('Otter')
+    const emojiInput = page.getByLabel('Message', { exact: true })
+    assert.equal(await emojiInput.inputValue(), '\u{1f9a6}')
+    await emojiInput.fill('')
+    console.log('PASS Android full reaction picker and composer emoji')
     await click('Message actions')
     await click('Reply')
     await post('World')

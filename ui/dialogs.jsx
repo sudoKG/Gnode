@@ -180,6 +180,35 @@ export function Dialogs({
         })}
     </>
   )
+  if (type === 'webExport')
+    return (
+      <Modal title="Link desktop" close={close}>
+        <div className="stack">
+          <p>
+            Save your encrypted account file. Keep it and your password private.
+            Together they grant full access to your identity.
+          </p>
+          <button className="primary" onClick={() => window.gnode.backup()}>
+            Save account file
+          </button>
+          <p>
+            On Windows or Linux, choose Restore backup at startup or open
+            Settings, then Linked devices and Import web account. Choose the
+            file and enter your web password.
+          </p>
+          <p>
+            Hosting is available on desktop. Connected Networks can restore
+            available chat history. Unsent messages stay in this tab.
+          </p>
+          <button
+            className="secondary"
+            onClick={() => api('open', { url: 'https://gnode.chat/#download' })}
+          >
+            Get the desktop app
+          </button>
+        </div>
+      </Modal>
+    )
   if (type === 'hosting') return <Hosting {...{ net, me, ask, prefs, close }} />
   if (type === 'directory')
     return (
@@ -279,7 +308,8 @@ export function Dialogs({
           required: true,
           placeholder: 'gnode://join/…',
         })}
-        {prefs.mode === 'standard' &&
+        {!window.gnode.member &&
+          prefs.mode === 'standard' &&
           action('Find public Networks on this LAN', async () => {
             const found = await api('discover')
             update('found', found)
@@ -295,7 +325,12 @@ export function Dialogs({
             {n.name} · {n.key.slice(0, 10)}
           </button>
         ))}
-        {prefs.mode !== 'standard' ? (
+        {window.gnode.member ? (
+          <p>
+            The primary desktop host must enable web access. The website sees
+            the Network ID and connection IPs.
+          </p>
+        ) : prefs.mode !== 'standard' ? (
           <p>Using {prefs.mode} routing only.</p>
         ) : info?.internet ? (
           <>
@@ -474,6 +509,15 @@ export function Dialogs({
                 </p>
                 {v.internet !== false && (
                   <>
+                    {check(
+                      'webMembers',
+                      'Allow web members on Internet Networks I host',
+                    )}
+                    <p>
+                      Gnode checks gnode.chat for encrypted connection requests.
+                      The site sees Network IDs and IP addresses. Direct
+                      connections use Google STUN.
+                    </p>
                     {check('checkUpdates', 'Check GitHub for app updates')}
                     <p>
                       GitHub sees your IP address. Downloads start only when you

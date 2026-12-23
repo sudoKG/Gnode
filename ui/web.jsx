@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { ArrowRight, Copy, Monitor, ShieldCheck } from 'lucide-react'
 import './style.css'
 import './web.css'
+import { account, saved } from '../web/account'
+import { member } from '../web/member'
 let link
 const root = createRoot(document.getElementById('root'))
 function disconnect() {
@@ -12,40 +14,48 @@ function disconnect() {
   location.replace(location.pathname + '#ended')
   location.reload()
 }
-function openChat(send) {
+function openChat(send, info) {
   const handlers = new Map(),
     pending = new Map(),
     drafts = {},
     reading = new Map()
   let seq = 0
-  const rpc = (op, args) =>
-    new Promise((resolve, reject) => {
-      const id = ++seq
-      const timer = setTimeout(() => {
-        pending.delete(id)
-        reject(Error('Desktop did not respond.'))
-      }, 60000)
-      pending.set(id, { resolve, reject, timer })
-      send({ op, args, id })
-    })
+  const rpc = info
+    ? member(info, (type, data) => dispatch({ type, data }))
+    : (op, args) =>
+        new Promise((resolve, reject) => {
+          const id = ++seq
+          const timer = setTimeout(() => {
+            pending.delete(id)
+            reject(Error('Desktop did not respond.'))
+          }, 60000)
+          pending.set(id, { resolve, reject, timer })
+          send({ op, args, id })
+        })
   const state = (s) => ({
     ...s,
     prefs: {
       ...s.prefs,
       drafts,
-      ice: link.internet ? 'stun:stun.l.google.com:19302' : '',
+      ice: info || link?.internet ? 'stun:stun.l.google.com:19302' : '',
     },
   })
   window.gnode = {
     web: true,
-    disconnect,
+    member: !!info,
+    backup: info?.backup,
+    disconnect: info ? () => location.reload() : disconnect,
     on(type, cb) {
       if (!handlers.has(type)) handlers.set(type, new Set())
       handlers.get(type).add(cb)
       return () => handlers.get(type).delete(cb)
     },
     async call(op, args = {}) {
-      if (op === 'checkUpdate' || op === 'rememberChannel' || op === 'pick')
+      if (
+        op === 'checkUpdate' ||
+        (!info && op === 'rememberChannel') ||
+        op === 'pick'
+      )
         return
       if (op === 'stats') return {}
       if (op === 'draft') {
@@ -95,7 +105,8 @@ function openChat(send) {
   }
   root.unmount()
   require('./app.jsx')
-  return ({ type, data, id, result, error }) => {
+  return dispatch
+  function dispatch({ type, data, id, result, error }) {
     if (type)
       handlers
         .get(type)
@@ -107,6 +118,143 @@ function openChat(send) {
     if (error) task.reject(Error(error))
     else task.resolve(result)
   }
+}
+function Start() {
+  const [known] = useState(saved)
+  const [mode, change] = useState(known ? 'unlock' : 'create')
+  const [error, E] = useState(''),
+    [busy, B] = useState(false)
+  if (mode === 'pair') return <Pair />
+  const create = mode === 'create',
+    restore = mode === 'restore'
+  async function submit(e) {
+    e.preventDefault()
+    if (busy) return
+    const data = new FormData(e.currentTarget)
+    B(true)
+    E('')
+    try {
+      const info = await account({
+        create,
+        name: data.get('name')?.trim(),
+        file: data.get('file'),
+        password: data.get('password'),
+        join: data.has('join'),
+      })
+      openChat(null, info)
+    } catch (err) {
+      E(err.message)
+      B(false)
+    }
+  }
+  return (
+    <main className="shell pairPage">
+      <form className="pairBox" method="post" onSubmit={submit}>
+        <a href="/" className="pairBrand">
+          <img src="mark.svg" alt="" />
+          gnode <span>WEB</span>
+        </a>
+        {location.hash === '#ended' && (
+          <div role="status">Session ended. Pair again to reconnect.</div>
+        )}
+        <h1>
+          {known
+            ? 'Welcome back'
+            : restore
+              ? 'Restore your web account'
+              : 'Join from your browser'}
+        </h1>
+        <p>
+          {known
+            ? 'Unlock the account saved in this browser.'
+            : restore
+              ? 'Choose the encrypted file you saved with Link desktop.'
+              : 'Chat and call on web-enabled Networks. You only need the desktop app to host your own.'}
+        </p>
+        {create && (
+          <label>
+            Display name
+            <input
+              name="name"
+              required
+              maxLength={32}
+              autoComplete="nickname"
+              placeholder="Your name"
+            />
+          </label>
+        )}
+        {restore && (
+          <label>
+            Web account file
+            <input name="file" type="file" accept=".gnode" required />
+          </label>
+        )}
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            autoComplete={create ? 'new-password' : 'current-password'}
+            required
+            minLength={10}
+            placeholder="At least 10 characters"
+          />
+        </label>
+        {create && (
+          <label className="pairCheck">
+            <input type="checkbox" name="join" defaultChecked />
+            Join Gnode Community
+          </label>
+        )}
+        {!known && (
+          <div className="pairInfo">
+            <ShieldCheck />
+            <small>
+              Your account is saved in this browser. Save an encrypted backup
+              before clearing site data. Lost passwords cannot be reset.
+            </small>
+          </div>
+        )}
+        <small>
+          gnode.chat sees your IP and the Network ID during connection. Google
+          STUN helps find a direct route. Hosts and call participants may see
+          your IP.
+        </small>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>
+          {busy
+            ? 'Opening account...'
+            : create
+              ? 'Create account'
+              : restore
+                ? 'Restore account'
+                : 'Unlock account'}
+          <ArrowRight size={17} />
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => change('pair')}
+        >
+          <Monitor size={17} />
+          Pair existing desktop
+        </button>
+        {!known && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              change(restore ? 'create' : 'restore')
+              E('')
+            }}
+          >
+            {restore ? 'Create a new account' : 'Restore a web account'}
+          </button>
+        )}
+      </form>
+    </main>
+  )
 }
 function Pair() {
   const [offer, set] = useState(''),
@@ -245,7 +393,9 @@ function Pair() {
               {busy ? 'Preparing…' : 'Create pairing code'}
               <ArrowRight size={17} />
             </button>
-            <a href="/#download">Get Gnode for desktop</a>
+            <button onClick={() => location.reload()}>
+              Back to web accounts
+            </button>
           </>
         )}
         {error && <p role="alert">{error}</p>}
@@ -254,7 +404,7 @@ function Pair() {
     </main>
   )
 }
-if (window.top === window) root.render(<Pair />)
+if (window.top === window) root.render(<Start />)
 else root.render(<p>Open Gnode Web in its own tab to pair.</p>)
 window.addEventListener('pagehide', () => link?.end())
 window.addEventListener('pageshow', (e) => {

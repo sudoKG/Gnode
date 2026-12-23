@@ -69,6 +69,27 @@ let win,
   version = 0
 const clients = new Map(),
   hosts = new Map()
+const testEndpoint =
+  isolated &&
+  process.env.GNODE_DISC &&
+  /^http:\/\/127\.0\.0\.1:\d+\/app\/connect\.php$/.test(
+    process.env.GNODE_WEB_TEST_ENDPOINT,
+  )
+    ? process.env.GNODE_WEB_TEST_ENDPOINT
+    : undefined
+const WebAccess = require('./web-access.cjs')
+const access = new WebAccess(
+  hosts,
+  emit,
+  (h) =>
+    !switching &&
+    !quitting &&
+    prefs.webMembers === true &&
+    prefs.mode === 'standard' &&
+    prefs.internet !== false &&
+    (h.opts.internet || !!testEndpoint),
+  testEndpoint,
+)
 const linking = new Linking(update, () =>
   accounts.bundle(identity, networks, hosts, clients, db),
 )
@@ -342,13 +363,45 @@ async function command(_event, op, a = {}) {
     }
     case 'dismissUpdate':
       return updates.dismiss(db, a.value)
+    case 'browserMember':
+      return access.run(a)
     case 'device': {
-      if (!['accept', 'switch'].includes(a.action))
+      if (!['accept', 'switch', 'importWeb'].includes(a.action))
         return linking.run(a, !!identity, prefs.mode === 'standard')
       check(
         ![...clients.values()].some((x) => x.activeVoice),
         'Leave the call first',
       )
+      if (a.action === 'importWeb') {
+        const src = await dialog.showOpenDialog(win, {
+          title: 'Import web account',
+          properties: ['openFile'],
+          filters: [{ name: 'Gnode Web account', extensions: ['gnode'] }],
+        })
+        if (src.canceled) return
+        check(
+          fs.statSync(src.filePaths[0]).size <= 1000000,
+          'Choose a Gnode Web account file',
+        )
+        const map = new Map(
+          restore(fs.readFileSync(src.filePaths[0]), a.password).items,
+        )
+        check(map.get('webMember') === 1, 'Choose a Gnode Web account file')
+        const { seed, profile, revision } = map.get('identity')
+        a.key = accounts.install(
+          vault,
+          {
+            v: 1,
+            seed,
+            profile,
+            revision,
+            routes: map.get('networks').map((n) => n.route),
+            communityLeft: map.get('communityLeft'),
+          },
+          false,
+          !!a.internet,
+        )
+      }
       const key =
         a.action === 'accept'
           ? accounts.install(vault, linking.take(), false, a.internet)
@@ -356,6 +409,7 @@ async function command(_event, op, a = {}) {
       accounts.select(vault, key)
       linking.cancel()
       switching = true
+      access.clear()
       try {
         await Promise.all(
           [...clients.values(), ...hosts.values()].map((x) => x.stop()),
@@ -586,6 +640,7 @@ async function command(_event, op, a = {}) {
         for (const n of networks) if (!n.options) delete n.internet
       const themeChanged = prefs.theme !== next.theme
       prefs = next
+      if (reset || !prefs.webMembers) access.clear()
       if (themeChanged) applyWindowTheme()
       if (prefs.mode !== 'standard')
         for (const client of clients.values()) client.media.prune(true)
@@ -862,6 +917,8 @@ async function launch() {
     },
   })
   Menu.setApplicationMenu(null)
+  win.webContents.on('render-process-gone', () => access.clear())
+  win.webContents.on('did-start-loading', () => access.clear())
   win.webContents.on('render-process-gone', recoverView)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -952,6 +1009,7 @@ else {
     link(url)
   })
   app.on('before-quit', () => {
+    access.clear()
     if (quitting) return
     quitting = true
     clearTimeout(timer)

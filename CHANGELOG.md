@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.12 | Web accounts and emoji search
+
+- Create a browser account at [gnode.chat/app](https://gnode.chat/app/) without pairing your own computer. Save the encrypted account file with **Link desktop**. Restore it on Windows or Linux to host Networks. Existing desktop pairing remains available.
+- Windows and Linux hosts can enable **Settings > Connections > Allow web members on Internet Networks I host**. Web members need the primary host online and a direct WebRTC connection. The website handles short-lived, encrypted introductions using one-time account identifiers. It sees the Network ID and IP addresses. See the README for privacy and backup details.
+- Search 1,870 emoji by name or keyword in chat and reactions. Browse eight categories, choose a skin tone and reuse recent choices. Android keeps its quick reactions.
+
 ## 0.4.11 • Gnode Web, Linux and chat preferences
 
 - **[Open Gnode Web](https://gnode.chat/app/)** in a desktop browser. Exchange codes in **Settings → Profile → Gnode Web** on a trusted Windows or Linux desktop, compare the matching code and approve. Chat, join calls and manage Networks while the desktop stays online. Hosting runs on the desktop. Closing or reloading the tab ends the session.

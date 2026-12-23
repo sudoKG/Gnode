@@ -329,12 +329,17 @@ export function Welcome({ profile, create, open, add, settings }) {
               Save an encrypted backup for recovery or link another device to
               use this account there.
             </p>
-            <button className="primary" onClick={() => add('create')}>
-              <Plus />
-              Create Network
-              <ArrowRight />
-            </button>
-            <button className="secondary" onClick={() => add('join')}>
+            {!window.gnode.member && (
+              <button className="primary" onClick={() => add('create')}>
+                <Plus />
+                Create Network
+                <ArrowRight />
+              </button>
+            )}
+            <button
+              className={window.gnode.member ? 'primary' : 'secondary'}
+              onClick={() => add('join')}
+            >
               <Link2 />
               Join with an invite
             </button>
@@ -346,14 +351,18 @@ export function Welcome({ profile, create, open, add, settings }) {
               <KeyRound />
               Save recovery backup
             </button>
-            <button className="link" onClick={() => open('devices')}>
-              <Link2 />
-              Linked devices
-            </button>
-            <button className="link" onClick={settings}>
-              <Network />
-              Connection settings
-            </button>
+            {!window.gnode.member && (
+              <>
+                <button className="link" onClick={() => open('devices')}>
+                  <Link2 />
+                  Linked devices
+                </button>
+                <button className="link" onClick={settings}>
+                  <Network />
+                  Connection settings
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <form

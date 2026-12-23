@@ -1,7 +1,15 @@
 const sodium = require('sodium-native')
 const { randomBytes, scryptSync } = require('node:crypto')
-const encode = (data) => Buffer.from(data).toString('base64url')
-const decode = (s) => Buffer.from(s, 'base64url')
+// Browser Buffer supports base64 but may lack Node's base64url spelling.
+const encode = Buffer.isEncoding('base64url')
+  ? (data) => Buffer.from(data).toString('base64url')
+  : (data) =>
+      Buffer.from(data)
+        .toString('base64')
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replace(/=+$/, '')
+const decode = (s) => Buffer.from(s, 'base64')
 const bytes = (o) => Buffer.from(JSON.stringify(o))
 const token = () => encode(randomBytes(18))
 function check(condition, reason = 'Invalid request') {

@@ -1,0 +1,249 @@
+import Client from '../core/client.cjs'
+import { id, check } from '../core/crypto.cjs'
+import { parse } from './transport.cjs'
+import directory from '../core/directory.cjs'
+import direct from '../core/direct.cjs'
+import accounts from '../core/accounts.cjs'
+import { mentioned } from '../core/roles.cjs'
+import { reorder } from '../core/order.cjs'
+import QRCode from 'qrcode'
+export function member(info, emit) {
+  const { identity, routes } = info
+  const me = id(identity.seed)
+  const clients = new Map(),
+    store = new Map(),
+    seen = new Set()
+  const db = {
+    get: (key) => store.get(key),
+    set: (key, val) => store.set(key, val),
+    del: (key) => store.delete(key),
+    rows: () => [],
+    remove() {},
+    append(k, uid) {
+      if (seen.has(k + uid)) return false
+      seen.add(k + uid)
+      return true
+    },
+  }
+  const prefs = {
+    mode: 'standard',
+    internet: true,
+    alerts: true,
+    theme: 'dark',
+    ...info.prefs,
+  }
+  let version = 0,
+    timer,
+    lastDM
+  const state = () => ({
+    me,
+    version,
+    profile: identity.profile,
+    prefs,
+    lastDM,
+    accounts: [],
+    linking: {},
+    inbox: direct.inbox(clients, prefs.blocked),
+    networks: routes.map((r) => {
+      const c = clients.get(r.key)
+      return {
+        key: r.key,
+        community: r.key === directory.COMMUNITY,
+        label:
+          r.key === directory.COMMUNITY
+            ? directory.NAME
+            : r.publicName || 'Invited Network',
+        lastChannel: r.lastChannel,
+        publicDht: true,
+        local: false,
+        pool: {},
+        meta: c?.meta,
+        status: c?.status || 'Offline',
+        pending: c?.pending.length || 0,
+        via: c?.via,
+        error:
+          c?.error ||
+          (!c?.meta
+            ? 'Waiting for a desktop host with web access enabled.'
+            : ''),
+      }
+    }),
+  })
+  function update() {
+    version++
+    if (!timer)
+      timer = setTimeout(() => {
+        timer = null
+        emit('state', state())
+      }, 45)
+  }
+  function save() {
+    info.save()
+    update()
+  }
+  function remove(key) {
+    const i = routes.findIndex((r) => r.key === key)
+    if (i < 0) return
+    clients.get(key)?.stop()
+    clients.delete(key)
+    for (const id of seen) if (id.startsWith('client:' + key)) seen.delete(id)
+    for (const k of store.keys()) if (k.endsWith(key)) store.delete(k)
+    routes.splice(i, 1)
+    if (key === directory.COMMUNITY) info.communityLeft = true
+    save()
+  }
+  function connect(r) {
+    const c = new Client(db, identity.seed, identity.profile, r, prefs)
+    clients.set(r.key, c)
+    c.revision = identity.revision
+    directory.attach(c, clients)
+    c.on('change', () => {
+      if (c.status === 'Connected' && r.code) {
+        delete r.code
+        info.save()
+      }
+      update()
+    })
+    c.on('joinedPublic', save)
+    c.on('profile', (p, revision) => {
+      accounts.update(db, identity, clients, p, revision)
+      save()
+    })
+    c.on('left', () => remove(r.key))
+    for (const type of ['signal', 'typing', 'warning'])
+      c.on(type, (data) => emit(type, { key: r.key, data }))
+    c.on('message', (m) => {
+      if (
+        m.author === me ||
+        prefs.blocked?.includes(m.author) ||
+        c.status !== 'Connected'
+      )
+        return
+      const ping = mentioned(m, me)
+      const tone =
+        prefs.alerts &&
+        !prefs.muted?.includes(m.room) &&
+        identity.profile.presence !== 'busy'
+          ? ping
+            ? (prefs.mentionTone ?? 'prism')
+            : (prefs.messageTone ?? 'bubble')
+          : null
+      emit('incoming', { room: m.room, key: r.key, ping, tone })
+    })
+    c.start()
+  }
+  for (const route of routes) connect(route)
+  return async (op, a = {}) => {
+    const c = clients.get(a.key)
+    switch (op) {
+      case 'state':
+        return state()
+      case 'rememberChannel':
+        if (c && a.room.startsWith('dm:')) lastDM = { key: a.key, room: a.room }
+        else if (c) c.route.lastChannel = a.room
+        return
+      case 'qr':
+        return QRCode.toDataURL(a.text)
+      case 'directory':
+        return directory.browse(clients)
+      case 'join':
+      case 'joinPublic': {
+        const r =
+          op === 'join'
+            ? parse(a.link.trim())
+            : { ...directory.route(a.key), publicName: a.name }
+        const existing = clients.get(r.key)
+        if (existing) {
+          if (existing.status === 'Connected') return r.key
+          remove(r.key)
+        }
+        check(routes.length < 32, 'Network limit reached')
+        if (r.key === directory.COMMUNITY) info.communityLeft = false
+        routes.push(r)
+        connect(r)
+        save()
+        emit('state', state())
+        return r.key
+      }
+      case 'leaveNetwork':
+        await c.request('leave')
+        remove(a.key)
+        return
+      case 'forget':
+        remove(a.key)
+        return
+      case 'prefs': {
+        for (const k of [
+          'theme',
+          'size',
+          'accent',
+          'compact',
+          'reduced',
+          'alerts',
+          'muted',
+          'blocked',
+          'saved',
+          'friends',
+          'favorites',
+          'messageTone',
+          'mentionTone',
+          'width',
+          'fps',
+        ])
+          if (Object.hasOwn(a, k)) prefs[k] = a[k]
+        info.prefs = prefs
+        save()
+        return
+      }
+      case 'profile':
+        accounts.update(db, identity, clients, a)
+        save()
+        return
+      case 'orderNetworks':
+        routes.splice(
+          0,
+          routes.length,
+          ...reorder(routes, a.id, a.target, a.after, (r) => r.key),
+        )
+        save()
+        return
+      case 'messages': {
+        if (!c) return { items: [], total: 0 }
+        const rows = a.room.startsWith('dm:')
+          ? direct.history(clients, a.room)
+          : [...c.messages.values(), ...c.outbox()]
+        const items = rows.filter(
+          (x) =>
+            x.room === a.room &&
+            (!a.thread || x.id === a.thread || x.reply === a.thread) &&
+            !prefs.blocked?.includes(x.author) &&
+            (!a.pins || x.pin) &&
+            (!a.saved || prefs.saved?.includes(x.id)) &&
+            (!a.q ||
+              [x.text, x.file?.name, c.meta?.members?.[x.author]?.name]
+                .join(' ')
+                .toLowerCase()
+                .includes(a.q.toLowerCase())),
+        )
+        return { items: items.slice(-a.limit), total: items.length }
+      }
+      case 'request':
+        return c.request(a.op, a.args)
+      case 'send':
+        return c.post(a.room, a.body, a.kind, a.ref)
+      case 'signal':
+        return c.signal(a.room, a.to, a.value)
+      case 'pending':
+        if (a.discard)
+          c.pending = c.pending.filter((p) => p.event.data.uid !== a.uid)
+        else
+          for (const p of c.pending)
+            if (p.event.data.uid === a.uid) delete p.failed
+        c.savePending()
+        c.flush()
+        return
+      default:
+        throw Error('This action requires the desktop app.')
+    }
+  }
+}

@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.11/gnode-Setup-0.4.11.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.11/gnode-Android-0.4.11.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.11/gnode-0.4.11-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.11/gnode-desktop-0.4.11-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.11](https://github.com/sudoKG/Gnode/releases/tag/v0.4.11) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.12/gnode-Setup-0.4.12.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.12/gnode-Android-0.4.12.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.12/gnode-0.4.12-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.12/gnode-desktop-0.4.12-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.12](https://github.com/sudoKG/Gnode/releases/tag/v0.4.12) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.11 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.12 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -42,7 +42,12 @@ Select **GIF** to search GifSnap, then choose a result and add an optional capti
 
 Gnode remembers your last channel per Network and your last DM on this device. Hover over a DM timestamp or the checkmarks, or press and hold on mobile, to see which Network carried that message. Failed messages show it automatically.
 
-**Gnode Web** pairs a trusted desktop browser with an online Windows or Linux app. Open [gnode.chat/app](https://gnode.chat/app/), exchange the two codes under **Settings → Profile → Gnode Web**, then compare the verification code before approving. Your desktop handles Network connections and hosting. Disconnect on either screen to end access. Closing or refreshing the tab also ends the session. Browser calls use direct WebRTC.
+**[Gnode Web](https://gnode.chat/app/)** lets you create a password-protected browser account. Join a web-enabled Network by invitation or through public discovery. Use **Link desktop** to save an encrypted account file before clearing browser data. Use **Restore backup** on a new desktop or **Settings → Linked devices → Import web account** on a configured desktop. Your password cannot be reset. You can still pair an existing desktop in **Settings → Profile → Gnode Web** and approve a temporary session.
+
+**For Network owners** on Windows and Linux, turn on **Settings → Connections → Allow web members on Internet Networks I host**. The primary host must be online. Browser members use direct WebRTC and cannot host. The website sees Network IDs, one-time return IDs and IP addresses. Connection requests expire after 55 seconds and are removed on the next request. Hosting access logs can persist longer. Google STUN helps with discovery. Hosts and direct call participants may see your IP. Only open the app in a trusted browser on a site you trust.
+
+**Emoji** search works offline across eight categories. Pick a skin tone or reuse recent choices in messages and reactions. Android keeps the six quick reactions and adds **More reactions**.
+
 
 **Linux x64** requires a working desktop keyring. Install the Debian package with your software manager or make the AppImage executable. AppImage needs user namespaces enabled.
 
@@ -96,7 +101,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.11 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.12 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -183,6 +188,6 @@ npm ci
 npm start
 ```
 
-`npm start` builds the renderer before launching Electron. Run `npm test` for integration tests, `npm run e2e` for the desktop UI and `npm run test:hosting` for a three-profile handoff. See [build instructions](BUILD.md) for packaging and the [Android guide](ANDROID.md) for mobile prerequisites.
+`npm start` builds the renderer before launching Electron. Run `npm test` for integration tests. On a configured [Windows VM lab](docs/windows-lab.md), use `npm run e2e` for the complete headless UI suite or `npm run test:hosting` for a three-profile handoff. See [build instructions](BUILD.md) for packaging and the [Android guide](ANDROID.md) for mobile prerequisites.
 
 [Feature inventory](FEATURE_PARITY.md) · [Acceptance tests](TESTING.md) · [Bot API](API.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
