@@ -1,0 +1,114 @@
+.joinNotice {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+  padding: 10px 25px;
+  font-size: 14px;
+}
+.joinBody {
+  min-width: 0;
+}
+.joinArrow {
+  margin-top: 2px;
+  width: 36px;
+  min-width: 36px;
+  display: grid;
+  place-items: center;
+  height: 26px;
+  color: var(--green, #4cdea8);
+  background: #3ddd9c1c;
+  border-radius: 9px;
+}
+.joinLine,
+.joinSent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 30px;
+  color: var(--muted);
+}
+.joinLine time {
+  font-size: 11px;
+  margin: 0;
+}
+.joinNotice button {
+  color: inherit;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 6px;
+}
+.joinNotice .joinWho {
+  color: var(--fg, #f4f9ff);
+  font-weight: 700;
+  display: inline;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.joinNotice .joinWho:hover {
+  text-decoration: underline;
+}
+.joinNotice .joinGreet,
+.joinSent {
+  color: var(--accent, var(--cyan));
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 9px;
+  background: var(--tint, #54d8ff17);
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.joinNotice .joinGreet svg,
+.joinSent svg {
+  width: 15px;
+  height: 15px;
+}
+.joinChoices {
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+  background: var(--panel, var(--tile));
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  margin-top: 6px;
+  width: fit-content;
+  max-width: 100%;
+}
+.joinChoices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px;
+  border-radius: 10px;
+}
+.joinChoices img {
+  width: 100%;
+  max-width: 60px;
+  height: auto;
+}
+.joinChoices button:hover,
+.joinGreet:hover,
+.joinGreet[aria-expanded='true'] {
+  background: var(--tint, #54d8ff24);
+  color: var(--accent, var(--cyan));
+}
+@media (max-width: 630px) {
+  .joinNotice {
+    padding: 10px 0;
+    gap: 10px;
+  }
+  .joinLine {
+    gap: 5px 8px;
+  }
+  .joinNotice .joinGreet {
+    min-height: 34px;
+  }
+}

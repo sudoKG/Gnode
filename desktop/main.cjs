@@ -674,11 +674,15 @@ async function command(_event, op, a = {}) {
       if (c && a.account === c.me)
         require('../core/reading.cjs').save(db, c.key, a.room, a.value)
       return
+    case 'earlier':
+      c?.history(a.room, true)
+      update()
+      return
     case 'messages': {
       if (!c) return { items: [], total: 0 }
       const rows = a.room?.startsWith('dm:')
         ? direct.history(clients, a.room)
-        : [...c.messages.values(), ...c.outbox()]
+        : [...c.timeline(a.room), ...c.outbox()]
       const items = rows.filter(
         (m) =>
           m.room === a.room &&
@@ -708,7 +712,16 @@ async function command(_event, op, a = {}) {
               items,
               a.limit,
             )
-      return { items: items.slice(-count), total: items.length, anchor }
+      const earlier =
+        !a.q && !a.thread && !a.pins && !a.saved && items.length <= count
+          ? c.history(a.room)
+          : undefined
+      return {
+        items: items.slice(-count),
+        total: items.length,
+        anchor,
+        earlier,
+      }
     }
     case 'request': {
       if (a.op === 'voice' && a.args?.room) {

@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.13/gnode-Setup-0.4.13.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.13/gnode-Android-0.4.13.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.13/gnode-0.4.13-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.13/gnode-desktop-0.4.13-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.13](https://github.com/sudoKG/Gnode/releases/tag/v0.4.13) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-Setup-0.4.14.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-Android-0.4.14.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-0.4.14-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-desktop-0.4.14-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.14](https://github.com/sudoKG/Gnode/releases/tag/v0.4.14) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.13 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.14 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -46,7 +46,13 @@ Gnode remembers your last channel per Network and your last DM on this device. H
 
 **For Network owners** on Windows and Linux, browser access is on by default for Internet Networks in Standard mode. The primary host checks gnode.chat for encrypted requests about every six seconds per eligible Network. To stop polling and disconnect standalone browser members, turn off **Settings → Connections → Allow web members on Internet Networks I host**. The primary host must be online. Browser members use direct WebRTC and cannot host. The website sees Network IDs, one-time return IDs and IP addresses. Connection requests expire after 55 seconds and are removed on the next request. Hosting access logs can persist longer. Google STUN helps with discovery. Hosts and direct call participants may see your IP. Only open the app in a trusted browser on a site you trust.
 
-**Member actions** are available by right-clicking a name in the member list or under a voice channel, or by long-pressing on Android. Message a member, manage friend requests or view their profile. Owners and administrators can also time out, kick or ban eligible members. Kick and ban require confirmation.
+**Channel history** is available to new members. They can read up to 25 recent text posts when opening a channel. Scroll up to load older pages. This requires an updated primary host and an online member with the eligible messages. Only open channels and posts sent with the new sharing support qualify. Earlier releases, restricted channels, DMs and attachments stay out of catch-up.
+
+**Voice chat sounds** play when you enter or leave a call and more quietly when another person joins or leaves your active call. Deafen silences them. Turn off **Voice join and leave sounds** in **Settings → Voice** on desktop and web or **Settings → Voice & video** on Android.
+
+**Join notifications** welcome new members in #general by default. Owners and administrators can choose another open text channel or switch them off under **Network settings → Overview**. Select **Say hi** on a welcome to send Sprout, Kitten or Chick as an animated GIF.
+
+**Member actions** are available by right-clicking a name in the member list or under a voice channel, or by long-pressing on Android. The same actions are available on message authors and their profile photos. Message a member, manage friend requests or view their profile. Owners and administrators can also time out, kick or ban eligible members. Kick and ban require confirmation.
 
 **Emoji** search works offline across eight categories. Pick a skin tone or reuse recent choices in messages and reactions. Android keeps the six quick reactions and adds **More reactions**.
 
@@ -103,7 +109,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.13 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.14 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.

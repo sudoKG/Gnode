@@ -38,6 +38,8 @@ const {
   mentionPermissions,
 } = require('./roles.cjs')
 const hosting = require('./hosting.cjs')
+const history = require('./history-host.cjs')
+const { publicChat } = require('./recent.cjs')
 const directory = require('./directory.cjs')
 const { forward } = require('./media.cjs')
 const { authentic } = require('./accounts.cjs')
@@ -51,6 +53,9 @@ function setProfile(member, p, stamp) {
   Object.assign(member, p)
   if (stamp) member.stamp = { revision: stamp.revision, sig: stamp.sig }
 }
+function welcomeChannel(channel) {
+  return channel.type === 'text' && !channel.private && !channel.allow
+}
 class Host {
   constructor(db, options, photo) {
     this.db = db
@@ -62,6 +67,12 @@ class Host {
       db.get(this.scope) ||
       initial(options.name, options.owner, options.template, photo)
     this.m.roles ??= {}
+    if (!this.delegated && this.m.welcomeRoom === undefined) {
+      const rooms = this.m.channels.filter(welcomeChannel)
+      this.m.welcomeRoom =
+        (rooms.find((c) => c.name.toLowerCase() === 'general') || rooms[0])
+          ?.id || ''
+    }
     this.m.sharing ??= hosting.policy(options.hosting)
     this.clients = new Set()
     this.last = new Map()
@@ -347,7 +358,8 @@ class Host {
           return
         }
         const result = this.handle(s, req)
-        if (s.user) this.send(s, { rid, result: result ?? true })
+        if (s.user && result !== history.deferred)
+          this.send(s, { rid, result: result ?? true })
       } catch (e) {
         const message =
           e instanceof TypeError ? 'Malformed request' : e.message.slice(0, 160)
@@ -403,20 +415,34 @@ class Host {
         if (!m.owner) m.owner = user
       }
       if (m.departed) delete m.departed[user]
-      m.members[user] = { role }
+      m.members[user] = { role, historyBefore: Date.now() }
       this.log(user, 'joined')
+      const room = m.welcomeRoom
+      if (
+        user !== m.owner &&
+        room &&
+        m.channels.some((c) => c.id === room && welcomeChannel(c))
+      ) {
+        const notices = (m.welcomes ??= [])
+        notices.push({ id: token(), room, user, time: Date.now() })
+        if (notices.length > 40) notices.shift()
+      }
       this.rotate()
     }
     setProfile(m.members[user], p, r.stamp)
     this.proof = null
     this.save()
     s.user = user
+    s.history = r.history === true
     this.broadcast()
+    const rebuild = !r.after && !this.historyIndex ? new Map() : null
     for (const item of this.db.rows(this.scope, r.after)) {
+      if (rebuild) history.record(rebuild, item)
       const e = item.event
       if (e.data.boxes[user] && this.allowed(user, e.data.room))
         this.send(s, { item })
     }
+    if (rebuild) this.historyIndex = rebuild
     this.send(s, { ready: true, mediaReady: true })
   }
   allowed(user, room) {
@@ -446,6 +472,7 @@ class Host {
             : 'offline',
         voice,
       }
+      delete people[u].historyBefore
       if (u !== user) delete people[u].stamp
     }
     return {
@@ -471,9 +498,18 @@ class Host {
       },
       roles: this.m.roles,
       groupMentions: true,
+      history: !!members[user]?.historyBefore && user !== owner,
       members: people,
       channels: channels.filter((c) => visible(this.m, c, user)),
-      ...(staff ? { bans, invites, audit } : {}),
+      welcomes: (this.m.welcomes || []).filter(
+        (x) =>
+          x.time >= (members[user].historyBefore || 0) &&
+          members[x.user] &&
+          channels.some((c) => c.id === x.room && welcomeChannel(c)),
+      ),
+      ...(staff
+        ? { bans, invites, audit, welcomeRoom: this.m.welcomeRoom }
+        : {}),
     }
   }
   broadcast() {
@@ -518,6 +554,8 @@ class Host {
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
     if (op === 'post') return this.post(s, r.event)
+    if (op === 'history') return history.request(this, s, r)
+    if (op === 'historyReply') return history.reply(this, s, r)
     if (
       ['browse', 'results', 'contribute', 'listing', 'publicCard'].includes(op)
     )
@@ -644,7 +682,17 @@ class Host {
       delete m.roles[r.id]
     } else if (op === 'networkPhoto') {
       const photo = networkPhoto(r.photo)
-      if (r.name !== undefined) m.name = field(r.name, 48, true)
+      const name = r.name === undefined ? m.name : field(r.name, 48, true)
+      if (r.welcomeRoom !== undefined && r.welcomeRoom !== m.welcomeRoom) {
+        check(
+          r.welcomeRoom === '' ||
+            m.channels.some((c) => c.id === r.welcomeRoom && welcomeChannel(c)),
+          'Choose an open text channel for welcomes',
+        )
+        m.welcomeRoom = r.welcomeRoom
+        this.log(u, 'welcomeRoom', m.welcomeRoom)
+      }
+      m.name = name
       m.photo = photo
     } else if (op === 'rename') m.name = field(r.name, 48, true)
     else if (op === 'channel') {
@@ -737,6 +785,7 @@ class Host {
       else {
         if (op === 'ban') m.bans[target] = m.members[target].name
         delete m.members[target]
+        m.welcomes = m.welcomes?.filter((x) => x.user !== target)
         if (this.key === directory.COMMUNITY) (m.departed ??= {})[target] = true
         m.social = m.social?.filter((x) => x.from !== target && x.to !== target)
         for (const c of this.clients)
@@ -749,6 +798,11 @@ class Host {
           }
       }
     } else throw Error('Unknown action')
+    if (op === 'remove' || op === 'channel') {
+      const ids = new Set(m.channels.filter(welcomeChannel).map((c) => c.id))
+      if (!ids.has(m.welcomeRoom)) m.welcomeRoom = ''
+      m.welcomes = m.welcomes?.filter((x) => ids.has(x.room))
+    }
     if (!['invite', 'revoke'].includes(op)) this.rotate()
     this.log(
       u,
@@ -840,7 +894,15 @@ class Host {
       check(
         original?.kind === 'message' &&
           original.room === d.room &&
-          original.boxes[u],
+          (original.boxes[u] ||
+            (!this.delegated &&
+              original.shareText &&
+              history.allowed(
+                this,
+                u,
+                d.room,
+                history.index(this).get(d.room)?.byId.get(d.ref),
+              ))),
         'Original message unavailable',
       )
       if (d.kind === 'edit' || d.kind === 'delete')
@@ -857,6 +919,13 @@ class Host {
       time: Date.now(),
       branch: this.delegated,
     }
+    if (
+      d.shareText === true &&
+      (d.kind === 'message' || d.kind === 'edit') &&
+      publicChat(m, d.room) &&
+      users.length === recipients.length
+    )
+      item.shareText = true
     // Stamp the sender's permissions on channel posts, independently of
     // the sealed text. The host never needs to know which tags were used.
     if (channel && (d.kind === 'message' || d.kind === 'edit')) {
@@ -865,6 +934,7 @@ class Host {
     }
     this.db.append(this.scope, d.uid, item)
     item.seq = this.db.event(this.scope, d.uid).seq
+    if (this.historyIndex) history.record(this.historyIndex, item)
     if (this.synced) send(this.secondary, { event: item })
     this.record?.(item)
     for (const c of this.clients) {

@@ -127,8 +127,17 @@ async function test() {
     await click('Save changes')
     await page.locator('html[data-theme=light]').waitFor()
     await click('Voice & video')
+    const voiceSounds = page.getByLabel('Voice join and leave sounds')
+    assert.equal(await voiceSounds.isChecked(), true)
+    await voiceSounds.uncheck()
     await page.getByLabel('Default camera').selectOption('environment')
     await click('Save changes')
+    await click('Voice & video')
+    assert.equal(await voiceSounds.isChecked(), false)
+    assert.equal(peer.prefs.voiceSounds, false)
+    await voiceSounds.check()
+    await click('Save changes')
+    console.log('PASS mobile voice sounds default on and persist when disabled')
     await click('Connections')
     await click('Back')
     await click('Storage')
@@ -292,6 +301,26 @@ async function test() {
       return client
     }
     const sky = await addGuest(peer.hosts.get(c.key))
+    await click('Say hi')
+    const chick = page.getByRole('button', { name: 'Send Chick welcome GIF' })
+    peer.greetings.Chick = await chick.locator('img').getAttribute('src')
+    assert(peer.greetings.Chick.startsWith('data:image/gif;base64,'))
+    await chick.tap()
+    for (
+      let i = 0;
+      i < 200 &&
+      ![...sky.messages.values()].some((m) => m.file?.name === 'Chick.gif');
+      i++
+    )
+      await page.waitForTimeout(30)
+    const greeting = [...sky.messages.values()].find(
+      (m) => m.file?.name === 'Chick.gif',
+    )
+    assert.equal(greeting?.reply, sky.meta.welcomes[0].id)
+    assert.equal(greeting.file.url, peer.greetings.Chick)
+    console.log(
+      'PASS Android join notification sends a local Chick GIF to the new member',
+    )
     await click('Members')
     const guestRow = page.locator('.memberRow .row').filter({ hasText: 'Sky' })
     await guestRow.dispatchEvent('pointerdown', {
@@ -364,6 +393,45 @@ async function test() {
     const tagged = page.locator('article[data-mentioned=true] .tagLink')
     await tagged.waitFor()
     await page.screenshot({ path: 'test-output/android-mention-received.png' })
+    const fromSky = page
+      .locator('article[data-mentioned=true]')
+      .filter({ hasText: 'Thanks' })
+    const authorName = fromSky.locator('.authorName')
+    await authorName.scrollIntoViewIfNeeded()
+    const nameBox = await authorName.boundingBox()
+    const press = await page.context().newCDPSession(page)
+    await press.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [
+        { x: nameBox.x + nameBox.width / 2, y: nameBox.y + nameBox.height / 2 },
+      ],
+    })
+    await page.waitForTimeout(680)
+    await press.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await press.detach()
+    await page.waitForTimeout(100)
+    assert.equal(
+      await page.locator('dialog.memberActions[open]').count(),
+      1,
+      'Lifting the opening finger must not activate a menu item',
+    )
+    await page.getByRole('menuitem', { name: 'Remove friend' }).waitFor()
+    await page.getByRole('menuitem', { name: 'Ban', exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('dialog.memberActions').waitFor({ state: 'detached' })
+    await fromSky.locator('.authorPhoto .avatar').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'View profile' }).tap()
+    await page.getByText('Member profile', { exact: true }).waitFor()
+    await click('Close')
+    await authorName.tap()
+    await page.getByText('Member profile', { exact: true }).waitFor()
+    await click('Close')
+    console.log(
+      'PASS Android chat author long press, avatar menu and profile tap',
+    )
     await tagged.tap()
     await page.getByText('Member profile', { exact: true }).waitFor()
     await click('Close')
@@ -632,6 +700,45 @@ async function test() {
     assert.equal(await page.getByText(/Voice message\.webm/).count(), 0)
     await page.screenshot({ path: 'test-output/mobile-recording.png' })
     console.log('PASS mobile voice playback without the filename')
+    const Host = require('../core/host.cjs')
+    const { id } = require('../core/crypto.cjs')
+    const incoming = await new Host(
+      new DesktopStore(':memory:', decode(newSeed())),
+      {
+        name: 'Catch up',
+        seed: newSeed(),
+        owner: id(guest),
+        bind: '127.0.0.1',
+      },
+    ).start()
+    try {
+      const writer = await addGuest(incoming)
+      for (let i = 0; i < 28; i++)
+        writer.post(incoming.m.channels[0].id, { text: 'Context ' + i })
+      for (let i = 0; i < 250 && writer.pending.length; i++)
+        await page.waitForTimeout(30)
+      assert.equal(writer.pending.length, 0)
+      await peer.run({
+        op: 'join',
+        link: incoming.makeInvite(1, 1),
+        internet: false,
+      })
+      await page.getByText('Context 27', { exact: true }).waitFor()
+      await page.waitForTimeout(300)
+      assert.equal(await page.locator('article').count(), 25)
+      await page
+        .locator('section')
+        .filter({ hasText: 'Context 27' })
+        .last()
+        .evaluate((el) => (el.scrollTop = 1))
+      await page.getByText('Context 0', { exact: true }).waitFor()
+      assert.equal(await page.locator('article').count(), 28)
+      console.log(
+        'PASS Android new Network loads 25 posts and scrolls up to fetch the rest',
+      )
+    } finally {
+      await incoming.stop()
+    }
     assert.deepEqual(errors, [])
     console.log(
       'PASS messages, reactions, replies, editing, deletion and voting',

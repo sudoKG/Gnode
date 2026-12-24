@@ -25,7 +25,7 @@ async function build() {
     )
   await require('esbuild').build({
     entryPoints: ['ui/app.jsx'],
-    loader: { '.webp': 'dataurl', '.wav': 'dataurl' },
+    loader: { '.webp': 'dataurl', '.wav': 'dataurl', '.gif': 'dataurl' },
     external: ['*.woff2'],
     bundle: true,
     outfile: 'dist/app.js',
@@ -55,7 +55,7 @@ async function build() {
     entryPoints: ['ui/web.jsx'],
     plugins: [require('../web/plugin.cjs')],
     inject: ['web/globals.js'],
-    loader: { '.webp': 'dataurl', '.wav': 'dataurl' },
+    loader: { '.webp': 'dataurl', '.wav': 'dataurl', '.gif': 'dataurl' },
     external: ['*.woff2'],
     bundle: true,
     outfile: web + '/app.js',

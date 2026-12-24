@@ -92,7 +92,21 @@ function verify(user, value, sig) {
     sodium.crypto_sign_verify_detached(decode(sig), bytes(value), decode(user))
   )
 }
-function seal(seed, network, room, kind, ref, recipients, content) {
+// Separate, domain-specific permission to forward only this text to future
+// members. Keep the signature inside the ciphertext, even for short messages.
+function excerpt(network, room, original, revision, text) {
+  return ['gnode-channel-excerpt-v1', network, room, original, revision, text]
+}
+function seal(
+  seed,
+  network,
+  room,
+  kind,
+  ref,
+  recipients,
+  content,
+  shareText = false,
+) {
   const k = randomBytes(32)
   const boxes = Object.fromEntries(
     recipients.map((user) => {
@@ -101,6 +115,15 @@ function seal(seed, network, room, kind, ref, recipients, content) {
       return [user, encode(box)]
     }),
   )
+  const uid = token()
+  if (shareText) {
+    check(kind === 'message' || kind === 'edit')
+    const original = kind === 'message' ? uid : ref
+    content = {
+      ...content,
+      excerpt: sign(seed, excerpt(network, room, original, uid, content.text)),
+    }
+  }
   const data = {
     v: 1,
     network,
@@ -108,7 +131,8 @@ function seal(seed, network, room, kind, ref, recipients, content) {
     kind,
     ref: ref || '',
     author: id(seed),
-    uid: token(),
+    uid,
+    ...(shareText ? { shareText: true } : {}),
     boxes,
     body: encode(lock(k, bytes(content))),
   }
@@ -147,5 +171,6 @@ module.exports = {
   sign,
   verify,
   seal,
+  excerpt,
   open,
 }

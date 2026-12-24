@@ -5,6 +5,7 @@ fs.mkdirSync(out, { recursive: true })
 async function build() {
   await esbuild.build({
     platform: 'node',
+    loader: { '.gif': 'dataurl' },
     target: 'node18',
     entryPoints: ['android/runtime.cjs'],
     // Node.js Mobile 18 supports Node-API 9. Use the matching Android build.
@@ -27,9 +28,16 @@ async function build() {
       },
     ],
   })
+  // Node.js Mobile 18 rejects these regex literals while parsing the entire
+  // engine, even inside unused functions. Guard the final bundle, including deps.
+  const engine = fs.readFileSync(out + '/engine.cjs', 'utf8')
+  if (/(?:^|[^\\])(?:\\\\)*\\[pP]\{/.test(engine))
+    throw Error(
+      'Android engine contains an unsupported Unicode property escape',
+    )
   await esbuild.build({
     entryPoints: ['android/app.jsx'],
-    loader: { '.webp': 'dataurl', '.wav': 'dataurl' },
+    loader: { '.webp': 'dataurl', '.wav': 'dataurl', '.gif': 'dataurl' },
     target: 'chrome90',
     jsx: 'automatic',
     bundle: true,

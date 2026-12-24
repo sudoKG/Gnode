@@ -10,6 +10,7 @@ export function useHistory({
   items,
   ready = true,
   anchor,
+  loadOlder,
 }) {
   const box = useRef(),
     tracker = useRef()
@@ -31,6 +32,31 @@ export function useHistory({
     }
     if (!el || !ready) return
     if (!tracker.current) {
+      let touchY
+      function earlier() {
+        const t = tracker.current
+        if (
+          !t?.loadOlder ||
+          (t.requested === t.items?.[0]?.id && t.requested !== undefined)
+        )
+          return
+        t.requested = t.items?.[0]?.id
+        t.loadOlder()
+      }
+      // A short page may not overflow yet. A wheel-up or downward swipe
+      // at its top still means the reader wants the preceding page.
+      const wheel = (e) => {
+        if (el.scrollTop <= 0 && e.deltaY < 0) earlier()
+      }
+      const start = (e) => {
+        touchY = el.scrollTop <= 0 ? e.touches[0]?.clientY : undefined
+      }
+      const move = (e) => {
+        if (touchY !== undefined && e.touches[0]?.clientY - touchY > 45) {
+          touchY = undefined
+          earlier()
+        }
+      }
       let point = anchor,
         expected,
         dirty = false,
@@ -54,7 +80,9 @@ export function useHistory({
       }
       function scroll() {
         if (el.scrollTop === expected || !el.clientHeight) return
+        const up = el.scrollTop < expected
         expected = el.scrollTop
+        if (up && el.scrollTop < 100) earlier()
         if (el.scrollHeight - el.clientHeight - el.scrollTop <= 3)
           return remember(null)
         const top = el.getBoundingClientRect().top
@@ -84,6 +112,9 @@ export function useHistory({
       }
       const observer = new ResizeObserver(restore)
       el.addEventListener('scroll', scroll, { passive: true })
+      el.addEventListener('wheel', wheel, { passive: true })
+      el.addEventListener('touchstart', start, { passive: true })
+      el.addEventListener('touchmove', move, { passive: true })
       window.addEventListener('pagehide', save)
       tracker.current = {
         el,
@@ -102,10 +133,15 @@ export function useHistory({
           save()
           observer.disconnect()
           el.removeEventListener('scroll', scroll)
+          el.removeEventListener('wheel', wheel)
+          el.removeEventListener('touchstart', start)
+          el.removeEventListener('touchmove', move)
           window.removeEventListener('pagehide', save)
         },
       }
     }
+    tracker.current.loadOlder = loadOlder
+    if (!loadOlder) tracker.current.requested = undefined
     if (tracker.current.items !== items) {
       tracker.current.items = items
       tracker.current.refresh()

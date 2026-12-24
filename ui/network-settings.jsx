@@ -32,6 +32,7 @@ const actions = {
   invite: 'Created an invite',
   revoke: 'Revoked an invite',
   networkPhoto: 'Changed the Network profile',
+  welcomeRoom: 'Changed join notifications',
   rename: 'Renamed the Network',
   role: 'Updated member roles',
   customRole: 'Created a role',
@@ -92,6 +93,7 @@ export function NetworkSettings({
     [preparing, prepare] = useState(false),
     [title, setTitle] = useState(m.name),
     [photo, setPhoto] = useState(m.photo || ''),
+    [welcomeRoom, setWelcomeRoom] = useState(m.welcomeRoom),
     [copied, setCopied] = useState(false)
   const members = Object.entries(m.members),
     online = members.filter(([, p]) => p.presence !== 'offline').length
@@ -100,6 +102,9 @@ export function NetworkSettings({
     audit = m.audit || []
   const invites = Object.entries(m.invites || {}).filter(
     ([, i]) => i.uses && i.expires > Date.now(),
+  )
+  const welcomeChannels = m.channels.filter(
+    (c) => c.type === 'text' && !c.private && !c.allow,
   )
   const owner = m.owner === me,
     staff = owner || m.members[me]?.role === 'admin',
@@ -377,11 +382,72 @@ export function NetworkSettings({
                         onChange={(e) => setTitle(e.target.value)}
                       />
                     </label>
+                    {m.welcomeRoom !== undefined && (
+                      <div className="nsBlock nsWelcome">
+                        <label className="nsWelcomeRow">
+                          <span>
+                            <b>Join notifications</b>
+                            <small>
+                              Welcome new members when they join this Network.
+                            </small>
+                          </span>
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            aria-label="Join notifications"
+                            checked={!!welcomeRoom}
+                            disabled={!ready || busy || !welcomeChannels.length}
+                            onChange={(e) =>
+                              setWelcomeRoom(
+                                e.target.checked
+                                  ? (
+                                      welcomeChannels.find(
+                                        (c) => c.id === m.welcomeRoom,
+                                      ) ||
+                                      welcomeChannels.find(
+                                        (c) =>
+                                          c.name.toLowerCase() === 'general',
+                                      ) ||
+                                      welcomeChannels[0]
+                                    ).id
+                                  : '',
+                              )
+                            }
+                          />
+                        </label>
+                        {welcomeRoom ? (
+                          <label>
+                            Welcome channel
+                            <select
+                              value={welcomeRoom}
+                              disabled={!ready || busy}
+                              onChange={(e) => setWelcomeRoom(e.target.value)}
+                            >
+                              {welcomeChannels.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  #{c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ) : (
+                          !welcomeChannels.length && (
+                            <small>
+                              Create an open text channel to enable welcomes.
+                            </small>
+                          )
+                        )}
+                      </div>
+                    )}
                     <button
                       className="primary nsSave"
                       disabled={busy || preparing || !ready || !title.trim()}
                       onClick={() =>
-                        send('networkPhoto', { name: title, photo }, close)
+                        send(
+                          'networkPhoto',
+                          { name: title, photo, welcomeRoom },
+                          close,
+                        )
                       }
                     >
                       Save changes

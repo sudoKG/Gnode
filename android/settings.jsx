@@ -28,6 +28,7 @@ export const defaults = {
   compact: false,
   reduced: false,
   raw: false,
+  voiceSounds: true,
   width: '640',
   facing: 'user',
   ice: '',
@@ -198,7 +199,7 @@ export function SettingsScreen({
               <ChevronRight />
             </button>
           ))}
-          <small className="version">gnode for Android · 0.4.13</small>
+          <small className="version">gnode for Android · 0.4.14</small>
         </>
       )}
       {page === 'Profile' && (
@@ -333,6 +334,7 @@ export function SettingsScreen({
       {page === 'Voice & video' && (
         <>
           <Tones value={v} change={change} />
+          {toggle('voiceSounds', 'Voice join and leave sounds')}
           {select('facing', 'Default camera', {
             user: 'Front',
             environment: 'Rear',

@@ -15,7 +15,7 @@ import './member-menu.css'
 export function useMemberMenu(scope) {
   const [at, set] = useState(null)
   const hold = useRef(),
-    ignore = useRef(0)
+    opened = useRef(false)
   function cancel() {
     clearTimeout(hold.current?.timer)
     hold.current = null
@@ -27,13 +27,14 @@ export function useMemberMenu(scope) {
   function trigger(id, profile) {
     function show(target, x, y) {
       cancel()
+      opened.current = true
       const rect = target.getBoundingClientRect()
       set({ id, x: x || rect.left + 16, y: y || rect.bottom, scope })
     }
     return {
       'aria-haspopup': 'menu',
       onClick: (e) => {
-        if (e.detail && Date.now() < ignore.current) return
+        if (e.detail && opened.current) return
         profile()
       },
       onContextMenu: (e) => {
@@ -44,6 +45,7 @@ export function useMemberMenu(scope) {
       onPointerDown: (e) => {
         e.stopPropagation()
         cancel()
+        opened.current = false
         if (e.pointerType !== 'touch' || !e.isPrimary) return
         const { clientX: x, clientY: y, currentTarget: target } = e
         hold.current = {
@@ -51,7 +53,6 @@ export function useMemberMenu(scope) {
           y,
           timer: setTimeout(() => {
             if (!target.isConnected) return
-            ignore.current = Date.now() + 700
             show(target, x, y)
           }, 500),
         }
@@ -87,6 +88,9 @@ export function MemberMenu({
   notify,
 }) {
   const node = useRef(null)
+  // WebView can synthesize a click on whichever action is now under
+  // the finger that opened the menu. Require a fresh press inside it.
+  const pressed = useRef(false)
   const [confirm, setConfirm] = useState(null)
   const [busy, setBusy] = useState(false)
   const { at, close } = menu
@@ -176,12 +180,21 @@ export function MemberMenu({
         e.preventDefault()
         close()
       }}
+      onPointerDownCapture={() => {
+        pressed.current = true
+      }}
+      onClickCapture={(e) => {
+        if (e.detail && !pressed.current) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
       onClick={(e) => {
         if (e.target === node.current) close()
       }}
       onContextMenu={(e) => {
         e.preventDefault()
-        close()
+        if (pressed.current) close()
       }}
       onKeyDown={navigate}
     >

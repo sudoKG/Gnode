@@ -238,7 +238,7 @@ async function run() {
     const el = host.locator('.history')
     await host.evaluate(async () => {
       const net = (await gnode.call('state')).networks[0]
-      for (let i = 0; i < 17; i++)
+      for (let i = 0; i < 30; i++)
         await gnode.call('send', {
           key: net.key,
           room: net.meta.channels[0].id,
@@ -246,8 +246,8 @@ async function run() {
           body: { text: 'row ' + i + ' long paragraph'.repeat(35) },
         })
     })
-    await web.getByText(/^row 16 /).waitFor()
-    await host.getByText(/^row 16 /).waitFor()
+    await web.getByText(/^row 29 /).waitFor()
+    await host.getByText(/^row 29 /).waitFor()
     await host.waitForTimeout(450)
     assert(
       await el.evaluate(
@@ -332,6 +332,47 @@ async function run() {
         assert(
           packets.size > 0 &&
             !JSON.stringify([...packets.values()]).includes(me),
+        )
+        const log = web.locator('.history')
+        await web.getByText('Message while reading').waitFor()
+        await web.waitForTimeout(300)
+        assert.equal(await log.locator('article').count(), 25)
+        assert.equal(await web.getByText(/^row 0 /).count(), 0)
+        const top = await log.evaluate((el) => {
+          el.scrollTop = 30
+          const row = el.querySelector('[data-message-id]')
+          return {
+            id: row.dataset.messageId,
+            y: row.getBoundingClientRect().top,
+          }
+        })
+        await web.getByText(/^row 0 /).waitFor()
+        await web.waitForTimeout(250)
+        assert.equal(await log.locator('article').count(), 32)
+        const y = await web
+          .locator('[data-message-id="' + top.id + '"]')
+          .evaluate((el) => el.getBoundingClientRect().top)
+        assert(
+          Math.abs(y - top.y) < 3,
+          'Scroll anchor moved while prepending history',
+        )
+        console.log(
+          'PASS new web member gets 25 posts, scrolls up for earlier history and keeps position',
+        )
+        await click(host, 'Say hi')
+        await click(host, 'Send Sprout welcome GIF')
+        await web
+          .locator('article .md')
+          .getByText('Welcome, Nova!', { exact: true })
+          .waitFor()
+        await web.waitForFunction(() =>
+          Array.from(document.querySelectorAll('article img')).some(
+            (img) =>
+              img.src.startsWith('data:image/gif;') && img.naturalWidth === 192,
+          ),
+        )
+        console.log(
+          'PASS standalone web member receives the Sprout welcome GIF',
         )
         await click(web, 'Emoji')
         await web.getByLabel('Search emoji').fill('otter')

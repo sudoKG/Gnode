@@ -3,6 +3,17 @@ const media =
   /^https:\/\/media\.gifsnap\.com\/(?:gifs|thumbnails)\/[a-z0-9._-]+\.(gif|webp|jpe?g|png)$/i
 const unavailable = 'Could not reach GifSnap. Try again later.'
 
+// Node.js Mobile can't parse Unicode property escapes in a regex literal.
+// Probe at runtime so even builds without Unicode tables can start safely.
+function filenameFilter() {
+  try {
+    return new RegExp('[^\\p{L}\\p{N} _-]+', 'gu')
+  } catch {
+    return /[^a-zA-Z0-9 _-]+/g
+  }
+}
+const unsafeFilenameChars = filenameFilter()
+
 async function download(url, limit) {
   const response = await fetch(url, {
     redirect: 'error',
@@ -96,10 +107,7 @@ module.exports = class GifSearch {
       const url = 'data:image/' + type + ';base64,' + data.toString('base64')
       if (preview) return url
       const name =
-        item.title
-          .replace(/[^\p{L}\p{N} _-]+/gu, '')
-          .trim()
-          .slice(0, 80) || 'GIF'
+        item.title.replace(unsafeFilenameChars, '').trim().slice(0, 80) || 'GIF'
       return { name: name + '.' + type, url }
     } catch (err) {
       if (action === 'preview') return null

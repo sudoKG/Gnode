@@ -197,7 +197,12 @@ test('Android and desktop join voice and DM calls and exchange ephemeral signals
     await assert.rejects(
       phone.run({ op: 'signal', key, room, to: desktop.me, value }),
     )
-    assert.equal(state.messages.length, 0)
+    // Signaling stays ephemeral. Both calls leave only the original join notice.
+    assert.equal(state.messages.length, 1)
+    assert.equal(state.messages[0].join, true)
+    assert.equal(state.messages[0].id, desktop.meta.welcomes[0].id)
+    assert.equal(state.messages[0].author, desktop.me)
+    assert.equal(phone.clients.get(key).messages.size, 0)
   }
 })
 

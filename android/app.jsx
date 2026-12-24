@@ -1,4 +1,5 @@
 import { playTone } from '../ui/tones'
+import { JoinNotice } from '../ui/join-notice'
 import { useHistory } from '../ui/use-history'
 import { mentioned } from '../core/roles.cjs'
 import { EmojiPicker, insertEmoji } from '../ui/emoji'
@@ -338,6 +339,10 @@ function App() {
   const dmTitle = (id) => dmName(s.inbox, id, me)
   const selectedChannel = channels.find((x) => x.id === room)
   const members = Object.fromEntries(people.map((p) => [p.id, p]))
+  const authorActions = (id) =>
+    members[id]
+      ? memberMenu.trigger(id, () => showProfile(id))
+      : { disabled: true }
   const mentionContext = {
     groupMentions: s.groupMentions,
     members,
@@ -454,7 +459,12 @@ function App() {
               : pool.syncing
                 ? 'Synchronizing…'
                 : 'Connected'
+  const loadOlder = () => doIt(s.more ? 'more' : 'earlier', { room })
   const [scroller, bottom] = useHistory({
+    loadOlder:
+      s.more || (s.earlier?.more && !s.earlier.loading && !s.earlier.retry)
+        ? loadOlder
+        : null,
     request: ask,
     me,
     network: key,
@@ -846,6 +856,7 @@ function App() {
             roles,
             groupMentions: s.groupMentions,
             channels: s.allChannels,
+            welcomeRoom: s.welcomeRoom,
             members,
             listed: s.listed,
             internet: s.publicDhtEnabled,
@@ -1606,9 +1617,17 @@ function App() {
           ) : (
             <>
               <section key={current} ref={scroller}>
-                {s.more && messages.length < 500 ? (
-                  <button className="plain" onClick={() => doIt('more')}>
-                    Earlier messages
+                {s.more || s.earlier?.more ? (
+                  <button
+                    className="plain"
+                    disabled={s.earlier?.loading}
+                    onClick={loadOlder}
+                  >
+                    {s.earlier?.loading
+                      ? 'Loading earlier messages…'
+                      : s.earlier?.retry
+                        ? 'Retry earlier messages'
+                        : 'Earlier messages'}
                   </button>
                 ) : selectedChannel?.welcome ? (
                   <ChannelWelcome
@@ -1629,144 +1648,174 @@ function App() {
                     </p>
                   </div>
                 )}
-                {messages.map((m) => (
-                  <article
-                    key={m.id}
-                    data-message-id={m.id}
-                    data-mentioned={mentioned(m, me)}
-                    onContextMenu={(e) => {
-                      if (m.pending && !m.text) return
-                      e.preventDefault()
-                      setMessageId(m.id)
-                      P('message')
-                    }}
-                  >
-                    <button
-                      className="authorPhoto"
-                      aria-label={'Profile of ' + who(m.author)}
-                      disabled={!person(m.author)}
-                      onClick={() => showProfile(m.author)}
+                {messages.map((m) =>
+                  m.join ? (
+                    <JoinNotice
+                      key={m.id}
+                      row={m}
+                      name={who(m.author)}
+                      actions={authorActions(m.author)}
+                      canGreet={
+                        connected &&
+                        !readOnly &&
+                        m.author !== me &&
+                        !(localMember?.until > Date.now())
+                      }
+                      notify={notify}
+                      send={({ text, reply, file }) =>
+                        ask('post', {
+                          key,
+                          room,
+                          text,
+                          reply,
+                          value: file.name.slice(0, -4),
+                          action: 'welcome',
+                        })
+                      }
+                    />
+                  ) : (
+                    <article
+                      key={m.id}
+                      data-message-id={m.id}
+                      data-mentioned={mentioned(m, me)}
+                      onContextMenu={(e) => {
+                        if (m.pending && !m.text) return
+                        e.preventDefault()
+                        setMessageId(m.id)
+                        P('message')
+                      }}
                     >
-                      <Avatar
-                        person={person(m.author)}
-                        name={who(m.author)}
-                        online={false}
-                      />
-                    </button>
-                    <div className="grow">
-                      {editing !== m.id && (!m.pending || m.text) && (
-                        <button
-                          className="messageOptions"
-                          aria-label="Message actions"
-                          onClick={() => {
-                            setMessageId(m.id)
-                            P('message')
-                          }}
-                        >
-                          <Ellipsis />
-                        </button>
-                      )}
-                      <b
-                        style={{
-                          color: dm
-                            ? m.roleColor
-                            : roleColor(roles, person(m.author)),
-                        }}
+                      <button
+                        className="authorPhoto"
+                        aria-label={'Profile of ' + who(m.author)}
+                        {...authorActions(m.author)}
                       >
-                        {who(m.author)}
-                      </b>
-                      {m.author === me && <em>You</em>}
-                      <MessageStatus
-                        mobile
-                        dm={dm}
-                        message={m}
-                        own={m.author === me}
-                        label={clock(m.time)}
-                      />
-                      {m.reply && (
-                        <small className="quoted">
-                          <Reply />
-                          {summary(messages.find((x) => x.id === m.reply))}
-                        </small>
-                      )}
-                      {editing === m.id && m.author === me ? (
-                        <InlineEdit
-                          message={m}
-                          context={mentionContext}
-                          save={(body) =>
-                            ask('edit', {
-                              key: m.source || key,
-                              room,
-                              uid: m.id,
-                              ...body,
-                            })
-                          }
-                          close={() =>
-                            setEditing((id) => (id === m.id ? null : id))
-                          }
+                        <Avatar
+                          person={person(m.author)}
+                          name={who(m.author)}
+                          online={false}
                         />
-                      ) : (
-                        <div className="copy">
-                          <MentionText
-                            message={m}
-                            roles={roles}
-                            members={members}
-                            me={me}
-                            showProfile={showProfile}
-                          />
-                          {m.edited && <time>edited</time>}
-                        </div>
-                      )}
-                      {m.recording ? (
-                        <VoiceMessage
-                          network={m.source || key}
-                          room={room}
-                          id={m.id}
-                        />
-                      ) : m.image ? (
-                        <GifImage
-                          request={ask}
-                          id={m.id}
-                          network={m.source || key}
-                          room={room}
-                          title={m.file}
-                        />
-                      ) : (
-                        m.file && <small>Attachment · {m.file}</small>
-                      )}
-                      <PollResults
-                        message={m}
-                        me={me}
-                        vote={(index) => act('vote', m, { index })}
-                      />
-                      {Object.entries(m.reactions || {}).map(
-                        ([emoji, ids]) =>
-                          ids.length > 0 && (
-                            <button
-                              className="reaction"
-                              key={emoji}
-                              aria-pressed={ids.includes(me)}
-                              onClick={() =>
-                                act('reaction', m, { text: emoji })
-                              }
-                            >
-                              {emoji} {ids.length}
-                            </button>
-                          ),
-                      )}
-                      {m.failed && (
+                      </button>
+                      <div className="grow">
+                        {editing !== m.id && (!m.pending || m.text) && (
+                          <button
+                            className="messageOptions"
+                            aria-label="Message actions"
+                            onClick={() => {
+                              setMessageId(m.id)
+                              P('message')
+                            }}
+                          >
+                            <Ellipsis />
+                          </button>
+                        )}
                         <button
-                          className="plain danger"
-                          onClick={() =>
-                            doIt('retry', { key: m.source || key, uid: m.id })
-                          }
+                          className="authorName"
+                          {...authorActions(m.author)}
                         >
-                          {m.failed} · Retry
+                          <b
+                            style={{
+                              color: dm
+                                ? m.roleColor
+                                : roleColor(roles, person(m.author)),
+                            }}
+                          >
+                            {who(m.author)}
+                          </b>
                         </button>
-                      )}
-                    </div>
-                  </article>
-                ))}
+                        {m.author === me && <em>You</em>}
+                        <MessageStatus
+                          mobile
+                          dm={dm}
+                          message={m}
+                          own={m.author === me}
+                          label={clock(m.time)}
+                        />
+                        {m.reply && (
+                          <small className="quoted">
+                            <Reply />
+                            {summary(messages.find((x) => x.id === m.reply))}
+                          </small>
+                        )}
+                        {editing === m.id && m.author === me ? (
+                          <InlineEdit
+                            message={m}
+                            context={mentionContext}
+                            save={(body) =>
+                              ask('edit', {
+                                key: m.source || key,
+                                room,
+                                uid: m.id,
+                                ...body,
+                              })
+                            }
+                            close={() =>
+                              setEditing((id) => (id === m.id ? null : id))
+                            }
+                          />
+                        ) : (
+                          <div className="copy">
+                            <MentionText
+                              message={m}
+                              roles={roles}
+                              members={members}
+                              me={me}
+                              showProfile={showProfile}
+                            />
+                            {m.edited && <time>edited</time>}
+                          </div>
+                        )}
+                        {m.recording ? (
+                          <VoiceMessage
+                            network={m.source || key}
+                            room={room}
+                            id={m.id}
+                          />
+                        ) : m.image ? (
+                          <GifImage
+                            request={ask}
+                            id={m.id}
+                            network={m.source || key}
+                            room={room}
+                            title={m.file}
+                          />
+                        ) : (
+                          m.file && <small>Attachment · {m.file}</small>
+                        )}
+                        <PollResults
+                          message={m}
+                          me={me}
+                          vote={(index) => act('vote', m, { index })}
+                        />
+                        {Object.entries(m.reactions || {}).map(
+                          ([emoji, ids]) =>
+                            ids.length > 0 && (
+                              <button
+                                className="reaction"
+                                key={emoji}
+                                aria-pressed={ids.includes(me)}
+                                onClick={() =>
+                                  act('reaction', m, { text: emoji })
+                                }
+                              >
+                                {emoji} {ids.length}
+                              </button>
+                            ),
+                        )}
+                        {m.failed && (
+                          <button
+                            className="plain danger"
+                            onClick={() =>
+                              doIt('retry', { key: m.source || key, uid: m.id })
+                            }
+                          >
+                            {m.failed} · Retry
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ),
+                )}
               </section>
               {gif && (
                 <div className="replying">

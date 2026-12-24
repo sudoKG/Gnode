@@ -656,6 +656,7 @@ function App() {
                       open,
                       ask,
                       dm,
+                      memberMenu,
                       filters: { pins, q },
                     }}
                   />

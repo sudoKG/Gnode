@@ -13,7 +13,8 @@ const updates = require('../core/updates.cjs').updateChecker('android')
 const Linking = require('../core/link.cjs')
 
 class Peer {
-  constructor(db, send, autoCommunity = false) {
+  constructor(db, send, autoCommunity = false, greetings = {}) {
+    this.greetings = greetings
     this.autoCommunity = autoCommunity
     this.vault = db
     this.send = send
@@ -225,7 +226,7 @@ class Peer {
       const rows = dm
         ? direct.history(this.clients, room)
         : [
-            ...c.messages.values(),
+            ...c.timeline(active),
             ...c
               .outbox()
               .filter((x) => x.kind === 'message' && !c.messages.has(x.id)),
@@ -261,6 +262,7 @@ class Peer {
         roles: m?.roles || {},
         groupMentions: m?.groupMentions,
         allChannels: m?.channels || [],
+        welcomeRoom: m?.welcomeRoom,
         adminData:
           m && !m.standby && admin(m, c.me)
             ? { audit: m.audit, bans: m.bans, invites: m.invites }
@@ -295,8 +297,13 @@ class Peer {
         people,
         anchor,
         more: rows.length > this.limit,
+        earlier:
+          !dm && active && rows.length <= this.limit
+            ? c.history(active)
+            : undefined,
         messages: rows.slice(-this.limit).map((x) => ({
           id: x.id,
+          join: x.join,
           source: x.source,
           sourceName: x.sourceName,
           roleColor: x.roleColor,
@@ -492,6 +499,7 @@ class Peer {
           compact: !!settings.compact,
           reduced: !!settings.reduced,
           raw: !!settings.raw,
+          voiceSounds: settings.voiceSounds !== false,
           facing: opt('facing', ['user', 'environment']),
           width: opt('width', ['640', '320', '1280']),
           ice,
@@ -680,8 +688,15 @@ class Peer {
         if (op === 'signal') return c.signal(room, to, value)
         if (op === 'media') return c.media.start(room, to, localIce)
         if (op === 'select') this.select(key, room)
-        else if (op === 'more') this.limit = Math.min(500, this.limit + 80)
-        else if (op === 'reach') {
+        else if (op === 'more') this.limit += 80
+        else if (op === 'earlier') {
+          check(
+            key === this.selected.key ||
+              key === this.clients.values().next().value?.key,
+          )
+          c.history(room, true)
+          this.limit += 25
+        } else if (op === 'reach') {
           const h = this.hosts.get(key)
           check(h, 'Resume this Network before changing Internet access')
           await h.configureInternet(on === true, bridge?.trim())
@@ -705,16 +720,30 @@ class Peer {
             this.hosts.delete(key)
           }
         } else if (op === 'post') {
-          if (value)
+          const welcome = action === 'welcome'
+          if (welcome)
+            check(
+              c.meta?.welcomes?.some(
+                (x) => x.id === reply && x.room === room,
+              ) &&
+                typeof value === 'string' &&
+                Object.hasOwn(this.greetings, value),
+              'Welcome message unavailable',
+            )
+          else if (value)
             check(this.gifDraft?.token === value, 'Choose the GIF again')
-          const file = value ? this.gifDraft.file : undefined
+          const file = welcome
+            ? { name: value + '.gif', url: this.greetings[value] }
+            : value
+              ? this.gifDraft.file
+              : undefined
           check(
             typeof text === 'string' &&
               (text.trim() || file) &&
               text.length <= 8000,
             'Write up to 8000 characters',
           )
-          if (reply)
+          if (reply && !welcome)
             check(
               c.messages.get(reply)?.room === room ||
                 (room.startsWith('dm:') &&
@@ -741,7 +770,7 @@ class Peer {
               'Choose 2 to 10 different answers',
             )
           c.post(room, { text: text.trim(), mentions, reply, file, poll })
-          if (file) this.gifDraft = null
+          if (file && !welcome) this.gifDraft = null
         } else if (['edit', 'delete', 'reaction', 'vote'].includes(op)) {
           const item = c.messages.get(uid)
           check(item && item.room === room, 'Original message unavailable')

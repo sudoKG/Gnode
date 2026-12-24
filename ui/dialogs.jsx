@@ -61,7 +61,12 @@ export function Dialogs({
     type === 'create' && data?.privateDM
       ? { hosting: 'community', name: 'Private chat' }
       : type === 'settings'
-        ? { checkUpdates: true, ...prefs, ...s.profile }
+        ? {
+            checkUpdates: true,
+            ...prefs,
+            ...s.profile,
+            voiceSounds: prefs.voiceSounds !== false,
+          }
         : type === 'channel'
           ? data || { type: 'text' }
           : type === 'join'
@@ -589,6 +594,7 @@ export function Dialogs({
                 )}
               </div>
             ))}
+            {check('voiceSounds', 'Voice join and leave sounds')}
             {check('ptt', 'Push to talk · right Ctrl while focused')}
             {check('raw', 'Disable noise, echo and gain processing')}
             <div className="cols">

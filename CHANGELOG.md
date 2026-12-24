@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.14 | Android startup fix, channel history and welcomes
+
+- **Android startup fix.** Gnode could close at “Opening your local profile” on both fresh installs and upgrades. If you cannot open the app, download the APK below and install it over your current version. Uninstalling or clearing app data removes your local identity and history.
+- **Catch up when you join.** Read up to 25 recent text posts in a channel, then scroll up for earlier pages. This needs an updated primary host and an online member with the posts. Text and captions shared in open channels from this version onward can be read by future members. Older posts, restricted channels, DMs and attachment files are excluded.
+- **Welcome new members.** Join notices appear in #general by default. Owners and admins can pick another open text channel or turn notices off in **Network settings → Overview**. Choose **Say hi** to reply with an animated Kitten, Chick or Sprout.
+- **Member actions in chat.** Right-click a name or avatar in a message, or press and hold on Android, to open the same profile, conversation, friend and moderation options as the member list.
+- **Voice sounds.** Hear distinct sounds when you enter or leave a call, and quieter sounds when others join or leave your call. Deafen silences them. Disable them in **Settings → Voice** or **Voice & video** on Android.
+
 ## 0.4.13 | Member menus and browser access
 
 - Right-click a member in the member list or a voice channel. On Android, press and hold. Open a profile, start a DM or manage a friend request. Owners and administrators can time out, kick and ban eligible members. Kick and ban ask for confirmation.

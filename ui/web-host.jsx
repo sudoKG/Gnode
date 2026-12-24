@@ -35,6 +35,7 @@ function snapshot(s) {
     'friends',
     'messageTone',
     'mentionTone',
+    'voiceSounds',
   ])
     publicPrefs[key] = prefs[key]
   return { me, profile, networks, inbox, version, lastDM, prefs: publicPrefs }
@@ -84,6 +85,7 @@ function approve() {
   }
   const allowed = [
     'messages',
+    'earlier',
     'send',
     'gif',
     'signal',
@@ -127,6 +129,7 @@ function approve() {
             'friends',
             'messageTone',
             'mentionTone',
+            'voiceSounds',
           ])
             if (Object.hasOwn(args, k)) next[k] = args[k]
           args = next

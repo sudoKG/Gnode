@@ -166,6 +166,23 @@ async function test() {
   await b.getByLabel('Invite link').fill(link)
   await click(b, 'Join Network')
   await b.getByText('Welcome to #general').waitFor()
+  await a.locator('.joinNotice').getByText('Sky', { exact: true }).waitFor()
+  await click(a, 'Say hi')
+  assert.equal(await a.locator('.joinChoices button').count(), 3)
+  await click(a, 'Send Kitten welcome GIF')
+  await b
+    .locator('article .md')
+    .getByText('Welcome, Sky!', { exact: true })
+    .waitFor()
+  await b.waitForFunction(() =>
+    Array.from(document.querySelectorAll('article img')).some(
+      (img) =>
+        img.src.startsWith('data:image/gif;') && img.naturalWidth === 192,
+    ),
+  )
+  console.log(
+    'PASS default join notification and animated Kitten reply delivered to newcomer',
+  )
   const memberAction = (p, name) =>
     p.getByRole('menuitem', { name, exact: true })
   const rightClickMember = (p, name, selector = '.members') =>
@@ -200,12 +217,22 @@ async function test() {
   )
   await rightClickMember(a, 'Sky')
   await memberAction(a, 'Remove friend').waitFor()
+  const skyActions = await a.getByRole('menuitem').allTextContents()
   await a.keyboard.press('Escape')
   await a.locator('dialog.memberActions').waitFor({ state: 'detached' })
   console.log(
     'PASS private member actions, friend requests, moderation visibility and ban cancellation',
   )
   await a.locator('.networkTitle').click()
+  const joinSwitch = a.getByRole('switch', { name: 'Join notifications' })
+  assert(await joinSwitch.isChecked())
+  await joinSwitch.click()
+  assert.equal(await a.locator('.nsWelcome select').count(), 0)
+  await joinSwitch.click()
+  assert.equal(
+    await a.locator('.nsWelcome select option:checked').textContent(),
+    '#general',
+  )
   await a.locator('.photoPicker input').setInputFiles('dist/icon.png')
   await a.locator('.photoPicker img').waitFor()
   await a.screenshot({ path: 'test-output/overview.png' })
@@ -298,7 +325,19 @@ async function test() {
     clipboard.writeText = (text) => globalThis.copies.push(text)
   })
   const received = a.locator('article').filter({ hasText: 'Hi River!' })
-  await received.click({ button: 'right' })
+  for (const target of ['.by button', '.portrait .avatar']) {
+    await received.locator(target).click({ button: 'right' })
+    await memberAction(a, 'Message').waitFor()
+    assert.deepEqual(
+      await a.getByRole('menuitem').allTextContents(),
+      skyActions,
+    )
+    assert.equal(await a.locator('article .options').count(), 0)
+    await a.keyboard.press('Escape')
+    await a.locator('dialog.memberActions').waitFor({ state: 'detached' })
+  }
+  console.log('PASS chat name and avatar match the sidebar member menu')
+  await received.locator('.md').click({ button: 'right' })
   await click(received.locator('.options'), 'Copy text')
   await received.locator('.options').waitFor({ state: 'detached' })
   await received.hover()
@@ -523,8 +562,49 @@ async function test() {
   await click(a, 'Confirm')
   await b.getByText('workshop', { exact: true }).waitFor({ state: 'hidden' })
   console.log('PASS channel creation, rename and delete')
+  // Confirm actual WAV playback inside the guest, including the selected
+  // volume for self versus peers. Only observe the two short call clips.
+  for (const page of [a, b])
+    await page.evaluate(() => {
+      window.voiceSounds = []
+      const play = HTMLAudioElement.prototype.play
+      HTMLAudioElement.prototype.play = function () {
+        if (this.src.startsWith('data:audio/')) {
+          this.addEventListener(
+            'playing',
+            () => {
+              const ms = Math.round(this.duration * 1000)
+              const cue = ms === 380 ? 'join' : ms === 312 ? 'leave' : null
+              if (cue)
+                window.voiceSounds.push([
+                  cue,
+                  Math.round(this.volume * 100) / 100,
+                ])
+            },
+            { once: true },
+          )
+          this.addEventListener(
+            'error',
+            () => {
+              window.voiceSounds.push(['error', this.error?.message])
+            },
+            { once: true },
+          )
+        }
+        return play.call(this)
+      }
+    })
+  const waitForSounds = async (page, count) => {
+    await page.waitForFunction((n) => window.voiceSounds.length >= n, count)
+    const sounds = await page.evaluate(() => window.voiceSounds)
+    assert.equal(sounds.find(([name]) => name === 'error')?.[1], undefined)
+  }
   await click(a, 'Lounge')
+  await waitForSounds(a, 1)
+  assert.deepEqual(await b.evaluate(() => window.voiceSounds), [])
   await click(b, 'Lounge')
+  await waitForSounds(a, 2)
+  await waitForSounds(b, 1)
   await Promise.all(
     [a, b].map((p) =>
       p.waitForFunction(
@@ -575,7 +655,23 @@ async function test() {
   )
   console.log('PASS receiving screen video')
   await click(b, 'Disconnect')
+  await waitForSounds(b, 2)
+  await waitForSounds(a, 3)
   await click(a, 'Disconnect')
+  await waitForSounds(a, 4)
+  assert.deepEqual(await a.evaluate(() => window.voiceSounds), [
+    ['join', 1],
+    ['join', 0.72],
+    ['leave', 0.72],
+    ['leave', 1],
+  ])
+  assert.deepEqual(await b.evaluate(() => window.voiceSounds), [
+    ['join', 1],
+    ['leave', 1],
+  ])
+  console.log(
+    'PASS actual voice join and leave WAV playback for local and remote members only',
+  )
   await apps[1].close()
   const restart = await launch('Sky')
   await restart.getByText('Hello from River').waitFor()

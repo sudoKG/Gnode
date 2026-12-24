@@ -22,6 +22,55 @@ dialog.networkModal {
   text-align: left;
   font-size: 14px;
 }
+.networkSettings .nsWelcome {
+  padding: 15px;
+  display: grid;
+  gap: 13px;
+}
+.networkSettings .nsWelcome .nsWelcomeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+}
+.nsWelcomeRow small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.networkSettings .nsWelcomeRow input[role='switch'] {
+  appearance: none;
+  display: block;
+  position: relative;
+  flex: none;
+  cursor: pointer;
+  width: 42px;
+  height: 24px;
+  border-radius: 99px;
+  border: 0;
+  margin: 0;
+  padding: 3px;
+  background: #687487;
+}
+.networkSettings .nsWelcomeRow input[role='switch']::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+.networkSettings .nsWelcomeRow input[role='switch']:checked {
+  background: var(--accent, var(--cyan));
+}
+.networkSettings .nsWelcomeRow input[role='switch']:checked::before {
+  transform: translateX(18px);
+  background: #0c2536;
+}
 .nsSide {
   background: var(--nsPane);
   padding: 18px 12px;

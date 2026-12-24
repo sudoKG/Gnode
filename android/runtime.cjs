@@ -23,6 +23,7 @@ async function start() {
         new Store(path.join(process.argv[2], 'vault'), secret),
         send,
         true,
+        require('../ui/greetings.cjs'),
       )
       await peer.start()
       continue

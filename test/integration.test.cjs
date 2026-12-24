@@ -46,6 +46,132 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('join notices default to general, respect channel choices, and skip extra devices', async (t) => {
+  const { owner, h, client } = await setup(t)
+  const a = client(owner)
+  await wait(() => a.status === 'Connected')
+  const general = h.m.channels[0].id
+  assert.equal(a.meta.welcomeRoom, general)
+  assert.deepEqual(a.meta.welcomes, [])
+  const b = client()
+  await wait(() => b.status === 'Connected' && a.meta.welcomes.length === 1)
+  assert.equal(a.meta.welcomes[0].room, general)
+  const linked = client(b.seed)
+  await wait(() => linked.status === 'Connected')
+  assert.equal(h.m.welcomes.length, 1)
+  assert.equal(linked.timeline(general).length, 1)
+  const settings = (welcomeRoom) => ({ photo: '', welcomeRoom })
+  await assert.rejects(b.request('networkPhoto', settings('')))
+  await assert.rejects(a.request('networkPhoto', settings(h.m.channels[1].id)))
+  const lobby = await a.request('channel', {
+    channel: { name: 'lobby', type: 'text' },
+  })
+  await a.request('networkPhoto', settings(lobby))
+  const c = client()
+  await wait(() => c.status === 'Connected')
+  assert.equal(c.meta.welcomes.length, 1)
+  assert.equal(c.meta.welcomes[0].room, lobby)
+  assert.equal(c.meta.welcomes[0].user, c.me)
+  await a.request('networkPhoto', settings(''))
+  const d = client()
+  await wait(() => d.status === 'Connected')
+  assert.equal(h.m.welcomes.length, 2)
+  assert.equal(d.meta.welcomes.length, 0)
+  await a.request('networkPhoto', settings(lobby))
+  await a.request('channel', {
+    id: lobby,
+    channel: { name: 'lobby', type: 'text', private: true },
+  })
+  assert.equal(h.m.welcomeRoom, '')
+  assert.equal(h.m.welcomes.length, 1)
+  await assert.rejects(a.request('networkPhoto', settings(lobby)))
+})
+
+test('new members page signed channel text without replaying notifications or private history', async (t) => {
+  const { owner, h, client } = await setup(t)
+  const a = client(owner),
+    b = client()
+  await wait(
+    () =>
+      a.meta?.members[b.me] &&
+      b.meta?.members[a.me] &&
+      b.status === 'Connected',
+  )
+  const room = h.m.channels[0].id
+  const locked = await a.request('channel', {
+    channel: { name: 'Staff', type: 'text', private: true },
+  })
+  await wait(() => a.meta.channels.some((x) => x.id === locked))
+  const privateId = a.post(locked, { text: 'staff secret' })
+  const dm = 'dm:' + [a.me, b.me].sort().join(',')
+  const directId = a.post(dm, { text: 'personal' })
+  const old = seal(owner, h.key, room, 'message', '', [a.me, b.me], {
+    text: 'legacy',
+  })
+  await a.request('post', { event: old })
+  const deleted = a.post(room, { text: 'removed' })
+  const first = a.post(room, { text: 'first draft' })
+  await wait(() => a.messages.has(first))
+  a.post(room, {}, 'delete', deleted)
+  a.post(room, { text: 'corrected' }, 'edit', first)
+  const ids = []
+  for (let n = 0; n < 26; n++) ids.push(b.post(room, { text: 'line ' + n }))
+  const attachment = b.post(room, {
+    text: 'caption',
+    file: { name: 'photo.png', url: 'data:image/png;base64,YQ==' },
+  })
+  await wait(
+    () =>
+      a.messages.has(attachment) &&
+      a.messages.get(first)?.edited &&
+      !a.messages.has(deleted),
+  )
+  const newcomer = client()
+  let alerts = 0
+  newcomer.on('message', () => alerts++)
+  await wait(() => newcomer.status === 'Connected')
+  assert.equal(newcomer.history(dm), undefined)
+  await assert.rejects(newcomer.request('history', { room: locked }))
+  await assert.rejects(newcomer.request('history', { room: dm }))
+  const cursor = newcomer.after
+  newcomer.history(room)
+  await wait(() => !newcomer.pages.get(room).loading)
+  assert.equal(newcomer.messages.size, 25)
+  assert.equal(newcomer.messages.get(attachment).file, undefined)
+  assert.equal(newcomer.messages.get(attachment).text, 'caption')
+  assert.equal(newcomer.pages.get(room).more, true)
+  assert(!newcomer.messages.has(first))
+  newcomer.history(room, true)
+  await wait(() => !newcomer.pages.get(room).loading)
+  assert.equal(newcomer.pages.get(room).more, false)
+  assert.deepEqual([...newcomer.messages.keys()], [first, ...ids, attachment])
+  assert.equal(newcomer.messages.get(first).text, 'corrected')
+  for (const id of [privateId, directId, old.data.uid, deleted])
+    assert(!newcomer.messages.has(id))
+  assert.equal(newcomer.after, cursor)
+  assert.equal(alerts, 0)
+  assert(!h.db.event(h.scope, first).event.data.boxes[newcomer.me])
+  assert(
+    !JSON.stringify(h.historyIndex.get(room).byId.get(first)).includes(
+      'corrected',
+    ),
+  )
+  newcomer.post(room, { active: true, text: '+' }, 'reaction', first)
+  await wait(() => a.messages.get(first).reactions['+']?.includes(newcomer.me))
+  a.post(room, { text: 'latest' }, 'edit', first)
+  await wait(() => newcomer.messages.get(first)?.text === 'latest')
+  a.post(room, {}, 'delete', first)
+  await wait(() => !newcomer.messages.has(first))
+  await a.request('channel', {
+    id: locked,
+    channel: { name: 'Open', type: 'text', private: false },
+  })
+  await wait(() => newcomer.meta.channels.some((x) => x.id === locked))
+  assert.deepEqual(await newcomer.request('history', { room: locked }), {
+    entries: [],
+  })
+})
+
 test('mentions remain private, use recipient IDs and are replaced on edit', async (t) => {
   const { owner, client, h } = await setup(t)
   const a = client(owner),

@@ -1,4 +1,4 @@
-# Release boundaries • 0.4.13
+# Release boundaries • 0.4.14
 
 This is a functional test release. It does not meet the production or full feature-parity criteria in the original brief. The inventory in FEATURE_PARITY.md lists individual gaps. A tested subset does not establish production security, uptime or scale.
 

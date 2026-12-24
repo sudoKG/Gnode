@@ -3,6 +3,7 @@ const { id, token, check, verify, seal, open, encode } = require('./crypto.cjs')
 const { allowedPacket } = require('./hosting.cjs')
 const { read, send, dial, dht } = require('./transport.cjs')
 const Pool = require('./pool.cjs')
+const recent = require('./recent.cjs')
 const { Media } = require('./media.cjs')
 const { audience } = require('./rules.cjs')
 const accounts = require('./accounts.cjs')
@@ -114,6 +115,7 @@ class Client extends EventEmitter {
     this.status = 'Offline'
     this.after = 0
     this.messages = new Map()
+    this.pages = new Map()
     // Keep references to DMs so refreshing the inbox never scans channel history.
     this.directRooms = new Map()
     this.calls = new Map()
@@ -182,6 +184,7 @@ class Client extends EventEmitter {
       authenticated = true
       send(s, {
         op: 'hello',
+        history: !host,
         rid: token(),
         ...(host ? {} : this.profileData()),
         code: host ? undefined : this.route.code,
@@ -244,6 +247,7 @@ class Client extends EventEmitter {
           verified = true
           this.emit('change')
         } else if (!verified) return s.destroy()
+        else if (!host && r.shareHistory) recent.share(this, r.shareHistory)
         else if (r.browse) this.emit('browse', r.browse)
         else if (r.media) this.media.receive(r)
         else if (r.copy) this.pool.receive(r.copy, host)
@@ -349,6 +353,7 @@ class Client extends EventEmitter {
           reactions: {},
           votes: {},
         }
+        recent.remember(m, item, body)
         this.messages.set(d.uid, m)
         if (d.room.startsWith('dm:')) {
           let thread = this.directRooms.get(d.room)
@@ -373,6 +378,7 @@ class Client extends EventEmitter {
           msg.text = edited.text
           msg.mentions = edited.mentions
           msg.edited = true
+          recent.remember(msg, item, body)
         }
         if (
           d.kind === 'delete' &&
@@ -416,6 +422,32 @@ class Client extends EventEmitter {
     } catch {
       this.emit('warning', 'Unreadable event')
     }
+  }
+  // Only the signed Network state can add these rows. Chat payloads
+  // cannot impersonate a join or trigger a new-message notification.
+  timeline(room) {
+    const messages = [...this.messages.values()].filter((x) => x.room === room)
+    const welcomes = (this.meta?.welcomes || []).filter(
+      (x) => x.room === room && this.meta.members[x.user],
+    )
+    for (const x of welcomes) {
+      const name = this.meta.members[x.user].name
+      const row = {
+        id: x.id,
+        room,
+        author: x.user,
+        time: x.time,
+        join: true,
+        text: 'Welcome, ' + name + '!',
+      }
+      const index = messages.findIndex((m) => m.time > x.time)
+      if (index === -1) messages.push(row)
+      else messages.splice(index, 0, row)
+    }
+    return messages
+  }
+  history(room, older = false) {
+    return recent.page(this, room, older)
   }
   request(op, args = {}) {
     if (op === 'voice' && !args.room) this.media.prune(true)
@@ -467,7 +499,22 @@ class Client extends EventEmitter {
       })
       body = { ...body, mentions }
     }
-    const event = seal(this.seed, this.key, room, kind, ref, users, body)
+    const shareText =
+      (kind === 'message' || kind === 'edit') &&
+      recent.publicChat(this.meta, room) &&
+      typeof body?.text === 'string' &&
+      !!body.text.trim() &&
+      body.text.length <= 8000
+    const event = seal(
+      this.seed,
+      this.key,
+      room,
+      kind,
+      ref,
+      users,
+      body,
+      shareText,
+    )
     check(event.data.body.length < 8200000, 'Attachment too large')
     this.pending.push({ event })
     this.savePending()

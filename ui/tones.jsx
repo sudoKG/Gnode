@@ -4,6 +4,25 @@ import orbit from '../assets/tones/orbit.wav'
 import pixel from '../assets/tones/pixel.wav'
 import prism from '../assets/tones/prism.wav'
 import sprout from '../assets/tones/sprout.wav'
+import join from '../assets/tones/voice-join.wav'
+import leave from '../assets/tones/voice-leave.wav'
+
+// esbuild can label WAV data URLs audio/wave, which Chromium rejects.
+function wav(clip) {
+  return new Audio(clip.replace(/^data:audio\/wave;/, 'data:audio/wav;'))
+}
+
+// Call cues use the call's speaker and don't compete with the message cooldown.
+export async function playVoiceCue(kind, output, self) {
+  const sound = wav(kind === 'join' ? join : leave)
+  sound.volume = self ? 1 : 0.72
+  try {
+    if (output && sound.setSinkId) await sound.setSinkId(output)
+    await sound.play()
+  } catch {
+    // A missing device or blocked autoplay must not interrupt a call.
+  }
+}
 const clips = { bubble, orbit, sprout, pixel, prism }
 let player,
   last = 0
@@ -13,7 +32,7 @@ export function playTone(name, preview = false) {
   player?.pause()
   if (!Object.hasOwn(clips, name)) return
   last = now
-  player = new Audio(clips[name])
+  player = wav(clips[name])
   player.play().catch(() => {})
 }
 export function Tones({ value, change }) {

@@ -1,3 +1,4 @@
+import { JoinNotice } from './join-notice'
 import { useHistory } from './use-history'
 import { useState, useEffect, useRef } from 'react'
 import { MessageStatus } from './direct'
@@ -171,11 +172,12 @@ export function Chat({
   ask,
   dm,
   dmWritable,
+  memberMenu,
 }) {
   const { me, prefs } = s,
     { meta: m, key } = net,
     scope = dm ? room : key + room
-  const [{ items, total, anchor, resultView }, set] = useState({
+  const [{ items, total, anchor, resultView, earlier }, set] = useState({
       items: [],
       total: 0,
     }),
@@ -196,6 +198,9 @@ export function Chat({
     rec = useRef(),
     last = useRef(0),
     timer = useRef()
+  useEffect(() => {
+    if (memberMenu.at) P(null)
+  }, [memberMenu.at])
   const { text } = draft
   const channel = m.channels.find((c) => c.id === room)
   const mentionContext = { ...m, room, channel, me, blocked: prefs.blocked }
@@ -209,7 +214,20 @@ export function Chat({
   const q = filters.q,
     pins = filters.pins
   const view = q || pins || thread ? JSON.stringify([q, pins, thread]) : ''
+  const hasLocal = total > items.length
+  const loadOlder = () => {
+    if (hasLocal) L(limit + 80)
+    else if (earlier?.more && !earlier.loading) {
+      L(limit + 25)
+      api('earlier', { key, room }).catch((e) => notice(e.message))
+    }
+  }
   const [box, bottom] = useHistory({
+    loadOlder:
+      !view &&
+      (hasLocal || (earlier?.more && !earlier.loading && !earlier.retry))
+        ? loadOlder
+        : null,
     request: api,
     me,
     network: key,
@@ -354,9 +372,17 @@ export function Chat({
           if (!e.target.closest('button')) P(null)
         }}
       >
-        {total > items.length && (
-          <button className="link" onClick={() => L(limit + 80)}>
-            Load earlier messages
+        {(hasLocal || earlier?.more) && (
+          <button
+            className="link"
+            disabled={earlier?.loading}
+            onClick={loadOlder}
+          >
+            {earlier?.loading
+              ? 'Loading earlier messages…'
+              : earlier?.retry
+                ? 'Retry earlier messages'
+                : 'Load earlier messages'}
           </button>
         )}
         {q || pins ? (
@@ -364,7 +390,8 @@ export function Chat({
             {total} {pins ? 'pinned' : 'matching'} messages
           </div>
         ) : (
-          total <= items.length &&
+          !hasLocal &&
+          !earlier?.more &&
           (channel?.welcome && !dm ? (
             <ChannelWelcome channel={channel} photo={m.photo} name={m.name} />
           ) : (
@@ -399,6 +426,27 @@ export function Chat({
           const a = origin?.members[x.author] || m.members[x.author],
             own = x.author === me,
             orig = items.find((z) => z.id === x.reply)
+          const profile = () => open('person', x.author)
+          const authorActions = m.members[x.author]
+            ? memberMenu.trigger(x.author, profile)
+            : { onClick: profile }
+          if (x.join)
+            return (
+              <JoinNotice
+                key={x.id}
+                row={x}
+                name={author(x)}
+                actions={authorActions}
+                canGreet={
+                  writable &&
+                  !own &&
+                  net.status === 'Connected' &&
+                  !(m.members[me]?.until > Date.now())
+                }
+                send={(body) => send(body, 'message')}
+                notify={notice}
+              />
+            )
           const date = new Date(x.time)
           return (
             <div
@@ -427,7 +475,8 @@ export function Chat({
                 {!prefs.compact && (
                   <button
                     className="portrait"
-                    onClick={() => open('person', x.author)}
+                    aria-label={'Profile of ' + author(x)}
+                    {...authorActions}
                   >
                     <Avatar user={a} />
                   </button>
@@ -460,7 +509,7 @@ export function Chat({
                   <div className="by" id={x.id}>
                     <button
                       style={{ color: roleColor(origin?.roles, a) }}
-                      onClick={() => open('person', x.author)}
+                      {...authorActions}
                     >
                       {author(x)}
                     </button>

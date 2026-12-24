@@ -187,6 +187,7 @@ export function member(info, emit) {
           'favorites',
           'messageTone',
           'mentionTone',
+          'voiceSounds',
           'width',
           'fps',
         ])
@@ -207,11 +208,15 @@ export function member(info, emit) {
         )
         save()
         return
+      case 'earlier':
+        c?.history(a.room, true)
+        update()
+        return
       case 'messages': {
         if (!c) return { items: [], total: 0 }
         const rows = a.room.startsWith('dm:')
           ? direct.history(clients, a.room)
-          : [...c.messages.values(), ...c.outbox()]
+          : [...c.timeline(a.room), ...c.outbox()]
         const items = rows.filter(
           (x) =>
             x.room === a.room &&
@@ -225,7 +230,11 @@ export function member(info, emit) {
                 .toLowerCase()
                 .includes(a.q.toLowerCase())),
         )
-        return { items: items.slice(-a.limit), total: items.length }
+        const earlier =
+          !a.q && !a.thread && !a.pins && !a.saved && items.length <= a.limit
+            ? c.history(a.room)
+            : undefined
+        return { items: items.slice(-a.limit), total: items.length, earlier }
       }
       case 'request':
         return c.request(a.op, a.args)

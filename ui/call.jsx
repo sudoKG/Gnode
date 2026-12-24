@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
+import VoiceCues from '../core/voice-cues.cjs'
+import { playVoiceCue } from './tones'
 import {
   Mic,
   MicOff,
@@ -104,6 +106,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
     [deaf, D] = useState(false),
     [pick, P] = useState(null),
     [audio, A] = useState(false)
+  const [cues] = useState(() => new VoiceCues(playVoiceCue))
   const recovery = useRef({ needed: false, timer: null, joined: false })
   const alive = useRef(false)
   const [opening, setOpening] = useState(false)
@@ -308,6 +311,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
     })
     return () => {
       alive.current = false
+      cues.finish()
       clearTimeout(recovery.current.timer)
       for (const p of pcs.values()) {
         clearTimeout(p.fallback)
@@ -319,6 +323,9 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
       ask('voice', {}).catch(() => {})
     }
   }, [])
+  useEffect(() => {
+    if (ready) cues.sync(net, me, room, prefs, deaf)
+  }, [ready, net, me, room, prefs, deaf, cues])
   useEffect(() => {
     if (!ready) return
     const session = recovery.current

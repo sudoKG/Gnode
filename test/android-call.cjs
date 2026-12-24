@@ -19,7 +19,7 @@ async function main() {
     ...(dev
       ? { env: { ...process.env, GNODE_TEST_DIR: dir } }
       : {
-          executablePath: path.resolve('release/0.4.13/win-unpacked/gnode.exe'),
+          executablePath: path.resolve('release/0.4.14/win-unpacked/gnode.exe'),
         }),
     args: [
       dev ? '.' : '--user-data-dir=' + dir,
