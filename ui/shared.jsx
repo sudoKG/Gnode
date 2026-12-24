@@ -347,12 +347,9 @@ export function Welcome({ profile, create, open, add, settings }) {
               <Compass />
               Discover public Networks
             </button>
-            <button
-              className="link"
-              onClick={() => open(window.gnode.web ? 'backup' : 'recovery')}
-            >
+            <button className="link" onClick={() => open('recovery')}>
               <KeyRound />
-              {window.gnode.web ? 'Save recovery backup' : 'Account & recovery'}
+              Account & recovery
             </button>
             {!window.gnode.member && (
               <>

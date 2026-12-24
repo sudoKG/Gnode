@@ -188,7 +188,7 @@ export function WebStatus({ me, mode, open }) {
     return (
       <div className="webStatus">
         <Globe size={15} />
-        Gnode Web{' '}
+        Gnode Web <button onClick={() => open('recovery')}>Back up</button>
         <button onClick={() => open('webExport')}>Link desktop</button>
         <button onClick={() => window.gnode.disconnect()}>Lock</button>
       </div>
@@ -198,6 +198,7 @@ export function WebStatus({ me, mode, open }) {
       <div className="webStatus">
         <Globe size={15} />
         Gnode Web
+        <button onClick={() => open('recovery')}>Export data</button>
         <button onClick={() => window.gnode.disconnect()}>Disconnect</button>
       </div>
     )

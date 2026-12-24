@@ -104,6 +104,13 @@ async function run() {
     }
     const click = (p, name) =>
       p.getByRole('button', { name, exact: true }).last().click()
+    const card = (name) =>
+      web.locator('.rcCard').filter({ hasText: name }).click()
+    async function download(name) {
+      const event = web.waitForEvent('download')
+      await click(web, name)
+      return fs.readFileSync(await (await event).path())
+    }
     await host.getByLabel('Display name').waitFor()
     await host.evaluate(async () => {
       await gnode.call('identity', { name: 'Orbit', community: false })
@@ -197,6 +204,9 @@ async function run() {
     await click(web, 'Hide password')
     await click(web, 'Restore a web account')
     await checkCard('restore')
+    await click(web, '24 words')
+    await checkCard('phrase')
+    await click(web, 'Account file')
     await click(web, 'Create a new account')
     await click(web, 'Pair existing desktop')
     await checkCard('pair')
@@ -235,6 +245,24 @@ async function run() {
         }
       }),
     )
+    await click(web, 'Export data')
+    await card('Export my data')
+    assert.equal(await web.locator('.rcCheck').count(), 0)
+    const paired = JSON.parse(await download('Download JSON'))
+    assert.equal(paired.account.profile.name, 'Orbit')
+    assert(!paired.messages && !JSON.stringify(paired).includes('"seed"'))
+    assert(
+      await web.evaluate(async () => {
+        try {
+          await gnode.call('recovery', { action: 'show' })
+          return false
+        } catch {
+          return true
+        }
+      }),
+    )
+    await click(web, 'Close')
+    console.log('PASS paired browser exports profile without desktop secrets')
     const el = host.locator('.history')
     await host.evaluate(async () => {
       const net = (await gnode.call('state')).networks[0]
@@ -388,11 +416,75 @@ async function run() {
         console.log(
           'PASS independent WebRTC member, private ID, emoji and two-way encrypted chat',
         )
+        await click(web, 'Settings')
+        await click(web, 'Account & recovery')
+        await card('Export my data')
+        assert(!(await web.getByLabel(/Include my sent/).isChecked()))
+        await web.getByLabel(/Include my sent/).check()
+        const json = JSON.parse(await download('Download JSON'))
+        assert.equal(json.account.id, me)
+        assert.equal(json.networks.length, 1)
+        assert.deepEqual(
+          json.messages.map((m) => m.text),
+          ['Web member here'],
+        )
+        assert(!JSON.stringify(json).includes(password))
+        assert(!JSON.stringify(json).includes('"seed"'))
+        await click(web, 'Close')
+        await click(web, 'Back up')
+        await card('View recovery phrase')
+        await web.getByLabel('Web account password').fill('wrong password')
+        await click(web, 'Reveal 24 words')
+        await web.locator('.rc [role=alert]').waitFor({ timeout: 30000 })
+        assert.equal(await web.locator('.rcWords').count(), 0)
+        await web.getByLabel('Web account password').fill(password)
+        await click(web, 'Reveal 24 words')
+        await web.locator('.rcWords').waitFor({ timeout: 30000 })
+        const list = await web
+          .locator('.rcWords li')
+          .evaluateAll((items) => items.map((li) => li.lastChild.textContent))
+        assert.equal(list.length, 24)
+        await click(web, 'I’ve written them down')
+        for (const i of [3, 12, 21])
+          await web.getByLabel('Word ' + (i + 1)).fill(list[i])
+        await click(web, 'Confirm words')
+        await web.getByText('Recovery words confirmed.').waitFor()
+        await card('Back up account')
+        const saved = await download('Download encrypted backup')
+        const { restore, id, protect } = require('../core/crypto.cjs')
+        const recovery = require('../core/recovery.cjs')
+        const snapshot = restore(saved, password)
+        assert.equal(recovery.validate(snapshot).me, me)
+        assert.equal(snapshot.account.routes.length, 1)
+        assert(!JSON.stringify(json).includes(snapshot.account.seed))
+        assert(!JSON.stringify(json).includes(list.join(' ')))
+        const { randomBytes } = require('node:crypto')
+        let desktopFile
+        for (const mobile of [false, true]) {
+          const db = mobile
+            ? new (require('../android/store.cjs'))(
+                fs.mkdtempSync(path.join(dir, 'restore-')),
+                randomBytes(32),
+              )
+            : new (require('../core/store.cjs'))(':memory:', randomBytes(32))
+          assert.equal(
+            recovery.install(db, mobile, snapshot, { internet: true }),
+            me,
+          )
+          assert.equal(id(db.get('identity').seed), me)
+          assert.equal(db.get(mobile ? 'routes' : 'networks').length, 1)
+          if (!mobile)
+            desktopFile = protect(recovery.snapshot(db, false, {}), password)
+          db.close?.()
+        }
+        console.log(
+          'PASS own-message JSON, password gate, phrase and encrypted file on desktop and Android stores',
+        )
+        await click(web, 'Close')
         await click(web, 'Link desktop')
         const downloaded = web.waitForEvent('download')
         await click(web, 'Save account file')
         const file = await (await downloaded).path()
-        const { restore, id } = require('../core/crypto.cjs')
         const backup = new Map(restore(fs.readFileSync(file), password).items)
         assert.equal(id(backup.get('identity').seed), me)
         assert.equal(backup.get('networks').length, 1)
@@ -432,6 +524,39 @@ async function run() {
         assert.equal(polls, count)
         console.log(
           'PASS web access opt-out disconnects members, persists and stops polling',
+        )
+        const legacy = protect({ items: snapshot.items, events: [] }, password)
+        for (const file of [null, saved, desktopFile, legacy]) {
+          const phrase = !file
+          const fresh = await browser.newPage()
+          await fresh.goto(web.url())
+          await click(fresh, 'Restore a web account')
+          if (phrase) {
+            await click(fresh, '24 words')
+            await fresh.getByLabel('Display name').fill('Nova')
+            await fresh.locator('[name=words]').fill(list.join(' '))
+            await fresh.locator('[name=confirm]').fill(password + ' new')
+          } else {
+            await fresh.locator('input[type=file]').setInputFiles({
+              name: 'Gnode.gnode',
+              mimeType: 'application/octet-stream',
+              buffer: file,
+            })
+          }
+          await fresh
+            .locator('#webPassword')
+            .fill(phrase ? password + ' new' : password)
+          await click(fresh, 'Restore account')
+          await fresh.locator('.webStatus').waitFor({ timeout: 35000 })
+          const restored = await fresh.evaluate(async () => {
+            const s = await gnode.call('state')
+            return [s.me, s.networks.length]
+          })
+          assert.deepEqual(restored, [me, phrase ? 0 : 1])
+          await fresh.close()
+        }
+        console.log(
+          'PASS fresh browser recovery from words, web, desktop and legacy files',
         )
       } catch (err) {
         console.error(err.message.slice(0, 300))

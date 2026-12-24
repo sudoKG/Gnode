@@ -1,5 +1,10 @@
 # Changelog
 
+## Gnode Web | Account recovery and data export
+
+- Open **Back up** in the top bar to save an encrypted account file or view your 24 recovery words. On a fresh browser, **Restore a web account** accepts the words, older web files and portable account files from Gnode 0.4.15 or later. The words recover your public ID only.
+- **Export my data** saves a readable JSON copy of your profile, Network list and portable preferences. Standalone accounts can include their own sent messages loaded in the current tab. Paired users keep account recovery on their desktop.
+
 ## 0.4.15 | Account recovery, quieter notifications and manual update checks
 
 - **Save a way back in.** New and existing accounts can set up a 24-word recovery phrase in **Settings → Account & recovery** on Android or **Settings → Profile → Account & recovery** on desktop. The words restore your public ID. Keep them private and rejoin Networks by invite.

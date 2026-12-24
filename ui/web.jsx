@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import './style.css'
 import './web.css'
-import { account, saved } from '../web/account'
+import { account, saved, exportData } from '../web/account'
 import { member } from '../web/member'
 let link
 const root = createRoot(document.getElementById('root'))
@@ -67,6 +67,22 @@ function openChat(send, info) {
       )
         return
       if (op === 'stats') return {}
+      // Handle recovery locally. A paired page must never forward passwords
+      // or recovery requests to the desktop over the session.
+      if (op === 'recovery') {
+        if (args.action === 'export') {
+          const snapshot = await rpc('state')
+          if (snapshot.me !== args.account)
+            throw Error('Account changed. Reopen Settings.')
+          exportData(
+            snapshot,
+            info && args.includeMessages ? await rpc('ownMessages') : undefined,
+          )
+          return true
+        }
+        if (!info) throw Error('Open Account & recovery on the paired desktop.')
+        return info.recovery(args)
+      }
       if (op === 'draft') {
         drafts[args.scope] = { text: args.text, mentions: args.mentions }
         return
@@ -136,7 +152,8 @@ function Start() {
     [busy, B] = useState(false)
   if (mode === 'pair') return <Pair />
   const create = mode === 'create',
-    restore = mode === 'restore'
+    phrase = mode === 'words',
+    restore = mode === 'restore' || phrase
   async function submit(e) {
     e.preventDefault()
     if (busy) return
@@ -144,10 +161,13 @@ function Start() {
     B(true)
     E('')
     try {
+      if (phrase && data.get('password') !== data.get('confirm'))
+        throw Error('Your new passwords don’t match. Enter them again.')
       const info = await account({
         create,
         name: data.get('name')?.trim(),
         file: data.get('file'),
+        phrase: phrase ? data.get('words') : undefined,
         password: data.get('password'),
         join: data.has('join'),
       })
@@ -179,11 +199,41 @@ function Start() {
             {known
               ? 'Unlock the account saved in this browser.'
               : restore
-                ? 'Choose the encrypted file you saved with Link desktop.'
+                ? phrase
+                  ? 'Recover your ID and choose a new browser password. Rejoin Networks by invite.'
+                  : 'Use a Gnode Web file or an account backup from Android, Windows or Linux.'
                 : 'Chat and call here. Use the desktop app to host a Network.'}
           </p>
         </div>
-        {create && (
+        {restore && (
+          <div className="restoreChoice">
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={!phrase}
+              onClick={() => {
+                change('restore')
+                E('')
+                setVisible(false)
+              }}
+            >
+              Account file
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={phrase}
+              onClick={() => {
+                change('words')
+                E('')
+                setVisible(false)
+              }}
+            >
+              24 words
+            </button>
+          </div>
+        )}
+        {(create || phrase) && (
           <label>
             Display name
             <span className="joinField">
@@ -198,21 +248,42 @@ function Start() {
             </span>
           </label>
         )}
-        {restore && (
-          <label>
-            Web account file
-            <input name="file" type="file" accept=".gnode" required />
-          </label>
-        )}
+        {restore &&
+          (phrase ? (
+            <label>
+              24 recovery words
+              <textarea
+                name="words"
+                rows={4}
+                required
+                maxLength={320}
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="Enter your Gnode words in order"
+              />
+            </label>
+          ) : (
+            <label>
+              Account file
+              <input name="file" type="file" accept=".gnode" required />
+            </label>
+          ))}
         <div className="joinPassword">
-          <label htmlFor="webPassword">Password</label>
+          <label htmlFor="webPassword">
+            {phrase ? 'New web password' : 'Password'}
+          </label>
           <div className="joinField">
             <LockKeyhole size={17} aria-hidden="true" />
             <input
+              key={mode}
               id="webPassword"
               name="password"
               type={visible ? 'text' : 'password'}
-              autoComplete={create ? 'new-password' : 'current-password'}
+              autoComplete={
+                create || phrase ? 'new-password' : 'current-password'
+              }
               required
               minLength={10}
               placeholder="At least 10 characters"
@@ -227,6 +298,22 @@ function Start() {
             </button>
           </div>
         </div>
+        {phrase && (
+          <label>
+            Confirm new web password
+            <span className="joinField">
+              <LockKeyhole size={17} aria-hidden="true" />
+              <input
+                name="confirm"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={10}
+                placeholder="Re-enter your new password"
+              />
+            </span>
+          </label>
+        )}
         {create && (
           <label className="pairCheck">
             <input type="checkbox" name="join" defaultChecked />
@@ -237,8 +324,11 @@ function Start() {
           <div className="pairInfo joinBackup">
             <ShieldCheck size={18} aria-hidden="true" />
             <small>
-              This account is saved in your browser. Back it up before clearing
-              site data. Lost passwords cannot be reset.
+              {restore && !phrase
+                ? 'Your file password unlocks this browser. Only your identity, preferences and enabled Internet Networks are restored. History and hosting stay on your devices.'
+                : phrase
+                  ? 'Only enter your words on a trusted device at gnode.chat. Never share them.'
+                  : 'Save a backup or your recovery words before clearing browser data. There is no central password reset.'}
             </small>
           </div>
         )}

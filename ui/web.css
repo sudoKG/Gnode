@@ -243,3 +243,40 @@
     margin-bottom: 0;
   }
 }
+.restoreChoice {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  background: #080e19;
+  border-radius: 12px;
+}
+.restoreChoice button {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 4px;
+  font-size: 14px;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.restoreChoice [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.pairBox textarea {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  background: #1b2330;
+  border-color: #ffffff1a;
+}
+@media (max-width: 430px) {
+  .webStatus {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .webStatus button {
+    padding: 5px;
+  }
+}

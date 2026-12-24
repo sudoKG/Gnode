@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { KeyRound, FileLock2, RotateCcw, ChevronRight } from 'lucide-react'
+import {
+  KeyRound,
+  FileLock2,
+  RotateCcw,
+  ChevronRight,
+  FileDown,
+} from 'lucide-react'
 import './recovery.css'
 
 export function Recovery({ s, run, close }) {
+  const web = !!window.gnode?.web,
+    paired = web && !window.gnode.member
+  const [message, report] = useState('')
   const home = s.me ? 'home' : 'recover'
   const [page, setPage] = useState(home),
     [status, setStatus] = useState({}),
@@ -16,6 +25,7 @@ export function Recovery({ s, run, close }) {
     job.current++
     update(fields)
     fail('')
+    report('')
     setPreview(null)
     setBusy(false)
     setPage(next)
@@ -23,7 +33,7 @@ export function Recovery({ s, run, close }) {
   useEffect(() => {
     let active = true
     window.Phone?.secureRecovery?.(true)
-    if (s.me)
+    if (s.me && !paired)
       send('status')
         .then((v) => {
           if (active) setStatus(v)
@@ -33,11 +43,11 @@ export function Recovery({ s, run, close }) {
       active = false
       job.current++
       window.Phone?.secureRecovery?.(false)
-      send('cancel').catch(() => {})
+      if (!paired) send('cancel').catch(() => {})
     }
   }, [s.me])
   useEffect(() => {
-    if (['recover', 'home'].includes(page)) return
+    if (['recover', 'home', 'export'].includes(page)) return
     const hide = () => {
       if (['save', 'read'].includes(page) && busy) return
       go(home)
@@ -67,12 +77,23 @@ export function Recovery({ s, run, close }) {
     spellCheck: false,
     autoComplete: 'off',
   }
-  const input = (key, label, type = 'password', max = 256) => (
+  const input = (
+    key,
+    label,
+    type = 'password',
+    max = web ? undefined : 256,
+  ) => (
     <label>
       {label}
       <input
         {...secret}
-        autoComplete={type === 'password' ? 'new-password' : 'off'}
+        autoComplete={
+          web && key === 'password'
+            ? 'current-password'
+            : type === 'password'
+              ? 'new-password'
+              : 'off'
+        }
         required
         type={type}
         value={form[key] || ''}
@@ -128,10 +149,16 @@ export function Recovery({ s, run, close }) {
       } else if (['read', 'phrase'].includes(action)) {
         go('apply')
         setPreview(result)
+      } else if (action === 'export') {
+        go('home')
+        report('Data export requested. Check your downloads for a .json file.')
       } else if (action === 'apply') close()
       else {
         setStatus(result)
         go('home')
+        if (web && action === 'save')
+          report('Backup requested. Check your downloads for a .gnode file.')
+        if (action === 'confirm') report('Recovery words confirmed.')
       }
     } catch (e) {
       if (request === job.current) fail(e.message)
@@ -151,7 +178,88 @@ export function Recovery({ s, run, close }) {
         perform(action)
       }}
     >
-      {page === 'home' && (
+      {web && page === 'home' && (
+        <>
+          {message && <p role="status">{message}</p>}
+          {paired ? (
+            <p>
+              This browser is paired with a desktop. For a backup or recovery
+              words, open Settings → Profile → Account &amp; recovery on that
+              computer. Your keys stay there.
+            </p>
+          ) : (
+            <>
+              <p>
+                Save a copy of your web account before clearing browser data or
+                switching devices.
+              </p>
+              {card(
+                'save',
+                FileLock2,
+                'Back up account',
+                status.last
+                  ? 'Last download requested · ' + last
+                  : 'Encrypted file for Web, Android, Windows and Linux',
+              )}
+              {card(
+                'show',
+                KeyRound,
+                'View recovery phrase',
+                status.confirmed
+                  ? '24 words · Confirmed in this browser'
+                  : 'Recover your ID with 24 words. Keep them offline.',
+              )}
+            </>
+          )}
+          {card(
+            'export',
+            FileDown,
+            'Export my data',
+            'Readable JSON for your records. Cannot restore an account.',
+          )}
+        </>
+      )}
+      {web && page === 'export' && (
+        <>
+          <strong>Export my data</strong>
+          <p>
+            Includes your public ID, profile, Network list and preferences.
+            Excludes passwords, recovery words, private keys and attachments.
+          </p>
+          {!paired &&
+            toggle(
+              'includeMessages',
+              'Include my sent message text and file names loaded in this tab, including DMs',
+            )}
+          <p>
+            This JSON file is unencrypted. Anyone who opens it can read its
+            contents. Store it privately.
+          </p>
+          {submit('Download JSON')}
+        </>
+      )}
+      {web && !paired && page === 'save' && (
+        <>
+          <strong>Encrypted account backup</strong>
+          <p>
+            Your .gnode file includes your identity, profile, joined Networks
+            and preferences. Use your current web password to restore. Keep it
+            separate from this file.
+          </p>
+          <p>
+            Choose Restore a web account in a new browser, or Recover account on
+            Android, Windows or Linux 0.4.15+. Allow Internet access to
+            reconnect.
+          </p>
+          <p>
+            Chat history depends on available hosts. Unsent messages and
+            attachments are excluded. Use Export my data for a readable copy of
+            your own messages.
+          </p>
+          {submit('Download encrypted backup')}
+        </>
+      )}
+      {!web && page === 'home' && (
         <>
           <p>
             Keep a way back in before you uninstall Gnode or lose this device.
@@ -210,12 +318,14 @@ export function Recovery({ s, run, close }) {
       {page === 'show' && (
         <>
           <p>
-            {status.locked
-              ? 'Enter this device’s phrase password.'
-              : 'Choose a password of at least 10 characters to protect the phrase screen on this device. You won’t need it to restore with the words.'}
+            {web
+              ? 'Enter your web account password to reveal your 24 words. Make sure no one else can see your screen.'
+              : status.locked
+                ? 'Enter this device’s phrase password.'
+                : 'Choose a password of at least 10 characters to protect the phrase screen on this device. You won’t need it to restore with the words.'}
           </p>
-          {input('password', 'Phrase password')}
-          {!status.locked && input('confirm', 'Confirm password')}
+          {input('password', web ? 'Web account password' : 'Phrase password')}
+          {!web && !status.locked && input('confirm', 'Confirm password')}
           {submit('Reveal 24 words')}
         </>
       )}
@@ -234,8 +344,10 @@ export function Recovery({ s, run, close }) {
             ))}
           </ol>
           <p>
-            These words recover your identity only. Save a file for Networks,
-            settings, history and hosting.
+            These words recover your identity only.{' '}
+            {web
+              ? 'Save a file to keep your Network connections and preferences.'
+              : 'Save a file for Networks, settings, history and hosting.'}
           </p>
           {submit('I’ve written them down')}
         </>
@@ -270,7 +382,7 @@ export function Recovery({ s, run, close }) {
           {submit('Preview account')}
         </>
       )}
-      {['read', 'save'].includes(page) && (
+      {!web && ['read', 'save'].includes(page) && (
         <>
           <p>
             {page === 'read'

@@ -138,6 +138,23 @@ export function member(info, emit) {
     switch (op) {
       case 'state':
         return state()
+      case 'ownMessages': {
+        const result = []
+        for (const c of clients.values()) {
+          for (const m of c.messages.values()) {
+            if (m.author !== me || m.deleted) continue
+            result.push({
+              network: c.key,
+              room: m.room,
+              id: m.id,
+              time: m.time,
+              text: m.text,
+              attachment: m.file?.name,
+            })
+          }
+        }
+        return result.sort((a, b) => a.time - b.time)
+      }
       case 'rememberChannel':
         if (c && a.room.startsWith('dm:')) lastDM = { key: a.key, room: a.room }
         else if (c) c.route.lastChannel = a.room

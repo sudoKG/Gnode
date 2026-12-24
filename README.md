@@ -42,7 +42,15 @@ Select **GIF** to search GifSnap, then choose a result and add an optional capti
 
 Gnode remembers your last channel per Network and your last DM on this device. Hover over a DM timestamp or the checkmarks, or press and hold on mobile, to see which Network carried that message. Failed messages show it automatically.
 
-**[Gnode Web](https://gnode.chat/app/)** lets you create a password-protected browser account. Join a web-enabled Network by invitation or through public discovery. Use **Link desktop** to save an encrypted account file before clearing browser data. Use **Restore backup** on a new desktop or **Settings → Linked devices → Import web account** on a configured desktop. Your password cannot be reset. You can still pair an existing desktop in **Settings → Profile → Gnode Web** and approve a temporary session.
+**[Gnode Web](https://gnode.chat/app/)** lets you create a password-protected browser account. Join a web-enabled Network by invitation or through public discovery. Before clearing browser data, choose **Back up** in the top bar or **Settings → Profile → Account & recovery**.
+
+- **Back up account** downloads an encrypted `.gnode` file with your identity, profile, joined Networks and portable preferences. Keep your current web password separately. Open the file with **Restore a web account** in a fresh browser or **Recover account** on Windows, Linux or Android 0.4.15+. **Link desktop** saves the same file.
+- **View recovery phrase** requires your web password. Write the 24 words down privately and confirm them. On a fresh browser choose **Restore a web account → 24 words** to recover the same public ID. Choose a new password and rejoin Networks by invite. Anyone with those words can use your identity.
+- **Export my data** saves readable JSON with your public ID, profile, Network list and portable preferences. You can optionally include your own sent text and attachment names loaded in the tab, including DMs. Keep this file private. It cannot restore an account.
+
+Web also accepts earlier Gnode Web files and portable account files from native apps. Only enabled Internet Networks can reconnect. Web skips local history and hosting data. Use the desktop app for full device backups.
+
+Pairing a desktop through **Settings → Profile → Gnode Web** still works. Paired sessions can export profile data. Use the paired computer for account backups and recovery words.
 
 **For Network owners** on Windows and Linux, browser access is on by default for Internet Networks in Standard mode. The primary host checks gnode.chat for encrypted requests about every six seconds per eligible Network. To stop polling and disconnect standalone browser members, turn off **Settings → Connections → Allow web members on Internet Networks I host**. The primary host must be online. Browser members use direct WebRTC and cannot host. The website sees Network IDs, one-time return IDs and IP addresses. Connection requests expire after 55 seconds and are removed on the next request. Hosting access logs can persist longer. Google STUN helps with discovery. Hosts and direct call participants may see your IP. Only open the app in a trusted browser on a site you trust.
 

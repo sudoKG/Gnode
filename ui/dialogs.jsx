@@ -205,13 +205,19 @@ export function Dialogs({
             Save your encrypted account file. Keep it and your password private.
             Together they grant full access to your identity.
           </p>
-          <button className="primary" onClick={() => window.gnode.backup()}>
+          <button
+            className="primary"
+            onClick={safe(async () => {
+              window.gnode.backup()
+              notice('Backup requested. Check your downloads.')
+            })}
+          >
             Save account file
           </button>
           <p>
-            On Windows or Linux, choose Restore backup at startup or open
-            Settings, then Linked devices and Import web account. Choose the
-            file and enter your web password.
+            On Windows, Linux or Android 0.4.15+, choose Recover account, then
+            Open account backup. Enter your web password and allow Internet
+            access to reconnect.
           </p>
           <p>
             Hosting is available on desktop. Connected Networks can restore
@@ -393,7 +399,7 @@ export function Dialogs({
       </>,
     )
   }
-  if (type === 'recovery' && !window.gnode.web)
+  if (type === 'recovery')
     return (
       <Modal
         title={s.me ? 'Account & recovery' : 'Recover account'}
@@ -449,12 +455,7 @@ export function Dialogs({
         </div>
         {tab === 'Profile' && (
           <>
-            {!window.gnode.web &&
-              action(
-                'Account & recovery',
-                () => open('recovery'),
-                <KeyRound />,
-              )}
+            {action('Account & recovery', () => open('recovery'), <KeyRound />)}
             {!window.gnode.web &&
               action('Linked devices', () => open('devices'), <Link2 />)}
             {!window.gnode.web &&
