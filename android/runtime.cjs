@@ -39,6 +39,7 @@ async function start() {
     if (
       [
         'directory',
+        'browserMember',
         'recovery',
         'checkUpdate',
         'installUpdate',

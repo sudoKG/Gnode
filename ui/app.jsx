@@ -72,7 +72,7 @@ function App() {
     [call, C] = useState(),
     [unread, U] = useState({}),
     [person, A] = useState('')
-  useWebAccess(s)
+  useWebAccess(window.gnode.web ? null : s, api, on)
   const searchRef = useRef(),
     toastTimer = useRef(),
     view = useRef({})
@@ -403,7 +403,7 @@ function App() {
                     onClick={() =>
                       open(
                         window.gnode.member
-                          ? 'webExport'
+                          ? 'webConnection'
                           : m
                             ? 'hosting'
                             : 'settings',
@@ -413,7 +413,7 @@ function App() {
                     <i className={'dot ' + net.status} />
                     {net.status}{' '}
                     {net.status === 'Connected' &&
-                      (net.local || m?.standby === me
+                      (net.local || (m?.standby === me && !window.gnode.member)
                         ? '· Hosting here'
                         : m?.standby
                           ? '· Member host'

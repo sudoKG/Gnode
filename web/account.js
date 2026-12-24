@@ -13,6 +13,7 @@ import {
 } from '../core/crypto.cjs'
 import { profile } from '../core/rules.cjs'
 import { route, COMMUNITY } from '../core/directory.cjs'
+import { hints, restored } from './standbys.cjs'
 import {
   format,
   words,
@@ -94,7 +95,13 @@ function readPortable(snapshot) {
     },
     routes: a.routes
       .filter((r) => r.publicDht === true && r.internet === true)
-      .map((r) => ({ key: r.key, hosts: [], publicDht: true, internet: true })),
+      .map((r) => ({
+        key: r.key,
+        hosts: [],
+        publicDht: true,
+        internet: true,
+        webHosts: restored(snapshot, r),
+      })),
     communityLeft: !!a.communityLeft,
     prefs: settings(snapshot.prefs),
   }
@@ -205,6 +212,7 @@ export async function account({ name, password, file, join, create, phrase }) {
         .filter((r) => !r.code && !r.publicJoin)
         .map((r) => ({
           key: r.key,
+          webHosts: hints(r.key, r.webHosts),
           hosts: [],
           publicDht: true,
           internet: true,

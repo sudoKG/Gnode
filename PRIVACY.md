@@ -8,6 +8,8 @@ Windows, Linux and Android check GitHub for the latest public Gnode release afte
 
 **Standalone web accounts** keep the encrypted identity in this browser's site data. Account file creation, password verification and recovery with 24 words run locally. A portable file can include sensitive history or hosting keys if you chose those options on a native device. Only open it in a browser and on a site you trust. Clearing site data can permanently remove your account if you have no backup or recovery words.
 
+**Web failover** uses the same short-lived connection service. A returning browser saves public volunteer transport IDs, member IDs and the routing version and expiry in its encrypted account. The service sees connection IP addresses, the destination Network or volunteer transport ID and a one-time reply ID. A volunteer can see a connecting member’s address, public account ID and routing metadata. Web access can be turned off under Settings → Connections. A disconnected volunteer may retain a previously signed permission for up to seven days.
+
 **Export my data** creates an unencrypted JSON download. It includes your public ID, profile, Network list and portable preferences. Standalone web members can opt in to include their own sent text and attachment names loaded in that tab, including DMs. The exporter excludes attachment contents, private keys and passwords. Anyone with the JSON file can read it.
 
 **Open in browser** gives your browser a decrypted image through a one-use address on this device. The address expires after one minute. Browser history, downloads and copies made by other apps are outside Gnode’s encrypted storage.

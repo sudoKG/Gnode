@@ -39,6 +39,7 @@ export const defaults = {
   turnUser: '',
   turnPass: '',
   discovery: true,
+  webMembers: false,
   checkUpdates: true,
 }
 export const presenceNames = {
@@ -318,6 +319,16 @@ export function SettingsScreen({
           </p>
           {v.discovery && (
             <>
+              {toggle(
+                'webMembers',
+                'Allow web access when I host as a volunteer',
+              )}
+              <p>
+                During an outage, keep Gnode open to connect returning members.
+                Gnode checks gnode.chat every six seconds with this phone’s IP
+                and volunteer ID. Direct connections use Google STUN and can use
+                extra battery and data.
+              </p>
               {toggle('checkUpdates', 'Check GitHub for app updates')}
               <p>
                 GitHub sees your IP address. Downloads start only when you

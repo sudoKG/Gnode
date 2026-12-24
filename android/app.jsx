@@ -1,4 +1,5 @@
 import { playTone } from '../ui/tones'
+import { useWebAccess } from '../ui/web-access'
 import { JoinNotice } from '../ui/join-notice'
 import { useHistory } from '../ui/use-history'
 import { mentioned } from '../core/roles.cjs'
@@ -82,6 +83,23 @@ function ask(op, data = {}) {
     waiting.set(rid, { resolve, reject })
     Phone.send(payload)
   })
+}
+function browserMember(op, args) {
+  if (args.action !== 'data' || args.value.length <= 10000)
+    return ask(op, { args })
+  // Keep the ordered bridge writes synchronous so frames never interleave.
+  const writes = []
+  for (let i = 0; i < args.value.length; i += 10000)
+    writes.push(
+      ask(op, {
+        args: {
+          ...args,
+          value: args.value.slice(i, i + 10000),
+          more: i + 10000 < args.value.length,
+        },
+      }),
+    )
+  return Promise.all(writes)
 }
 function VoiceMessage({ network, room, id }) {
   const player = useRef()
@@ -196,6 +214,7 @@ function App() {
     [note, A] = useState(''),
     [fatal, F] = useState('')
   const memberMenu = useMemberMenu(s.key + '|' + s.me + '|' + panel)
+  useWebAccess(s, browserMember, mobile.on)
   const toast = useRef()
   const swipe = useRef(null)
   const roleBack = useRef(null)
@@ -237,6 +256,11 @@ function App() {
   }
   useEffect(() => {
     window.receive = (d) => {
+      for (const type of ['memberData', 'memberClosed'])
+        if (d[type])
+          return window.dispatchEvent(
+            new CustomEvent(type, { detail: d[type] }),
+          )
       if (d.switched) return restartView()
       if (d.endCall || d.fatal) setCall(null)
       if (d.signal)
@@ -1380,6 +1404,10 @@ function App() {
           Members can connect directly to your phone and see its address.
           Hosting can use battery, disk and bandwidth in the background. Offline
           permissions can last up to seven days. Stop sharing anytime.
+        </p>
+        <p>
+          To accept returning browser members during outages, enable web access
+          under Settings → Connections.
         </p>
         {primary('Enable hosting', () =>
           doIt('volunteer', { on: true }, () => P('hosting')),

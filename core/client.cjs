@@ -1,6 +1,6 @@
 const { EventEmitter } = require('node:events')
 const { id, token, check, verify, seal, open, encode } = require('./crypto.cjs')
-const { allowedPacket } = require('./hosting.cjs')
+const { allowedPacket } = require('./checkpoint.cjs')
 const { read, send, dial, dht } = require('./transport.cjs')
 const Pool = require('./pool.cjs')
 const recent = require('./recent.cjs')
@@ -212,6 +212,7 @@ class Client extends EventEmitter {
           if (host) return s.destroy()
           if (this.pool.options) this.pool.withdraw().catch(() => {})
           this.pool.proof = null
+          this.pool.denied?.()
           this.db.del('proof:' + this.key)
           this.closed = true
           this.update('Denied', String(r.reject))

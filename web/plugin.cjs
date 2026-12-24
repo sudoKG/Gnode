@@ -4,7 +4,6 @@ const alias = {
   'node:timers/promises': 'compat.cjs',
   'sodium-native': 'sodium.cjs',
   './pool.cjs': 'pool.cjs',
-  './hosting.cjs': 'compat.cjs',
   './transport.cjs': 'transport.cjs',
   './media.cjs': 'compat.cjs',
 }

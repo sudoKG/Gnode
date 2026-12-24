@@ -197,6 +197,44 @@ export function Dialogs({
         })}
     </>
   )
+  if (type === 'webConnection') {
+    const count = net.pool.webHosts
+    return (
+      <Modal title="Network connection" close={close}>
+        <div className="stack">
+          <strong>
+            {net.status === 'Connected'
+              ? m?.standby
+                ? 'Connected through a member host'
+                : 'Connected to the primary host'
+              : net.status}
+          </strong>
+          {m?.standby && net.status === 'Connected' && (
+            <p>
+              Chat and calls are available. New members, invites and
+              administration need the primary host to return.
+            </p>
+          )}
+          <p>
+            {count
+              ? count +
+                (count === 1
+                  ? ' authorized member host saved.'
+                  : ' authorized member hosts saved.') +
+                ' Gnode tries them automatically if the primary goes offline. A saved host must be online with web access enabled.'
+              : 'No current web fallback saved. Connect while the primary and a web-enabled volunteer are synchronized.'}
+          </p>
+          <p>
+            Keep a recent encrypted account file to bring these connections to
+            another browser.
+          </p>
+          <button className="secondary" onClick={() => open('recovery')}>
+            Account &amp; recovery
+          </button>
+        </div>
+      </Modal>
+    )
+  }
   if (type === 'webExport')
     return (
       <Modal title="Link desktop" close={close}>
@@ -350,8 +388,9 @@ export function Dialogs({
         ))}
         {window.gnode.member ? (
           <p>
-            The primary desktop host must enable web access. The website sees
-            the Network ID and connection IPs.
+            New joins need the primary desktop host online with web access
+            enabled. Once you’ve joined, a synchronized volunteer can reconnect
+            you during outages. The website sees connection IPs and host IDs.
           </p>
         ) : prefs.mode !== 'standard' ? (
           <p>Using {prefs.mode} routing only.</p>
@@ -564,11 +603,12 @@ export function Dialogs({
                       'Allow web members on Internet Networks I host',
                     )}
                     <p>
-                      On by default. About every six seconds, Gnode checks
-                      gnode.chat for encrypted requests for each Internet
-                      Network you host. The site sees your IP address and
-                      Network IDs. Direct connections use Google STUN. Turn this
-                      off to disconnect web members and stop those checks.
+                      On by default. During outages, authorized volunteers can
+                      reconnect existing web members. Active hosts check
+                      gnode.chat about every six seconds, sharing their IP and
+                      host ID. Connections use Google STUN. Turning this off
+                      stops checks here. Offline volunteers can keep their last
+                      permissions for up to seven days.
                     </p>
                     {check('checkUpdates', 'Check GitHub for app updates')}
                     <p>

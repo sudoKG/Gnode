@@ -1,6 +1,7 @@
 const { resolveChannel } = require('../core/last-channel.cjs')
 const Client = require('../core/client.cjs')
 const Host = require('../core/host.cjs')
+const WebAccess = require('../core/web-access.cjs')
 const { parse, address } = require('../core/transport.cjs')
 const { id, newSeed, check } = require('../core/crypto.cjs')
 const { profile, admin, field } = require('../core/rules.cjs')
@@ -30,6 +31,11 @@ class Peer {
         ),
     )
     this.load()
+    this.web = new WebAccess(
+      { get: (key) => WebAccess.standby(this.clients.get(key)) },
+      (type, value) => this.send({ [type]: value }),
+      () => this.prefs.webMembers === true && this.prefs.discovery !== false,
+    )
     this.recovery = new (require('../core/recovery.cjs').Recovery)(
       db,
       true,
@@ -182,6 +188,7 @@ class Peer {
     this.limit = 80
   }
   emit() {
+    this.web.prune()
     clearTimeout(this.timer)
     this.timer = null
     const { key, room } = this.selected
@@ -210,6 +217,7 @@ class Peer {
         via: x.via,
         pending: x.pending.length,
         local: !!x.route.local,
+        listenWeb: this.web.enabled() && !!WebAccess.standby(x),
         publicDht: !!x.route.publicDht,
         internet: !!x.prefs.internet,
       })),
@@ -390,6 +398,7 @@ class Peer {
     manual = false,
   }) {
     const c = this.clients.get(key)
+    if (op === 'browserMember') return this.web.run(args)
     if (op === 'recovery') return this.recovery.run(args)
     if (op === 'device') {
       if (!['accept', 'switch'].includes(action)) {
@@ -410,6 +419,7 @@ class Peer {
           ? accounts.install(this.vault, this.linking.take(), true, internet)
           : key
       this.recovery.clear()
+      this.web.clear()
       accounts.select(this.vault, next)
       this.linking.cancel()
       await Promise.all(
@@ -428,7 +438,10 @@ class Peer {
         if (client.activeVoice) client.request('voice').catch(() => {})
       return
     }
-    if (op === 'refresh') return this.emit()
+    if (op === 'refresh') {
+      this.web.clear()
+      return this.emit()
+    }
     if (op === 'stats') {
       this.send({ storage: this.vault.usage() })
       return
@@ -569,6 +582,7 @@ class Peer {
           ]),
           checkUpdates: settings.checkUpdates !== false,
           discovery: settings.discovery !== false,
+          webMembers: settings.webMembers === true,
         }
         this.db.set('mobilePrefs', prefs)
         this.prefs = prefs

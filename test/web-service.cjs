@@ -1,7 +1,7 @@
 // Exercise only disposable identities. Does not contact any Gnode Network.
 const assert = require('node:assert/strict')
 const { newSeed, id, token, seal, open, sign } = require('../core/crypto.cjs')
-const WebAccess = require('../desktop/web-access.cjs')
+const WebAccess = require('../core/web-access.cjs')
 async function run() {
   const endpoint = process.argv[2]
   assert(endpoint && /^https?:/.test(endpoint))

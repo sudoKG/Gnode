@@ -8,4 +8,3 @@ exports.Media = class {
     return value
   }
 }
-exports.allowedPacket = () => false

@@ -79,6 +79,15 @@ class Host {
     this.transactions = new Map()
     if (!this.delegated) this.save()
   }
+  // Publish changes to the browser policy with the same monotonic version
+  // as host withdrawals. A volunteer cannot opt the Network back in.
+  setWebMembers(enabled) {
+    if (!!this.m.sharing.webMembers === enabled) return
+    this.m.sharing.webMembers = enabled
+    this.rotate()
+    this.save()
+    this.broadcast()
+  }
   rotate() {
     const p = this.m.sharing
     p.version++

@@ -312,6 +312,14 @@ export function Hosting({ net, me, ask, prefs, close }) {
                             This applies whenever you run gnode in Standard mode
                             until you stop sharing.
                           </p>
+                          {net.publicDht && (
+                            <p>
+                              Returning web members can connect during outages
+                              if both hosts allow web access. Adjust this under
+                              Settings → Connections. Active web hosts share
+                              their IP and host ID with gnode.chat.
+                            </p>
+                          )}
                           <button
                             className="primary"
                             disabled={busy}

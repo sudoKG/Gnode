@@ -78,17 +78,15 @@ const testEndpoint =
   )
     ? process.env.GNODE_WEB_TEST_ENDPOINT
     : undefined
-const WebAccess = require('./web-access.cjs')
+const WebAccess = require('../core/web-access.cjs')
+const webEnabled = () =>
+  prefs.webMembers === true &&
+  prefs.mode === 'standard' &&
+  prefs.internet !== false
 const access = new WebAccess(
-  hosts,
+  { get: (key) => hosts.get(key) || WebAccess.standby(clients.get(key)) },
   emit,
-  (h) =>
-    !switching &&
-    !quitting &&
-    prefs.webMembers === true &&
-    prefs.mode === 'standard' &&
-    prefs.internet !== false &&
-    h.opts.internet,
+  (h) => !switching && !quitting && webEnabled() && h.opts.internet,
   testEndpoint,
 )
 const linking = new Linking(update, () =>
@@ -113,7 +111,10 @@ function emit(chan, data) {
 function flushState() {
   clearTimeout(timer)
   timer = null
-  if (!quitting && !switching) emit('state', state())
+  if (!quitting && !switching) {
+    access.prune()
+    emit('state', state())
+  }
 }
 function update() {
   if (quitting || switching) return
@@ -142,6 +143,7 @@ function state() {
             ? directory.NAME
             : n.route.publicName,
         local: !!n.options,
+        listenWeb: webEnabled() && !!(h?.opts.internet || WebAccess.standby(c)),
         pool: c?.pool.report,
         port: h?.opts.port,
         publicDht: n.route.publicDht,
@@ -255,6 +257,7 @@ function connect(n) {
 async function start(n) {
   if (n.options) {
     const h = new Host(db, n.options)
+    h.setWebMembers(webEnabled() && !!n.options.internet)
     if (prefs.mode === 'standard')
       directory.preparePrimary(
         h,
@@ -497,6 +500,7 @@ async function command(_event, op, a = {}) {
         bootstrap: prefs.bootstrap,
       }
       const h = new Host(db, opts, a.photo)
+      h.setWebMembers(webEnabled() && opts.internet)
       h.onRouting = update
       await h.start()
       hosts.set(h.key, h)
@@ -516,6 +520,7 @@ async function command(_event, op, a = {}) {
         'Change the primary in Standard mode',
       )
       await h.configureInternet(a.on === true, a.bridge?.trim())
+      h.setWebMembers(webEnabled() && !!h.opts.internet)
       n.route = h.route()
       save()
       return
@@ -653,6 +658,8 @@ async function command(_event, op, a = {}) {
       const themeChanged = prefs.theme !== next.theme
       prefs = next
       if (reset || !prefs.webMembers) access.clear()
+      for (const host of hosts.values())
+        host.setWebMembers(webEnabled() && !!host.opts.internet)
       if (themeChanged) applyWindowTheme()
       if (prefs.mode !== 'standard')
         for (const client of clients.values()) client.media.prune(true)

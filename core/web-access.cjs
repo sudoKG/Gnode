@@ -1,12 +1,5 @@
 const { EventEmitter } = require('node:events')
-const {
-  check,
-  open,
-  seal,
-  verify,
-  isKey,
-  decode,
-} = require('../core/crypto.cjs')
+const { check, open, seal, verify, isKey, decode } = require('./crypto.cjs')
 
 class MemberSocket extends EventEmitter {
   constructor(user, send, close) {
@@ -36,6 +29,23 @@ class MemberSocket extends EventEmitter {
 // Only authenticated, sealed browser offers enter the normal Host login path.
 // The website cannot authorize a member or consume a private invitation.
 class WebAccess {
+  static standby(c) {
+    const h = c?.pool.listener
+    // A healthy primary owns the browser sessions. Only take over after
+    // losing it, and stop accepting immediately when it returns.
+    if (
+      !h ||
+      c.closed ||
+      (c.status === 'Connected' && !c.delegate) ||
+      !c.pool.options?.synced ||
+      !h.opts.internet ||
+      !h.proof?.data.webMembers ||
+      h.proof.data.expires <= Date.now() ||
+      !c.pool.mine?.publicDht
+    )
+      return
+    return h
+  }
   constructor(
     hosts,
     emit,
@@ -63,6 +73,11 @@ class WebAccess {
   clear() {
     for (const s of this.sessions.values()) this.close(s.sid)
   }
+  prune() {
+    for (const s of this.sessions.values())
+      if (this.hosts.get(s.key) !== s.host || !this.enabled(s.host))
+        this.close(s.sid)
+  }
   close(sid) {
     const s = this.sessions.get(sid)
     if (!s) return
@@ -74,7 +89,10 @@ class WebAccess {
   async poll(key) {
     const host = this.hosts.get(key)
     if (!host || !this.enabled(host)) return []
-    const { offers } = await this.exchange({ action: 'poll', key })
+    // Each replica has its own mailbox and signing key. It never gets
+    // the primary's private key or its join requests.
+    const mailbox = host.delegated ? host.transport : key
+    const { offers } = await this.exchange({ action: 'poll', key: mailbox })
     if (this.hosts.get(key) !== host || !this.enabled(host)) return []
     const result = []
     for (const [sid, time] of this.seen)
@@ -96,15 +114,23 @@ class WebAccess {
         )
         const { offer, expires, user, proofOfIdentity } = open(
           host.opts.seed,
-          key,
+          mailbox,
           packet,
         )
         check(
           isKey(user) &&
-            !host.m.bans[user] &&
+            (host.delegated ? !!host.m.members[user] : !host.m.bans[user]) &&
             verify(
               user,
-              { kind: 'web-login', key, sid, reply, offer, expires },
+              {
+                kind: 'web-login',
+                key: mailbox,
+                sid,
+                reply,
+                offer,
+                expires,
+                ...(host.delegated ? { network: key } : {}),
+              },
               proofOfIdentity,
             ),
         )
@@ -118,6 +144,7 @@ class WebAccess {
         this.seen.set(sid, expires)
         this.sessions.set(sid, {
           host,
+          mailbox,
           key,
           sid,
           user,
@@ -130,7 +157,7 @@ class WebAccess {
     }
     return result
   }
-  async run({ action, key, sid, value }) {
+  async run({ action, key, sid, value, more }) {
     if (action === 'poll') return this.poll(key)
     if (action === 'close') return this.close(sid)
     const s = this.sessions.get(sid)
@@ -141,14 +168,14 @@ class WebAccess {
       s.sent = true
       const packet = seal(
         s.host.opts.seed,
-        s.key,
+        s.mailbox,
         sid,
         'web-answer',
         '',
         [s.reply],
         { offer: s.uid, user: s.user, answer: value },
       )
-      await this.exchange({ action, key: s.key, sid, packet })
+      await this.exchange({ action, key: s.mailbox, sid, packet })
     } else if (action === 'ready') {
       check(s.sent && !s.socket)
       clearTimeout(s.timeout)
@@ -164,7 +191,12 @@ class WebAccess {
           value.length <= 9 * 1024 * 1024 &&
           s.socket,
       )
-      s.socket.emit('data', Buffer.from(value))
+      // Android's Java bridge caps each request at 64 KiB. Reassemble
+      // ordered chunks per session before passing a complete frame to Host.
+      const frame = (s.partial || '') + value
+      check(frame.length <= 9 * 1024 * 1024)
+      s.partial = more ? frame : ''
+      if (!more) s.socket.emit('data', Buffer.from(frame))
     }
   }
 }

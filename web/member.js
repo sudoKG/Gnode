@@ -19,7 +19,10 @@ export function member(info, emit) {
     set: (key, val) => store.set(key, val),
     del: (key) => store.delete(key),
     rows: () => [],
-    remove() {},
+    remove(scope, uid) {
+      if (scope.startsWith('return:'))
+        clients.get(scope.slice(7))?.pool.pending.delete(uid)
+    },
     append(k, uid) {
       if (seen.has(k + uid)) return false
       seen.add(k + uid)
@@ -57,16 +60,21 @@ export function member(info, emit) {
         lastChannel: r.lastChannel,
         publicDht: true,
         local: false,
-        pool: {},
+        pool: {
+          webHosts:
+            r.webHosts?.expires > Date.now() ? r.webHosts.hosts.length : 0,
+        },
         meta: c?.meta,
         status: c?.status || 'Offline',
         pending: c?.pending.length || 0,
         via: c?.via,
         error:
           c?.error ||
-          (!c?.meta
-            ? 'Waiting for a desktop host with web access enabled.'
-            : ''),
+          (c?.delegate && c.status !== 'Connected'
+            ? 'Connecting through a member host…'
+            : !c?.meta
+              ? 'Waiting for a primary or authorized member host with web access.'
+              : ''),
       }
     }),
   })
@@ -106,6 +114,7 @@ export function member(info, emit) {
       update()
     })
     c.on('joinedPublic', save)
+    c.on('webHosts', save)
     c.on('profile', (p, revision) => {
       accounts.update(db, identity, clients, p, revision)
       save()

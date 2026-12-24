@@ -1,21 +1,22 @@
-import { useEffect } from 'react'
-import { api, on } from './shared'
+import { useEffect, useRef } from 'react'
 import { code, connection, parseCode, wire } from './pairing'
 
-export function useWebAccess(state) {
-  const keys =
-    !window.gnode.web &&
-    state?.prefs.webMembers &&
-    state.prefs.mode === 'standard' &&
-    state.prefs.internet !== false
-      ? state.networks
-          .filter((n) => n.local && n.publicDht)
-          .map((n) => n.key)
-          .sort()
-          .join(',')
-      : ''
+export function useWebAccess(state, api, on) {
+  const keys = state?.networks
+    ? state.networks
+        .filter((n) => n.listenWeb)
+        .map((n) => n.key)
+        .sort()
+        .join(',')
+    : ''
+  // One Network changing hosts must not tear down the others' data channels.
+  const active = useRef(keys)
   useEffect(() => {
-    if (!keys) return
+    active.current = keys
+  }, [keys])
+  const listening = !!keys
+  useEffect(() => {
+    if (!listening) return
     let cancelled = false,
       timer
     const links = new Map()
@@ -34,7 +35,7 @@ export function useWebAccess(state) {
     async function accept({ sid, offer }) {
       if (cancelled) return
       try {
-        const link = connection(!window.gnode.offlineTest, () => close(sid))
+        const link = connection(!window.gnode?.offlineTest, () => close(sid))
         links.set(sid, link)
         const pc = link.pc
         pc.ondatachannel = ({ channel }) => {
@@ -59,10 +60,13 @@ export function useWebAccess(state) {
     }
     async function poll() {
       await Promise.allSettled(
-        keys.split(',').map(async (key) => {
-          const offers = await run({ action: 'poll', key })
-          if (!cancelled) offers.forEach(accept)
-        }),
+        active.current
+          .split(',')
+          .filter(Boolean)
+          .map(async (key) => {
+            const offers = await run({ action: 'poll', key })
+            if (!cancelled) offers.forEach(accept)
+          }),
       )
       if (!cancelled) timer = setTimeout(poll, 6000)
     }
@@ -73,5 +77,5 @@ export function useWebAccess(state) {
       offs.forEach((f) => f())
       for (const sid of links.keys()) close(sid)
     }
-  }, [keys, state?.me])
+  }, [listening, state?.me])
 }

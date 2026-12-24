@@ -62,6 +62,7 @@ async function dial(target, { key }, seed) {
       reply: id(ephemeral),
       offer,
       expires,
+      ...(target.network ? { network: target.network } : {}),
     })
     const packet = seal(ephemeral, key, sid, 'web-offer', '', [key], {
       offer,
@@ -71,7 +72,7 @@ async function dial(target, { key }, seed) {
     })
     const result = await exchange({ action: 'offer', key, sid, packet })
     if (!result.ok) throw Error()
-    for (let i = 0; i < 20 && !socket.destroyed; i++) {
+    for (let i = 0; i < (target.quick ? 9 : 20) && !socket.destroyed; i++) {
       await sleep(i < 4 ? 1200 : 2000)
       const { packet: answer } = await exchange({ action: 'read', key, sid })
       if (!answer) continue
@@ -100,7 +101,7 @@ async function dial(target, { key }, seed) {
     )
     socket.emit('connect')
   }
-  timeout = setTimeout(close, 52000)
+  timeout = setTimeout(close, target.quick ? 23000 : 52000)
   setTimeout(() => start().catch(close), 0)
   return socket
 }

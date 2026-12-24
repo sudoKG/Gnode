@@ -1,6 +1,10 @@
 # Changelog
 
-## Gnode Web | Account recovery and data export
+## 0.4.16 | Web access through community hosts and account recovery
+
+- **Web fallback for community hosting.** Returning browser members automatically try synchronized member hosts if the primary goes offline. Click the connection status to check saved fallback hosts. Android volunteers can opt in under Settings → Connections. Initial joins and administration still require the primary.
+
+- **Prepare for an outage.** Update the desktop primary and volunteers, allow web members and let the hosts sync. Open Gnode Web while the primary is online, or restore a recent desktop account file containing the volunteer list. Returning members need a reachable volunteer with a current hosting grant. Grants last up to seven days. The browser reconnects when the primary returns.
 
 - Open **Back up** in the top bar to save an encrypted account file or view your 24 recovery words. On a fresh browser, **Restore a web account** accepts the words, older web files and portable account files from Gnode 0.4.15 or later. The words recover your public ID only.
 - **Export my data** saves a readable JSON copy of your profile, Network list and portable preferences. Standalone accounts can include their own sent messages loaded in the current tab. Paired users keep account recovery on their desktop.

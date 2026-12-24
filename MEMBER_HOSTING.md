@@ -10,6 +10,15 @@ gnode 0.4.0 lets existing members keep chatting and calling while the primary co
 4. Each volunteer opens **Network hosting** on their own computer, selects **Host on this device**, reviews the disclosure and selects **Enable hosting**. Wait for **Ready to host**. Check the owner's ready count and ensure the other members have received the list of hosts.
 5. Keep the volunteer's computer awake and gnode running. Closing to the tray is fine. Use **Stop sharing** to opt out, including during an outage. This can disconnect other members. The primary learns of a withdrawal when reachable again.
 
+## Returning web members
+
+1. Update the Windows or Linux primary and volunteers to a build with web fallback. Enable Internet access on the Network, authorize volunteers and let them sync while the primary is online. Both devices must allow web members in **Settings → Connections**. Desktop web access defaults on in Standard mode. Android volunteers must enable **Allow web access when I host as a volunteer** and keep Gnode open. The website cannot volunteer.
+2. Join from Gnode Web while the primary is reachable. Click the Network status to check for saved member hosts. A recent portable desktop backup made after synchronization can also supply these addresses on first restore to a browser. A recovery phrase alone contains no Network list.
+3. With the primary offline, keep an authorized volunteer online. The browser tries the primary and then its saved volunteers over WebRTC. Allow time for each connection attempt. **Connected · Member host** means the fallback is active. When the volunteer reconnects to the primary, browser sessions reconnect too.
+4. To opt out on a volunteer, disable its web access or stop sharing. Disabling web access on the primary renews the Network policy. Volunteers that are disconnected can still use the last signed permission for up to seven days.
+
+A volunteer can accept existing members and route messages and calls. Initial joins, new invitations and administration wait for the primary. If you have no current addresses, reconnect to the primary for an updated list. A saved address does not guarantee reachability. Unsent messages live in the browser tab, so keep it open until they sync.
+
 ## Run a trial with three computers
 
 With a primary, a volunteer and another member online, send a test message. Quit the primary from the tray. The volunteer should see **Hosting now** and the third computer should show the volunteer's name. Exchange messages, reopen the primary and check that everyone switches back and sees each message once. Try this from the actual networks people will use.

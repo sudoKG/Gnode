@@ -57,9 +57,9 @@ async function run() {
     })
     .listen(0, '127.0.0.1')
   await once(server, 'listening')
-  let app, browser
-  try {
-    app = await electron.launch({
+  let app, browser, volunteer
+  const launch = (dir) =>
+    electron.launch({
       executablePath: process.env.GNODE_PACKAGE,
       args: [
         process.env.GNODE_PACKAGE ? '--user-data-dir=' + dir : '.',
@@ -78,6 +78,8 @@ async function run() {
           'http://127.0.0.1:' + server.address().port + '/app/connect.php',
       },
     })
+  try {
+    app = await launch(dir)
     const host = await app.firstWindow()
     browser = await chromium.launch({
       ...(process.env.GNODE_BROWSER
@@ -94,6 +96,19 @@ async function run() {
         '--mute-audio',
       ],
     })
+    if (
+      process.env.GNODE_DISC &&
+      !process.env.GNODE_PACKAGE &&
+      !process.env.GNODE_WEB_TEST_URL
+    ) {
+      await require('./web-phone.cjs').restoreOnPhone(
+        browser,
+        'http://127.0.0.1:' + server.address().port + '/app/',
+        packets,
+      )
+      polls = 0
+      packets.clear()
+    }
     const web = await browser.newPage()
     for (const p of [host, web]) {
       p.setDefaultTimeout(12000)
@@ -507,10 +522,7 @@ async function run() {
         assert(await toggle.isChecked())
         await toggle.uncheck()
         await click(host, 'Save changes')
-        await web.waitForFunction(
-          async () =>
-            (await gnode.call('state')).networks[0]?.status !== 'Connected',
-        )
+        await waitNet(web, 'absent')
         await host.reload()
         await host.getByLabel('Message', { exact: true }).waitFor()
         assert.equal(
@@ -558,6 +570,143 @@ async function run() {
         console.log(
           'PASS fresh browser recovery from words, web, desktop and legacy files',
         )
+        async function waitNet(page, mode) {
+          let n
+          const until = Date.now() + 85000
+          do {
+            n = await page.evaluate(async () => {
+              if (!window.gnode) return null
+              const { networks, me } = await gnode.call('state')
+              const n = networks[0]
+              if (!n) return null
+              return {
+                status: n.status,
+                member: !!n.meta?.members?.[me],
+                via: n.via,
+                standby: !!n.meta?.standby,
+                ready: n.pool?.ready,
+                hosts: n.meta?.sharing?.hosts?.length,
+                web: n.meta?.sharing?.webMembers,
+                listen: n.listenWeb,
+              }
+            })
+            if (mode === 'absent' && n && n.status !== 'Connected') return
+            if (n?.status === 'Connected' && n.member) {
+              if (mode === 'ready' && n.ready) return
+              if (mode === 'signed' && n.web && n.hosts === 1) return
+              if (mode === 'withdrawn' && n.hosts === 0) return
+              if (mode === 'primary' && !n.standby) return
+              if (mode === 'volunteer' && n.standby) return
+            }
+            await page.waitForTimeout(200)
+          } while (Date.now() < until)
+          throw Error('Waiting for ' + mode + ' ' + JSON.stringify(n))
+        }
+        await host.evaluate(() => gnode.call('prefs', { webMembers: true }))
+        await host.evaluate(async () =>
+          gnode.call('request', {
+            key: (await gnode.call('state')).networks[0].key,
+            op: 'hosting',
+            args: { mode: 'community', allowed: [] },
+          }),
+        )
+        await waitNet(web, 'primary')
+        const link = await host.evaluate(async () =>
+          gnode.call('request', {
+            key: (await gnode.call('state')).networks[0].key,
+            op: 'invite',
+            args: {},
+          }),
+        )
+        volunteer = await launch(
+          fs.mkdtempSync(path.resolve('test-output/volunteer-')),
+        )
+        const peer = await volunteer.firstWindow()
+        await peer.getByLabel('Display name').waitFor()
+        await peer.evaluate(async (link) => {
+          await gnode.call('identity', { name: 'Sky', community: false })
+          await gnode.call('prefs', { bootstrap: '127.0.0.1:1' })
+          await gnode.call('join', { link, internet: true })
+        }, link)
+        await waitNet(peer, 'primary')
+        await peer.evaluate(async () => {
+          const s = await gnode.call('state'),
+            n = s.networks[0]
+          if (
+            n.meta.sharing.mode !== 'community' ||
+            s.prefs.mode !== 'standard' ||
+            n.meta.owner === s.me ||
+            !n.meta.members[s.me] ||
+            n.status !== 'Connected'
+          )
+            throw Error(
+              'Unexpected volunteer state ' +
+                JSON.stringify([
+                  n.meta.sharing.mode,
+                  s.prefs.mode,
+                  n.meta.owner === s.me,
+                  !!n.meta.members[s.me],
+                  n.status,
+                ]),
+            )
+          await gnode.call('volunteer', { key: n.key, on: true })
+        })
+        await waitNet(peer, 'ready')
+        await waitNet(web, 'signed')
+        const view = await host.evaluate(
+          async () => (await gnode.call('state')).networks[0].meta,
+        )
+        assert(view.sharing.hosts[0].publicDht)
+        console.log('PASS volunteer enrolled for web fallback')
+        await app.close()
+        app = null
+        await waitNet(peer, 'volunteer')
+        await waitNet(web, 'volunteer')
+        await click(web, 'Network hosting')
+        await web.getByText('Connected through a member host').waitFor()
+        await click(web, 'Close')
+        await input.fill('Web on a member host')
+        await input.press('Enter')
+        await peer.getByText('Web on a member host', { exact: true }).waitFor()
+        const peerInput = peer.getByLabel('Message', { exact: true })
+        await peerInput.fill('Reply during outage')
+        await peerInput.press('Enter')
+        await web.getByText('Reply during outage', { exact: true }).waitFor()
+        console.log(
+          'PASS browser switches to a community host and chats both ways',
+        )
+        await web.reload()
+        await web.locator('#webPassword').fill(password)
+        await click(web, 'Unlock account')
+        await waitNet(web, 'volunteer')
+        await web.getByText('Reply during outage', { exact: true }).waitFor()
+        console.log('PASS browser reconnects after reload with primary offline')
+        await peer.evaluate(() => gnode.call('prefs', { webMembers: false }))
+        await waitNet(web, 'absent')
+        await peer.evaluate(() => gnode.call('prefs', { webMembers: true }))
+        await waitNet(web, 'volunteer')
+        console.log('PASS member host web access opt-out and reconnection')
+        app = await launch(dir)
+        const returned = await app.firstWindow()
+        await waitNet(peer, 'primary')
+        await waitNet(web, 'primary')
+        await returned
+          .getByText('Web on a member host', { exact: true })
+          .waitFor()
+        assert.equal(
+          await web.getByText('Reply during outage', { exact: true }).count(),
+          1,
+        )
+        console.log('PASS primary return and deduplicated web history')
+        await peer.evaluate(async () =>
+          gnode.call('volunteer', {
+            key: (await gnode.call('state')).networks[0].key,
+            on: false,
+          }),
+        )
+        await waitNet(web, 'withdrawn')
+        await volunteer.close()
+        volunteer = null
       } catch (err) {
         console.error(err.message.slice(0, 300))
         console.error(
@@ -572,6 +721,7 @@ async function run() {
     }
   } finally {
     await browser?.close()
+    await volunteer?.close()
     await app?.close()
     server.close()
   }
