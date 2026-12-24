@@ -107,7 +107,7 @@ export function member(info, emit) {
     c.revision = identity.revision
     directory.attach(c, clients)
     c.on('change', () => {
-      if (c.status === 'Connected' && r.code) {
+      if (c.status === 'Connected' && !c.delegate && r.code) {
         delete r.code
         info.save()
       }
@@ -177,7 +177,7 @@ export function member(info, emit) {
         const r =
           op === 'join'
             ? parse(a.link.trim())
-            : { ...directory.route(a.key), publicName: a.name }
+            : { ...directory.route(a.key, false, a.card), publicName: a.name }
         const existing = clients.get(r.key)
         if (existing) {
           if (existing.status === 'Connected') return r.key

@@ -558,7 +558,9 @@ async function command(_event, op, a = {}) {
         )
       check(identity && networks.length < 32, 'Network limit reached')
       const route =
-        op === 'joinPublic' ? directory.route(a.key) : parse(a.link.trim())
+        op === 'joinPublic'
+          ? directory.route(a.key, false, a.card)
+          : parse(a.link.trim())
       if (op === 'joinPublic' && typeof a.name === 'string')
         route.publicName = a.name.slice(0, 48)
       if (route.key === directory.COMMUNITY) db.del('communityLeft')

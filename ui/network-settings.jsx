@@ -805,7 +805,8 @@ export function NetworkSettings({
                         <Link2 />
                         <div>
                           <b>
-                            {code.slice(0, 7)}… · {i.uses} left
+                            {code.slice(0, 7)}… ·{' '}
+                            {i.reusable ? 'Reusable' : i.uses + ' left'}
                           </b>
                           <small>
                             {builtIn[i.role]} · Expires {stamp(i.expires)}

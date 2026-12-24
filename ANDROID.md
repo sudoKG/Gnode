@@ -1,4 +1,4 @@
-# gnode Android 0.4.16
+# gnode Android 0.4.17
 
 Open **☰** and tap the compass below your Networks to discover public Networks. Hold and drag a Network bubble to reorder it. Administrators can use the channel grips to move channels between categories. **☰ → Network settings** includes Access, Members, Roles and Channels. Staff can review invites, bans and the audit log. Swipe the section bar horizontally for more sections. Leave Gnode Community from Overview while connected to its primary host. You can return from the compass.
 
@@ -12,8 +12,8 @@ Only approve your own trusted device. It receives the private account key. You c
 
 ## Try it with your desktop
 
-1. Copy **gnode-Android-0.4.16.apk** in release/android to the phone's Downloads folder by USB, then open the APK in Files. It is a development build distributed outside Google Play. For future updates from 0.4.16, tap **Update now** and approve installation in Android. If Gnode closes at “Opening your local profile”, install the 0.4.16 APK over the existing app. Check SHA256SUMS.txt in the release folder. Clearing data or uninstalling removes the phone identity. Save a recovery phrase or encrypted account file before removing the app.
-2. Use mobile data, another Wi-Fi network or the same LAN. See [Internet invites](INTERNET.md) for setup. On Windows, run **gnode 0.4.16**, open or create a test Network and leave the host running. Use Standard mode. Select **Network hosting → Community hosting → Save hosting settings**. If you prefer **Trusted members**, add the phone identity after it joins.
+1. Copy **gnode-Android-0.4.17.apk** in release/android to the phone's Downloads folder by USB, then open the APK in Files. It is a development build distributed outside Google Play. For future updates from 0.4.17, tap **Update now** and approve installation in Android. If Gnode closes at “Opening your local profile”, install the 0.4.17 APK over the existing app. Check SHA256SUMS.txt in the release folder. Clearing data or uninstalling removes the phone identity. Save a recovery phrase or encrypted account file before removing the app.
+2. Use mobile data, another Wi-Fi network or the same LAN. See [Internet invites](INTERNET.md) for setup. On Windows, run **gnode 0.4.17**, open or create a test Network and leave the host running. Use Standard mode. Select **Network hosting → Community hosting → Save hosting settings**. If you prefer **Trusted members**, add the phone identity after it joins.
 3. For a new installation, enter a name such as **Keith Phone** and choose **Create identity**. This gives you a second member. Each device has its own keys. The phone receives new messages addressed to it after joining.
 4. On Windows, select **Invite people → Internet invites → Generate invite**. On Android, select **Scan desktop QR** and point the camera at the code, or use **Join with a link** and paste the whole gnode invitation. Confirm **Join Network**. Keep the invitation private.
 5. Send a new message from each device. Tap **Hosting → Host on this phone → Enable hosting**. Wait for **Ready to host** on Android and **1 ready** or more on Windows.
@@ -42,7 +42,7 @@ Open **Members** and tap a name to see all their roles in this Network. As the o
 
 ## Join a voice or video call
 
-1. On Windows 0.4.16, select **Lounge**. Turn on **Camera** to share video.
+1. On Windows 0.4.17, select **Lounge**. Turn on **Camera** to share video.
 2. In the same Network on Android, tap **Join voice or video · Lounge**. You can also tap the phone in the chat header or choose a voice channel under **☰ → Voice & video**. For a private call, open a direct message and tap the phone.
 3. Choose **Join voice** for microphone only or **Join video** for microphone and camera. Grant Android access when prompted. If you previously denied access, check Android **Settings → Apps → gnode → Permissions**.
 4. Use the call bar to mute, deafen, toggle the camera or disconnect. Swipe across the tiles to see more people. You can browse other Networks while still in the call. The voice channel drawer lists participants with their profile pictures.
@@ -56,7 +56,7 @@ The host uses extra bandwidth and can see traffic timing and volume. Congestion 
 
 ## What stays online
 
-An existing member must volunteer and synchronize first. Clients need a cached, signed host list. A volunteer needs to remain reachable. Authorization lasts at most seven days from the latest signed refresh. New members, invitation use and administration still need the original primary. Hosting grants no new administrative role or message keys. A host stores encrypted traffic and sees routing and membership information. Permissions in isolated groups can be stale until the grant expires. Replication is asynchronous. Keep at least one copy of outage messages available until the primary is back.
+An existing member must volunteer and synchronize first. Returning clients use a cached, signed host list. A volunteer needs to remain reachable. Authorization lasts at most seven days from the latest signed refresh. New members can [join provisionally](MEMBER_HOSTING.md#joining-while-the-primary-is-offline) through public listings or reusable invites. Limited-use invitations and administration still need the original primary. Hosting grants no new administrative role or message keys. A host stores encrypted traffic and sees routing and membership information. Permissions in isolated groups can be stale until the grant expires. Replication is asynchronous. Keep at least one copy of outage messages available until the primary is back.
 
 This build runs a foreground service for hosting, with an optional Android notification. Android battery restrictions, sleep, Wi-Fi changes or force-stopping the app can interrupt it. Keep the phone awake for the first trial. If the phone stays on **Finding the host**, check that **Internet invites** is on and the host shows **Discovery active**, then generate a fresh invite. See [relay fallback](INTERNET.md) if UDP is blocked. Guest Wi-Fi isolation or a stale invitation address can prevent direct connections. Try a new invite after a network change.
 
@@ -72,7 +72,7 @@ The 0.4.3 APK updated a 0.4.2 emulator identity in place. Run `node test/android
 
 The 0.4.2 APK updated a 0.4.1 emulator profile in place. With direct routes suppressed by the test, Android showed **Via host** and exchanged audio and video with the packaged Windows app. Use `node test/android-call.cjs --host-only` for this test. The emulator and Windows ran on the same machine. Physical carrier networks remain unverified.
 
-The Android 16 emulator and Windows 0.4.0 exchanged audio and video using simulated devices. The desktop decoded camera frames, received audio packets and received remote reports for both outgoing tracks. Run `node test/android-call.cjs` with a disposable emulator on port 5574, a test identity and the unpacked 0.4.16 Windows release. Accept the invitation, join with video and disconnect when prompted. Physical microphones, audio quality, independent cellular networks and TURN still need testing.
+The Android 16 emulator and Windows 0.4.0 exchanged audio and video using simulated devices. The desktop decoded camera frames, received audio packets and received remote reports for both outgoing tracks. Run `node test/android-call.cjs` with a disposable emulator on port 5574, a test identity and the unpacked 0.4.17 Windows release. Accept the invitation, join with video and disconnect when prompted. Physical microphones, audio quality, independent cellular networks and TURN still need testing.
 
 The 0.4.0 APK updated the previous emulator installation in place. With all direct addresses omitted from the test invite, an Android 16 emulator used public discovery to join, reply, take over and return a message to the desktop. A separate test verified relay fallback. The devices shared a PC. Independent ISPs and physical Android hardware remain untested.
 

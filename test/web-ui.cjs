@@ -657,6 +657,14 @@ async function run() {
           async () => (await gnode.call('state')).networks[0].meta,
         )
         assert(view.sharing.hosts[0].publicDht)
+        const offlineLink = await host.evaluate(async () =>
+          gnode.call('request', {
+            key: (await gnode.call('state')).networks[0].key,
+            op: 'invite',
+            args: { reusable: true, days: 1, uses: 1 },
+          }),
+        )
+        await peer.waitForTimeout(500)
         console.log('PASS volunteer enrolled for web fallback')
         await app.close()
         app = null
@@ -674,6 +682,31 @@ async function run() {
         await web.getByText('Reply during outage', { exact: true }).waitFor()
         console.log(
           'PASS browser switches to a community host and chats both ways',
+        )
+        const newcomer = await browser.newPage()
+        await newcomer.goto(web.url())
+        await newcomer.getByLabel('Display name').fill('New member')
+        await newcomer.getByLabel('Password', { exact: true }).fill(password)
+        await newcomer.getByLabel('Join Gnode Community').uncheck()
+        await click(newcomer, 'Create account')
+        await click(newcomer, 'Join with an invite')
+        await newcomer.getByLabel('Invite link').fill(offlineLink)
+        await click(newcomer, 'Join Network')
+        await waitNet(newcomer, 'volunteer')
+        const freshInput = newcomer.getByLabel('Message', { exact: true })
+        await freshInput.fill('First join without the primary')
+        await freshInput.press('Enter')
+        await web
+          .getByText('First join without the primary', { exact: true })
+          .waitFor()
+        await peerInput.fill('Welcome from the volunteer')
+        await peerInput.press('Enter')
+        await newcomer
+          .getByText('Welcome from the volunteer', { exact: true })
+          .waitFor()
+        await newcomer.close()
+        console.log(
+          'PASS first-time browser joins during an outage and chats both ways',
         )
         await web.reload()
         await web.locator('#webPassword').fill(password)
@@ -697,6 +730,9 @@ async function run() {
           await web.getByText('Reply during outage', { exact: true }).count(),
           1,
         )
+        await returned
+          .getByText('First join without the primary', { exact: true })
+          .waitFor()
         console.log('PASS primary return and deduplicated web history')
         await peer.evaluate(async () =>
           gnode.call('volunteer', {

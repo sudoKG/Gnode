@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.16/gnode-Setup-0.4.16.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.16/gnode-Android-0.4.16.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.16/gnode-0.4.16-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.16/gnode-desktop-0.4.16-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.16](https://github.com/sudoKG/Gnode/releases/tag/v0.4.16) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-Setup-0.4.17.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-Android-0.4.17.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-0.4.17-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-desktop-0.4.17-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.17](https://github.com/sudoKG/Gnode/releases/tag/v0.4.17) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.16 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.17 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -52,7 +52,7 @@ Web also accepts earlier Gnode Web files and portable account files from native 
 
 Pairing a desktop through **Settings → Profile → Gnode Web** still works. Paired sessions can export profile data. Use the paired computer for account backups and recovery words.
 
-**For Network owners** on Windows and Linux, browser access is on by default for Internet Networks in Standard mode. An online primary is required for initial joins. Returning web members can use [synchronized member hosts](MEMBER_HOSTING.md#returning-web-members) while it is offline. Click the Network connection status to see the active host type and how many fallback hosts are saved. Browser members use direct WebRTC and cannot host.
+**For Network owners** on Windows and Linux, browser access is on by default for Internet Networks in Standard mode. With updated hosts, new members can [join through volunteers](MEMBER_HOSTING.md#joining-while-the-primary-is-offline) using a public listing or a reusable invite. Returning web members can use [synchronized member hosts](MEMBER_HOSTING.md#returning-web-members) while it is offline. Click the Network connection status to see the active host type and how many fallback hosts are saved. Browser members use direct WebRTC and cannot host.
 
 Active hosts check gnode.chat about every six seconds per eligible Network. To stop checks and disconnect browser members here, turn off **Settings → Connections → Allow web members on Internet Networks I host**. A primary also updates its signed permission for volunteers. Disconnected copies can keep the prior permission until they sync or their authorization expires. The website sees Network or volunteer transport IDs, one-time return IDs and IP addresses. Connection requests expire after 55 seconds and are removed on the next request. Hosting access logs can persist longer. Google STUN helps with discovery. Hosts and direct call participants may see your IP. Only open the app in a trusted browser on a site you trust.
 
@@ -106,7 +106,7 @@ Every community chooses its own primary host. If Orbit Studio goes offline, othe
 
 </details>
 
-**What still needs the primary?** New joins, invites and administration. A volunteer’s signed authorization expires seven days after issuance. Replication is asynchronous, so the newest messages can be lost if their only copies disappear. If all hosts go offline, members can read cached history and queue messages locally.
+**What still needs the primary?** Confirming temporary memberships, issuing invites, using limited-use links and administration. A volunteer’s signed authorization expires seven days after issuance. Replication is asynchronous, so the newest messages can be lost if their only copies disappear. If all hosts go offline, members can read cached history and queue messages locally.
 
 To test a handoff, quit the primary from the Windows tray. Closing the window can leave hosting active. Keep the volunteer awake and connected, exchange a message, then reopen the primary and check that it arrives once.
 
@@ -119,7 +119,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.16 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.17 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -167,7 +167,7 @@ To leave, open the Network title on desktop or **☰ → Network settings** on A
 
 **The compass** asks online members of your connected Networks, including Community, which public Networks they belong to. If you and Maya share Orbit Studio and Maya also belongs to a public design group, you can find that group without seeing Maya’s name in the list. Results include the Network name, public key and member count. Searches stop after this hop. The shared host can see which peers contributed listings.
 
-Discovery requires 0.4.7 or later on the shared and destination hosts and responding peers. To list your own Network, enable Internet invites on the primary, then choose **Network settings → Access → List publicly** as owner. Anyone with the Network key can join while listed and the primary is online. **Make invite-only** closes public admission and keeps existing members and invites.
+Discovery requires 0.4.7 or later on the shared and destination hosts and responding peers. To list your own Network, enable Internet invites on the primary, then choose **Network settings → Access → List publicly** as owner. Anyone with the Network key can join while listed via the primary or a reachable volunteer authorized for public joins. **Make invite-only** closes public admission and keeps existing members and invites.
 
 </details>
 

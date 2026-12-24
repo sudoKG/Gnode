@@ -38,6 +38,7 @@ const {
   mentionPermissions,
 } = require('./roles.cjs')
 const hosting = require('./hosting.cjs')
+const admission = require('./admission.cjs')
 const history = require('./history-host.cjs')
 const { publicChat } = require('./recent.cjs')
 const directory = require('./directory.cjs')
@@ -212,6 +213,7 @@ class Host {
     const target = on && bridge ? address(bridge) : null
     this.opts.internet = !!on
     if (!on && this.m.listed) {
+      this.rotate()
       this.m.listed = false
       this.save()
     }
@@ -254,6 +256,7 @@ class Host {
       await this.inet.listen(keys(this.opts.seed))
       if (this.dht !== node || this.stopping) return
       this.announced = true
+      directory.announceRoutes(this)
       this.discoveryError = false
     } catch {
       if (this.dht !== node || this.stopping) return
@@ -275,7 +278,12 @@ class Host {
         : {}),
     }
   }
-  makeInvite(days = 7, uses = 10, role = 'member') {
+  makeInvite(days = 7, uses = 10, role = 'member', reusable = false) {
+    check(
+      typeof reusable === 'boolean' &&
+        (!reusable || (this.m.owner && !this.opts.secondary)),
+      'Reusable invites unavailable',
+    )
     check(
       Number.isInteger(days) &&
         days >= 1 &&
@@ -295,10 +303,19 @@ class Host {
     )
     this.m.invites[code] = {
       uses,
+      ...(reusable && { reusable: true }),
       expires: now + days * 86400000,
       role: role === 'reader' ? 'reader' : 'member',
     }
+    if (reusable) this.rotate()
     this.save()
+    const fallback =
+      reusable &&
+      admission.inviteRoutes(this, code, this.m.invites[code].expires)
+    if (fallback) {
+      const link = invite({ ...this.route(), fallback }, code)
+      if (link.length < 4096) return link
+    }
     return invite(this.route(), code)
   }
   accept(s) {
@@ -383,6 +400,49 @@ class Host {
       }
     })
   }
+  addMember(user, role) {
+    const m = this.m
+    if (m.departed) delete m.departed[user]
+    m.members[user] = { role, historyBefore: Date.now() }
+    this.log(user, 'joined')
+    const room = m.welcomeRoom
+    if (
+      user !== m.owner &&
+      room &&
+      m.channels.some((c) => c.id === room && welcomeChannel(c))
+    ) {
+      const notices = (m.welcomes ??= [])
+      notices.push({ id: token(), room, user, time: Date.now() })
+      if (notices.length > 40) notices.shift()
+    }
+    this.rotate()
+  }
+  acceptJoin(s, r) {
+    const m = this.m
+    const host = m.sharing.hosts.find(
+      (x) => x.key === r.key && x.user === s.user,
+    )
+    check(
+      host && !this.delegated && !this.opts.secondary,
+      'Unauthorized volunteer',
+    )
+    const user = r.application.data.user
+    const p = admission.member(
+      this.key,
+      admission.policy(this),
+      host.key,
+      r.application,
+    )
+    if (m.members[user]) return
+    check(
+      user !== m.owner && Object.keys(m.members).length < 96,
+      'Network is full',
+    )
+    this.addMember(user, p.role)
+    setProfile(m.members[user], profile(p))
+    this.save()
+    this.broadcast()
+  }
   login(s, r) {
     const user = encode(s.remotePublicKey),
       m = this.m
@@ -419,24 +479,11 @@ class Host {
           entry && entry.uses && entry.expires > Date.now(),
           'Invalid, expired or revoked invitation',
         )
-        entry.uses--
+        if (!entry.reusable) entry.uses--
         role = entry.role
         if (!m.owner) m.owner = user
       }
-      if (m.departed) delete m.departed[user]
-      m.members[user] = { role, historyBefore: Date.now() }
-      this.log(user, 'joined')
-      const room = m.welcomeRoom
-      if (
-        user !== m.owner &&
-        room &&
-        m.channels.some((c) => c.id === room && welcomeChannel(c))
-      ) {
-        const notices = (m.welcomes ??= [])
-        notices.push({ id: token(), room, user, time: Date.now() })
-        if (notices.length > 40) notices.shift()
-      }
-      this.rotate()
+      this.addMember(user, role)
     }
     setProfile(m.members[user], p, r.stamp)
     this.proof = null
@@ -495,6 +542,7 @@ class Host {
       sharing: {
         ...this.m.sharing,
         dedicated: !!this.opts.dedicated,
+        admissionSupported: !this.opts.secondary,
         paired: !!this.opts.secondary,
         ready: [...this.clients]
           .filter(
@@ -522,6 +570,7 @@ class Host {
     }
   }
   broadcast() {
+    directory.announceRoutes(this)
     for (const s of this.clients)
       if (s.user && this.m.members[s.user]) {
         if (
@@ -562,6 +611,7 @@ class Host {
         op.length <= 16 &&
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
+    if (op === 'acceptJoin') return this.acceptJoin(s, r)
     if (op === 'post') return this.post(s, r.event)
     if (op === 'history') return history.request(this, s, r)
     if (op === 'historyReply') return history.reply(this, s, r)
@@ -633,9 +683,11 @@ class Host {
     if (op === 'leave') check(m.owner !== u, 'Transfer ownership first')
     else check(admin(m, u), 'Administrator permission required')
     let result
-    if (op === 'invite') result = this.makeInvite(r.days, r.uses, r.role)
+    if (op === 'invite')
+      result = this.makeInvite(r.days, r.uses, r.role, r.reusable)
     else if (op === 'revoke') {
       check(typeof r.code === 'string')
+      if (m.invites[r.code]?.reusable) this.rotate()
       delete m.invites[r.code]
     } else if (op === 'customRole' || op === 'updateRole') {
       check(m.owner === u, 'Owner permission required')
@@ -795,7 +847,7 @@ class Host {
         if (op === 'ban') m.bans[target] = m.members[target].name
         delete m.members[target]
         m.welcomes = m.welcomes?.filter((x) => x.user !== target)
-        if (this.key === directory.COMMUNITY) (m.departed ??= {})[target] = true
+        ;(m.departed ??= {})[target] = true
         m.social = m.social?.filter((x) => x.from !== target && x.to !== target)
         for (const c of this.clients)
           if (c.user === target) {

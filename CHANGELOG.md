@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.17 | Join through community hosts
+
+- **Join during an outage.** New members on desktop, Android and Web can join a public Network or use a reusable invite through a reachable, synchronized volunteer. Look for the **Provisional** status. Members can chat and call as their role allows. The primary confirms membership and syncs messages when it returns.
+- **Prepare your Network.** Update the primary, volunteers and joining apps together. Under **Network hosting**, choose Trusted members or Community hosting and wait for a volunteer to sync. Offline joins start enabled. Owners can turn them off or control public joins and reusable invites separately. Browser joins also require web access on the primary and volunteer.
+- **Share an invite.** On desktop choose **Invite people → Maximum uses → Reusable · offline joins**. Android can create a reusable link from the invite screen. Keep these links private. Existing limited-use links and administration still need the primary.
+- **Access limits.** Volunteers may retain earlier rules for up to seven days. A disconnected host may miss a ban or revocation. Signed public listings may include volunteer transport IDs. The web connection service can cache Gnode Community’s signed public listing. Keep the volunteer online through synchronization. Changes in access, expired invites or a full Network can prevent confirmation.
+
 ## 0.4.16 | Web access through community hosts and account recovery
 
 - **Web fallback for community hosting.** Returning browser members automatically try synchronized member hosts if the primary goes offline. Click the connection status to check saved fallback hosts. Android volunteers can opt in under Settings → Connections. Initial joins and administration still require the primary.

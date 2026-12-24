@@ -211,8 +211,9 @@ export function Dialogs({
           </strong>
           {m?.standby && net.status === 'Connected' && (
             <p>
-              Chat and calls are available. New members, invites and
-              administration need the primary host to return.
+              {m.provisional
+                ? 'You can chat and call now. Your membership is pending confirmation when the primary returns.'
+                : 'Chat and calls are available. Administration resumes when the primary returns.'}
             </p>
           )}
           <p>
@@ -386,11 +387,17 @@ export function Dialogs({
             {n.name} · {n.key.slice(0, 10)}
           </button>
         ))}
+        {info && (
+          <p>
+            {info.offline
+              ? 'This link includes volunteer hosts. If you join through one, the primary confirms membership when it returns.'
+              : 'This link needs the primary host for a first-time join.'}
+          </p>
+        )}
         {window.gnode.member ? (
           <p>
-            New joins need the primary desktop host online with web access
-            enabled. Once you’ve joined, a synchronized volunteer can reconnect
-            you during outages. The website sees connection IPs and host IDs.
+            Web access must be enabled. The website sees connection IPs and host
+            IDs.
           </p>
         ) : prefs.mode !== 'standard' ? (
           <p>Using {prefs.mode} routing only.</p>
@@ -748,7 +755,8 @@ export function Dialogs({
           'link',
           await ask('invite', {
             days: +(v.days || 7),
-            uses: +(v.uses || 10),
+            uses: v.uses === 'reusable' ? 1 : +(v.uses || 10),
+            reusable: v.uses === 'reusable',
             role: v.role,
           }),
         )
@@ -802,15 +810,33 @@ export function Dialogs({
               1: '1 day',
               30: '30 days',
             })}
-            {select('uses', 'Maximum uses', { 10: '10', 1: '1', 50: '50' })}
+            {select('uses', 'Maximum uses', {
+              10: '10',
+              1: '1',
+              50: '50',
+              ...(m.sharing?.admissionSupported &&
+                m.sharing.offlineJoins !== false &&
+                m.sharing?.inviteJoins !== false &&
+                m.sharing?.hosts?.length && {
+                  reusable: 'Reusable · offline joins',
+                }),
+            })}
           </div>
+          {v.uses === 'reusable' && (
+            <p>
+              Anyone with this link can join until it expires. Volunteer
+              addresses are included for up to seven days. Disconnected hosts
+              may miss revocations until they sync.
+            </p>
+          )}
           {select('role', 'Join as', { member: 'Member', reader: 'Read only' })}
           {Object.entries(m.invites || {})
             .filter(([, x]) => x.uses && x.expires > Date.now())
             .map(([code, x]) => (
               <div className="line between" key={code}>
                 <p>
-                  {code.slice(0, 6)}… · {x.uses} uses left
+                  {code.slice(0, 6)}… ·{' '}
+                  {x.reusable ? 'Reusable' : x.uses + ' uses left'}
                 </p>
                 {action('Revoke', () => ask('revoke', { code }))}
               </div>

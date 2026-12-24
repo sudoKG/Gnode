@@ -16,7 +16,7 @@ A new phone Network can enable **Internet invites** when created. On an existing
 
 On a member phone, the owner must first allow Community hosting or add the member to Trusted members. Open **Hosting → Host on this phone → Enable hosting**. Wait for **Ready to host** and **Internet discovery active** or a ready relay. Confirm the primary lists a ready volunteer. Quit the primary, wait for **Hosting here**, and send a message. Reopen the primary and allow time for synchronization. Keep the Android app running and the phone awake for the first trial.
 
-Handoff is for existing members with a cached, valid signed host list. New joins and administration wait for the primary. Authorization lasts at most seven days after renewal. A phone can lose connectivity during sleep, battery restrictions or a network change. Internet discovery cannot keep an offline device reachable. See [member hosting](MEMBER_HOSTING.md).
+Returning members use a cached, valid signed host list. New members can join provisionally using a public listing or reusable invite. Administration and limited-use invitations wait for the primary. Authorization lasts at most seven days after renewal. A phone can lose connectivity during sleep, battery restrictions or a network change. Internet discovery cannot keep an offline device reachable. See [member hosting](MEMBER_HOSTING.md).
 
 ## If a link stalls
 

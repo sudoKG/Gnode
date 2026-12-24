@@ -92,7 +92,15 @@ class WebAccess {
     // Each replica has its own mailbox and signing key. It never gets
     // the primary's private key or its join requests.
     const mailbox = host.delegated ? host.transport : key
-    const { offers } = await this.exchange({ action: 'poll', key: mailbox })
+    const community =
+      mailbox === require('./directory.cjs').COMMUNITY &&
+      host.proof?.data.webMembers &&
+      host.proof.data.publicCard
+    const { offers } = await this.exchange({
+      action: 'poll',
+      key: mailbox,
+      ...(community && { community }),
+    })
     if (this.hosts.get(key) !== host || !this.enabled(host)) return []
     const result = []
     for (const [sid, time] of this.seen)
@@ -119,7 +127,9 @@ class WebAccess {
         )
         check(
           isKey(user) &&
-            (host.delegated ? !!host.m.members[user] : !host.m.bans[user]) &&
+            (host.delegated
+              ? !!host.m.members[user] || host.canJoin?.()
+              : !host.m.bans[user]) &&
             verify(
               user,
               {

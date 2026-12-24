@@ -38,6 +38,7 @@ function delegateView(data, live, home, user, host) {
     members,
     social: home?.social || [],
     standby: host.user,
+    listed: !!data.publicCard,
     sharing: {
       mode: data.mode,
       hosts: data.hosts,

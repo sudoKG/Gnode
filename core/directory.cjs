@@ -1,4 +1,12 @@
-const { check, isKey, token, sign, verify } = require('./crypto.cjs')
+const {
+  check,
+  isKey,
+  token,
+  sign,
+  verify,
+  keys,
+  bytes,
+} = require('./crypto.cjs')
 const { send } = require('./transport.cjs')
 const { networkPhoto } = require('./rules.cjs')
 const { setTimeout: delay } = require('node:timers/promises')
@@ -7,11 +15,54 @@ const NAME = 'Gnode Community'
 
 // The signed card is the entire public record. No invite, IP address, user
 // key, member list or referral path travels with it. Join by Network key.
+const { lease, inviteHosts } = require('./admission.cjs')
+function fallbackCard(h, limit = 32) {
+  const p = h.m.sharing
+  if (
+    !isListed(h) ||
+    p.offlineJoins === false ||
+    p.publicJoins === false ||
+    h.opts.secondary
+  )
+    return
+  const routes = p.hosts
+    .filter((x) => x.publicDht)
+    .slice(0, limit)
+    .map((x) => x.key)
+  if (!routes.length) return
+  const data = {
+    type: 'gnode-public-v2',
+    key: h.key,
+    name: h.m.name,
+    members: Object.keys(h.m.members).length,
+    expires: Date.now() + lease,
+    routes,
+  }
+  return { data, sig: sign(h.opts.seed, data) }
+}
+// A first-time public join by key has no directory result. Publish only
+// public transport IDs, never LAN addresses, member IDs or invite secrets.
+function announceRoutes(h) {
+  if (h.delegated || !h.announced || !h.dht) return
+  const card = fallbackCard(h, 8)
+  const routes = JSON.stringify(card?.data.routes)
+  if (!card && !h.lastRoutes) return
+  if (routes === h.lastRoutes && h.nextRoutes > Date.now()) return
+  h.lastRoutes = routes
+  h.nextRoutes = Date.now() + 30 * 60000
+  h.dht
+    .mutablePut(keys(h.opts.seed), bytes(card || null), { seq: Date.now() })
+    .catch(() => {
+      h.nextRoutes = 0
+    })
+}
 function card(host) {
   check(
     host.m.listed && host.opts.internet && !host.delegated,
     'Network is private',
   )
+  const offline = fallbackCard(host)
+  if (offline) return offline
   const data = {
     type: 'gnode-public-v1',
     key: host.key,
@@ -25,8 +76,15 @@ function checked(value) {
   try {
     const { type, key, name, members, expires } = value.data
     const now = Date.now()
+    const extended = type === 'gnode-public-v2'
+    const routes = value.data.routes
     if (
-      type !== 'gnode-public-v1' ||
+      extended &&
+      (!Array.isArray(routes) || routes.length > 32 || !routes.every(isKey))
+    )
+      return
+    if (
+      (!extended && type !== 'gnode-public-v1') ||
       !isKey(key) ||
       typeof name !== 'string' ||
       name.length > 48 ||
@@ -36,10 +94,17 @@ function checked(value) {
       members > 96 ||
       !Number.isSafeInteger(expires) ||
       expires <= now ||
-      expires > now + 120000
+      expires > now + (extended ? lease : 120000)
     )
       return
-    const data = { type, key, name, members, expires }
+    const data = {
+      type,
+      key,
+      name,
+      members,
+      expires,
+      ...(extended && { routes }),
+    }
     if (verify(key, data, value.sig)) return { data, sig: value.sig }
   } catch {}
 }
@@ -57,6 +122,7 @@ function handle(h, s, r) {
       'Enable Internet invites on the primary first',
     )
     h.m.listed = r.on
+    h.rotate()
     h.log(s.user, r.on ? 'listed publicly' : 'made invite-only')
     h.save()
     h.broadcast()
@@ -114,12 +180,16 @@ function attach(client, clients) {
     const channel = client.s
     const cards = []
     const sources = [...clients.values()].filter(
-      (c) => c !== client && available(c) && c.meta?.listed && !c.delegate,
+      (c) => c !== client && available(c) && c.meta?.listed,
     )
     if (!sources.length) return
     const jobs = sources.map(async (c) => {
       try {
-        const entry = checked(await c.request('publicCard'))
+        const entry = checked(
+          c.delegate
+            ? c.pool.proof?.data.publicCard
+            : await c.request('publicCard'),
+        )
         if (entry?.data.key === c.key && available(c) && c.meta?.listed)
           cards.push(entry)
       } catch {}
@@ -150,7 +220,12 @@ async function browse(clients) {
         const entry = checked(item)
         if (!entry || clients.has(entry.data.key)) continue
         const { key, name, members } = entry.data
-        found.set(key, { key, name, members })
+        found.set(key, {
+          key,
+          name,
+          members,
+          ...(entry.data.routes && { card: entry }),
+        })
       }
     } catch {} // An older or disconnected host cannot answer a search.
   })
@@ -159,19 +234,38 @@ async function browse(clients) {
       Promise.all(jobs),
       delay(4000, undefined, { ref: false }),
     ])
+  const community = found.get(COMMUNITY)
   found.delete(COMMUNITY)
   const rows = [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
   if (!clients.has(COMMUNITY))
-    rows.unshift({ key: COMMUNITY, name: NAME, community: true })
+    rows.unshift({
+      key: COMMUNITY,
+      name: NAME,
+      community: true,
+      ...(community?.card && { card: community.card }),
+    })
   return { reached, rows: rows.slice(0, 160) }
 }
-function route(key, automatic = false) {
+function joinHosts(route) {
+  if (route.publicJoin) {
+    const entry = checked(route.card)
+    if (entry?.data.key === route.key && entry.data.routes)
+      return entry.data.routes.map((key) => ({
+        key,
+        publicDht: true,
+        hosts: [],
+      }))
+  } else if (route.code) return inviteHosts(route)
+  return []
+}
+function route(key, automatic = false, card) {
   check(isKey(key), 'Invalid public Network')
   return {
     key,
     hosts: [],
     internet: true,
     publicDht: true,
+    ...(card && { card }),
     publicJoin: automatic ? 'auto' : 'join',
   }
 }
@@ -223,6 +317,10 @@ function preparePrimary(host, photo) {
 }
 module.exports = {
   isListed,
+  fallbackCard,
+  joinHosts,
+  checked,
+  announceRoutes,
   handle,
   attach,
   browse,

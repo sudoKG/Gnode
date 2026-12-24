@@ -411,7 +411,9 @@ function App() {
                     }
                   >
                     <i className={'dot ' + net.status} />
-                    {net.status}{' '}
+                    {net.status === 'Connected' && m?.provisional
+                      ? 'Provisional'
+                      : net.status}{' '}
                     {net.status === 'Connected' &&
                       (net.local || (m?.standby === me && !window.gnode.member)
                         ? '· Hosting here'

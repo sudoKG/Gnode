@@ -206,6 +206,7 @@ function App() {
     [storage, setStorage] = useState(),
     [member, setMember] = useState(''),
     [invite, I] = useState(''),
+    [reusableInvite, setReusableInvite] = useState(false),
     [drafts, D] = useState({}),
     [messageId, setMessageId] = useState(''),
     [editing, setEditing] = useState(null),
@@ -282,6 +283,7 @@ function App() {
         P('join')
       }
       if (d.invite) {
+        setReusableInvite(!!d.reusable)
         I(d.invite)
         P('invite')
       }
@@ -481,7 +483,9 @@ function App() {
       : active
         ? 'Hosting here'
         : s.standby
-          ? 'Hosted by ' + who(s.standby)
+          ? s.provisional
+            ? 'Provisional member'
+            : 'Hosted by ' + who(s.standby)
           : s.local
             ? 'Primary host'
             : pool.ready
@@ -786,6 +790,51 @@ function App() {
             ? 'Trusted members'
             : 'Primary only'}
       </h3>
+      {s.provisional && (
+        <p>Membership is pending confirmation when the primary returns.</p>
+      )}
+      {connected &&
+        s.owner &&
+        s.sharing?.admissionSupported &&
+        !s.paired &&
+        !s.standby &&
+        s.mode !== 'owner' && (
+          <>
+            <h3>When the primary is offline</h3>
+            {Object.entries({
+              offlineJoins: 'Allow member hosts to accept new members',
+              publicJoins: 'Allow directory joins when listed publicly',
+              inviteJoins: 'Accept reusable invites',
+            }).map(
+              ([flag, label]) =>
+                (flag === 'offlineJoins' ||
+                  s.sharing.offlineJoins !== false) && (
+                  <label className="switch" key={flag}>
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={s.sharing[flag] !== false}
+                      onChange={(e) =>
+                        doIt('manage', {
+                          action: 'hosting',
+                          args: {
+                            mode: s.mode,
+                            allowed: s.sharing.allowed,
+                            [flag]: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    {label}
+                  </label>
+                ),
+            )}
+            <small>
+              Limited-use links need the primary. Volunteers can retain old
+              rules for up to seven days.
+            </small>
+          </>
+        )}
       {pool.problem && <p className="warn">{pool.problem}</p>}
       {s.local ? (
         s.paused ? (
@@ -1299,6 +1348,13 @@ function App() {
             maxLength={4096}
           />
         </label>
+        {info && (
+          <p>
+            {info.offline
+              ? 'This link includes volunteer hosts. Membership is provisional until the primary returns.'
+              : 'This link needs the primary host for a first-time join.'}
+          </p>
+        )}
         {info?.internet ? (
           <>
             <label className="switch">
@@ -1374,12 +1430,28 @@ function App() {
       'Invite a member',
       <>
         <p>
-          One use, valid for 24 hours. Share privately.{' '}
+          {reusableInvite
+            ? 'Reusable for 24 hours. Disconnected volunteers may miss revocations until they sync.'
+            : 'One use, valid for 24 hours.'}{' '}
+          Share privately.{' '}
           {s.internet
             ? 'Internet discovery enabled.'
             : 'Direct invite. Enable Internet invites under Hosting for remote members.'}
         </p>
         <textarea rows={4} value={invite} readOnly />
+        {!reusableInvite &&
+          s.sharing?.admissionSupported &&
+          s.sharing.hosts?.length > 0 &&
+          s.sharing.offlineJoins !== false &&
+          s.sharing.inviteJoins !== false && (
+            <button
+              className="row"
+              disabled={busy}
+              onClick={() => doIt('invite', { reusable: true })}
+            >
+              Create a reusable invite for offline joins
+            </button>
+          )}
         <button
           className="primary"
           onClick={() => {

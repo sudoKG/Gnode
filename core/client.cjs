@@ -1,8 +1,18 @@
 const { EventEmitter } = require('node:events')
-const { id, token, check, verify, seal, open, encode } = require('./crypto.cjs')
+const {
+  id,
+  token,
+  check,
+  verify,
+  seal,
+  open,
+  encode,
+  decode,
+} = require('./crypto.cjs')
 const { allowedPacket } = require('./checkpoint.cjs')
 const { read, send, dial, dht } = require('./transport.cjs')
 const Pool = require('./pool.cjs')
+const { application } = require('./admission.cjs')
 const recent = require('./recent.cjs')
 const { Media } = require('./media.cjs')
 const { audience } = require('./rules.cjs')
@@ -163,6 +173,27 @@ class Client extends EventEmitter {
     this.delegate = host
     let s
     try {
+      if (
+        target.dht &&
+        !host &&
+        this.route.publicJoin &&
+        !(this.route.card?.data?.expires > Date.now()) &&
+        !(this.lookupAfter > Date.now())
+      ) {
+        this.lookupAfter = Date.now() + 60000
+        const node = (this.dht ??= dht(this.prefs))
+        node
+          .mutableGet(decode(this.key))
+          .then((result) => {
+            if (!this.closed && this.route.publicJoin && result) {
+              const card = require('./directory.cjs').checked(
+                JSON.parse(result.value),
+              )
+              if (card?.data.key === this.key) this.route.card = card
+            }
+          })
+          .catch(() => {})
+      }
       s = await this.dial(entry)
     } catch {
       if (!this.closed) return this.retry(targets.length)
@@ -186,7 +217,13 @@ class Client extends EventEmitter {
         op: 'hello',
         history: !host,
         rid: token(),
-        ...(host ? {} : this.profileData()),
+        ...(host
+          ? {
+              application: !this.pool.proof?.data.members[this.me]
+                ? application(this, host)
+                : undefined,
+            }
+          : this.profileData()),
         code: host ? undefined : this.route.code,
         publicJoin: host ? undefined : this.route.publicJoin,
         network: this.key,
@@ -226,7 +263,7 @@ class Client extends EventEmitter {
           return
         }
         if (host && r.live) {
-          this.pool.delegated(host, r.proof, r.live)
+          this.pool.delegated(host, r.proof, r.live, r.joins)
           this.media.prune()
           verified = true
           this.emit('change')
@@ -267,7 +304,12 @@ class Client extends EventEmitter {
                   ? 'Tor'
                   : 'TCP'
           this.update('Connected')
-          if (!host && this.route.publicJoin) {
+          if (!host && (this.route.publicJoin || this.route.fallback)) {
+            // A confirmed membership no longer needs a reusable credential.
+            // Never automatically spend it again after removal.
+            delete this.route.code
+            delete this.route.fallback
+            delete this.route.card
             delete this.route.publicJoin
             this.emit('joinedPublic')
           }
@@ -285,7 +327,15 @@ class Client extends EventEmitter {
               verify(d.author, d, item.event.sig),
             'Invalid event',
           )
-          if (host && !allowedPacket(this.pool.proof, item, this.me)) return
+          if (
+            host &&
+            !allowedPacket(
+              { data: this.pool.active || this.pool.proof.data },
+              item,
+              this.me,
+            )
+          )
+            return
           if (host && d.author === this.me && !item.receipt)
             this.pool.remember(item.event)
           const delivery = deliveryContext(this, item)

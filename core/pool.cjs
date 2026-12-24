@@ -1,4 +1,6 @@
 const Standby = require('./standby.cjs')
+const { roster } = require('./admission.cjs')
+const { joinHosts } = require('./directory.cjs')
 const { check, encode, token, newSeed, sign, verify } = require('./crypto.cjs')
 const { routes, dial, send, read } = require('./transport.cjs')
 const { eligible, verifyProof, delegateView } = require('./hosting.cjs')
@@ -126,6 +128,7 @@ class Pool {
     this.listener = null
     if (listener) await listener.stop()
     this.db.clear(this.copy)
+    this.db.del('joins:' + this.c.key)
     this.notify()
   }
   // Every member checks the Network signature, including after changing hosts.
@@ -162,12 +165,14 @@ class Pool {
       else if (this.listener.proof) this.listener.invalidate()
     }
   }
-  delegated(host, proof, live) {
+  delegated(host, proof, live, joins) {
     const c = this.c
-    const d = verifyProof(c.key, proof, this.proof?.data.version || 0)
+    const original = verifyProof(c.key, proof, this.proof?.data.version || 0)
+    const d = roster(original, host.key, joins)
     check(
-      d.hosts.some((x) => x.key === host.key && x.user === host.user) &&
-        d.members[c.me],
+      d.hosts.some(
+        (x) => x.key === host.key && (!host.user || x.user === host.user),
+      ) && d.members[c.me],
       'Unauthorized standby',
     )
     if (!this.proof || this.proof.sig !== proof.sig) {
@@ -178,7 +183,10 @@ class Pool {
         else this.listener.invalidate()
       }
     }
+    host.user = d.hosts.find((x) => x.key === host.key).user
+    this.active = d
     c.meta = delegateView(d, live, c.home, c.me, host)
+    c.meta.provisional = !original.members[c.me]
   }
   async synchronize() {
     const c = this.c,
@@ -281,6 +289,21 @@ class Pool {
     const stream = c.s
     this.returning = true
     try {
+      if (!c.delegate && this.mine) {
+        const h = this.listener
+        for (const application of h.pending) {
+          if (c.s !== stream || c.closed) return
+          try {
+            await c.request('acceptJoin', { key: h.transport, application })
+          } catch (e) {
+            if (e.message === 'Too many requests') {
+              this.retryJoins = setTimeout(() => this.reconcile(), 1200)
+              return
+            }
+            this.note = 'Could not sync a new member. ' + e.message
+          }
+        }
+      }
       let cursor = 0
       while (c.status === 'Connected' && c.s === stream && !c.closed) {
         const row = this.db.rows(this.unsent, cursor).next().value
@@ -320,10 +343,13 @@ class Pool {
           Number(JSON.stringify(b.target) === last) -
           Number(JSON.stringify(a.target) === last),
       )
-    if (!this.standard || !this.proof || this.proof.data.expires <= Date.now())
-      return primary
+    if (!this.standard) return primary
+    const known =
+      this.proof?.data.expires > Date.now()
+        ? this.proof.data.hosts
+        : joinHosts(c.route)
     const backups = []
-    for (const host of this.proof.data.hosts) {
+    for (const host of known) {
       const local = this.listener?.transport === host.key && this.listener.proof
       const list = local
         ? [{ host: '127.0.0.1', port: this.listener.opts.port }]
@@ -423,6 +449,8 @@ class Pool {
     })
   }
   disconnected() {
+    this.active = null
+    clearTimeout(this.retryJoins)
     clearTimeout(this.poll)
     clearTimeout(this.expire)
     for (const s of this.probes) s.destroy()

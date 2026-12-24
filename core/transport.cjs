@@ -76,6 +76,7 @@ function parse(str) {
       publicDht: a.publicDht === true,
       ...(a.bridge ? { bridge: a.bridge } : {}),
       code: a.code,
+      ...(a.fallback && { fallback: a.fallback }),
     }
   } catch {
     throw Error('Invalid invitation. Paste a full gnode://join/ link.')

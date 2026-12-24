@@ -53,6 +53,25 @@ $store=json_decode(stream_get_contents($f),true)?:[];
 $dirty=false;
 foreach($store as $id=>$item)if($item['until']<$now){unset($store[$id]);$dirty=true;}
 $out=['ok'=>true];
+// The built-in public Community is the only Network with no referral
+// on first launch. Cache one primary-signed public directory card for it.
+if ($key==='V7Gx7-e8XrBgKONBRz4mtgLsluvQCEzUS166SQIXKBo' && function_exists('sodium_crypto_sign_verify_detached')) {
+    $path=$dir.'/community.json';
+    if(is_link($path))failRequest(503);
+    $saved=is_file($path)?json_decode(file_get_contents($path),true):null;
+    if ($action==='poll' && isset($r['community'])) {
+        $card=$r['community'];
+        $d=$card['data']??null;
+        $sig=$card['sig']??null;
+        if (($d['type']??'')==='gnode-public-v2' && ($d['key']??'')===$key &&
+            is_int($d['expires']??null) && $d['expires']>$now*1000 && $d['expires']<($now+604860)*1000 &&
+            $d['expires']>($saved['data']['expires']??0) && strlen(json_encode($card))<3000 &&
+            is_string($sig) && preg_match('/^[a-zA-Z0-9_-]{86}$/D',$sig) &&
+            sodium_crypto_sign_verify_detached(base64_decode(strtr($sig,'-_','+/')),json_encode($d,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE),base64_decode(strtr($key,'-_','+/'))))
+            file_put_contents($path,json_encode($card));
+    }
+    if ($action==='offer' && ($saved['data']['expires']??0)>$now*1000) $out['community']=$saved;
+}
 $id=$key.'.'.$sid;
 if ($action==='offer') {
     $count=0;$ipCount=0;

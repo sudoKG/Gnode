@@ -41,6 +41,109 @@ async function setup(t) {
   const room = h.m.channels[0].id
   return { a, b, c, d, h, hostdb, client, room, start }
 }
+test('offline reusable admission, encrypted two-way chat, then primary imports a disconnected newcomer before merging posts', async (t) => {
+  const { a, b, d, h, start, room } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [] })
+  await wait(() => b.meta.sharing.mode === 'community')
+  await b.pool.volunteer(true)
+  const link = await a.request('invite', { days: 1, uses: 1, reusable: true })
+  const route = parse(link)
+  route.hosts = route.hosts.slice(-1)
+  assert(route.fallback)
+  await wait(() => b.pool.proof?.data.admission)
+  assert(!JSON.stringify(b.pool.proof).includes(route.code))
+  await a.stop()
+  await h.stop()
+  await wait(() => d.meta.standby === b.me && b.meta.standby === b.me)
+  const visitor = new Client(
+    db(),
+    newSeed(),
+    { name: 'Visitor' },
+    route,
+  ).start()
+  t.after(() => visitor.stop())
+  await wait(() => visitor.status === 'Connected')
+  assert(visitor.meta.provisional)
+  await wait(() => d.meta.members[visitor.me])
+  const msg = visitor.post(room, { text: 'hello while away' })
+  await wait(() => d.messages.has(msg))
+  const reply = d.post(room, { text: 'hello back' })
+  await wait(() => visitor.messages.has(reply))
+  await assert.rejects(visitor.request('listing', { on: true }), /primary/)
+  await visitor.stop()
+  const restarted = await start()
+  await wait(() => restarted.m.members[visitor.me])
+  assert.equal(restarted.m.members[visitor.me].role, 'member')
+  assert.equal(restarted.m.members[visitor.me].name, 'Visitor')
+  await wait(
+    () =>
+      restarted.db.event(restarted.scope, msg) &&
+      restarted.db.event(restarted.scope, reply),
+  )
+  assert.equal(
+    restarted.m.welcomes.filter((x) => x.user === visitor.me).length,
+    1,
+  )
+})
+test('only authorized applications reach the roster, including read-only invitations', async (t) => {
+  const { a, b, c, d, h } = await setup(t)
+  const { application, member, roster } = require('../core/admission.cjs')
+  const settings = { mode: 'trusted', allowed: [b.me] }
+  await a.request('hosting', settings)
+  await wait(() => b.meta.sharing.mode === 'trusted')
+  await b.pool.volunteer(true)
+  const link = parse(
+    await a.request('invite', { uses: 1, role: 'reader', reusable: true }),
+  )
+  const limited = parse(await a.request('invite', { uses: 10 }))
+  assert(!limited.fallback)
+  const host = link.fallback.data.hosts[0]
+  const applicant = new Client(db(), newSeed(), { name: 'Reader' }, link)
+  const request = application(applicant, host)
+  await wait(() => b.pool.proof?.data.admission)
+  const snapshot = b.pool.proof.data
+  const admit = (r) => member(h.key, snapshot.admission, host.key, r)
+  assert.equal(admit(request).role, 'reader')
+  assert.throws(() =>
+    admit({ ...request, data: { ...request.data, name: 'Changed' } }),
+  )
+  assert.throws(() => admit({ ...request, ticket: '' }))
+  assert.throws(() => admit(application(c, host)))
+  assert.throws(() =>
+    admit(application({ ...applicant, route: limited }, host)),
+  )
+  assert.throws(() =>
+    admit(application({ ...applicant, route: { publicJoin: 'join' } }, host)),
+  )
+  assert.throws(() => roster(snapshot, host.key, [request, request]))
+  assert.throws(() => roster(snapshot, a.me, [request]))
+  const expired = structuredClone(snapshot.admission)
+  expired.grants[request.data.access].expires = Date.now() - 10
+  assert.throws(() => member(h.key, expired, host.key, request))
+  assert.equal(
+    roster(snapshot, host.key, [request]).members[applicant.me].role,
+    'reader',
+  )
+  assert(!snapshot.members[applicant.me])
+  const args = { key: host.key, application: request }
+  await assert.rejects(d.request('acceptJoin', args), /Unauthorized/)
+  await a.request('hosting', { ...settings, offlineJoins: false })
+  await assert.rejects(b.request('acceptJoin', args))
+  await a.request('hosting', {
+    ...settings,
+    offlineJoins: true,
+    inviteJoins: false,
+  })
+  await assert.rejects(b.request('acceptJoin', args))
+  await a.request('hosting', { ...settings, inviteJoins: true })
+  await b.request('acceptJoin', args)
+  assert.equal(h.m.members[applicant.me].role, 'reader')
+  await a.request('ban', { user: applicant.me })
+  await assert.rejects(b.request('acceptJoin', args))
+  await a.request('revoke', { code: link.code })
+  await wait(() => !b.pool.proof?.data.admission)
+  await assert.rejects(b.request('acceptJoin', args))
+})
 test('Network photos require admin permission and survive community handoff', async (t) => {
   const { a, b, d, h, start } = await setup(t)
   // A solid 160 x 160 WebP. The host suite runs without platform image libraries.

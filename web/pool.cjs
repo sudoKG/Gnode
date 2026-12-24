@@ -1,6 +1,8 @@
 const { check } = require('../core/crypto.cjs')
 const { verifyProof, delegateView } = require('../core/checkpoint.cjs')
 const { hints } = require('./standbys.cjs')
+const { roster } = require('../core/admission.cjs')
+const { joinHosts, COMMUNITY, checked } = require('../core/directory.cjs')
 
 // Browser members can follow a signed delegation but never run a listener,
 // request a mirror, or receive the volunteer's private transport key.
@@ -15,16 +17,33 @@ module.exports = class WebPool {
   candidates() {
     const c = this.c
     const routes = c.route.webHosts
-    const backups =
-      !c.route.code && !c.route.publicJoin && routes?.expires > Date.now()
-        ? routes.hosts.map((host) => ({
-            key: host.key,
-            host,
-            target: { web: true, quick: true, network: c.key },
-          }))
-        : []
+    const backups = (
+      c.route.code || c.route.publicJoin
+        ? joinHosts(c.route).filter((x) => x.publicDht)
+        : routes?.expires > Date.now()
+          ? routes.hosts
+          : []
+    ).map((host) => ({
+      key: host.key,
+      host,
+      target: { web: true, quick: true, network: c.key },
+    }))
     return [
-      { target: { web: true, quick: !!backups.length }, key: c.key },
+      {
+        target: {
+          web: true,
+          quick: !!backups.length,
+          onCommunity:
+            c.key === COMMUNITY && c.route.publicJoin
+              ? (value) => {
+                  const card = checked(value)
+                  if (card?.data.key === COMMUNITY && c.route.publicJoin)
+                    c.route.card = card
+                }
+              : undefined,
+        },
+        key: c.key,
+      },
       ...backups,
     ]
   }
@@ -57,19 +76,25 @@ module.exports = class WebPool {
     this.version = version
     c.home = c.meta = state
   }
-  delegated(host, proof, live) {
+  delegated(host, proof, live, joins) {
     const c = this.c
-    const d = verifyProof(c.key, proof, this.version)
+    const original = verifyProof(c.key, proof, this.version)
+    const d = roster(original, host.key, joins)
     check(
       d.webMembers === true &&
         d.members[c.me] &&
         d.hosts.some(
           (h) =>
-            h.publicDht === true && h.key === host.key && h.user === host.user,
+            h.publicDht === true &&
+            h.key === host.key &&
+            (!host.user || h.user === host.user),
         ),
       'Unauthorized member host',
     )
+    host.user = d.hosts.find((x) => x.key === host.key).user
+    this.active = d
     c.meta = delegateView(d, live, c.home, c.me, host)
+    c.meta.provisional = !original.members[c.me]
     this.version = d.version
     this.proof = proof
     this.cache(hints(c.key, d))
@@ -106,6 +131,7 @@ module.exports = class WebPool {
     }
   }
   disconnected() {
+    this.active = null
     clearTimeout(this.retry)
     clearTimeout(this.expire)
   }

@@ -10,8 +10,11 @@ export function inviteInfo(value) {
         .replaceAll('-', '+')
         .replaceAll('_', '/'),
     )
-    const { publicDht, bridge } = JSON.parse(raw)
+    const { publicDht, bridge, fallback } = JSON.parse(raw)
     return {
+      offline:
+        Array.isArray(fallback?.data?.hosts) &&
+        fallback.data.expires > Date.now(),
       internet: publicDht === true,
       bridge: typeof bridge === 'string' ? bridge : '',
     }

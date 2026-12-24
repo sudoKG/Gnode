@@ -193,6 +193,83 @@ test('Community-style automatic joins catch up in general with mixed message ver
   assert.equal(fresh.messages.get(current)?.text, 'After the update')
   assert(!fresh.messages.has(legacy.data.uid))
 })
+test('a signed public listing allows an initial join through a volunteer without revealing the referring user', async (t) => {
+  const swarm = await require('hyperdht/testnet')(4)
+  const bootstrap = '127.0.0.1:' + swarm.bootstrap[0].port
+  const owner = newSeed()
+  const host = await new Host(db(), {
+    owner: id(owner),
+    name: 'Public',
+    hosting: 'community',
+    seed: newSeed(),
+    internet: true,
+    bootstrap,
+    bind: '127.0.0.1',
+  }).start()
+  const clients = []
+  t.after(async () => {
+    await Promise.all(clients.map((c) => c.stop()))
+    if (!host.stopping) await host.stop()
+    await swarm.destroy()
+  })
+  const start = (seed, route) => {
+    const c = new Client(db(), seed, { name: 'Public user' }, route, {
+      internet: true,
+      bootstrap,
+    })
+    clients.push(c)
+    return c.start()
+  }
+  const direct = () => ({
+    ...parse(host.makeInvite()),
+    hosts: [{ host: '127.0.0.1', port: host.opts.port }],
+  })
+  const a = start(owner, direct()),
+    b = start(newSeed(), direct())
+  await wait(
+    () =>
+      a.status === 'Connected' && b.status === 'Connected' && host.announced,
+  )
+  await a.request('listing', { on: true })
+  await b.pool.volunteer(true)
+  await wait(() => b.pool.listener.announced && b.pool.proof?.data.publicCard)
+  const card = await a.request('publicCard')
+  assert(!JSON.stringify(card).includes(b.me))
+  assert(!JSON.stringify(card).includes('127.0.0.1'))
+  const forged = structuredClone(card)
+  forged.data.routes[0] = id(newSeed())
+  assert(!directory.checked(forged))
+  await a.request('hosting', {
+    mode: 'community',
+    allowed: [],
+    publicJoins: false,
+  })
+  await wait(() => !b.pool.proof?.data.admission)
+  await a.request('hosting', {
+    mode: 'community',
+    allowed: [],
+    publicJoins: true,
+  })
+  await wait(() => b.pool.proof?.data.admission)
+  const result = await b.pool.listener.dht.mutableGet(decode(host.key))
+  assert(directory.checked(JSON.parse(result.value)))
+  await a.stop()
+  await host.stop()
+  await wait(() => b.meta.standby === b.me)
+  const visitor = start(newSeed(), directory.route(host.key, false, card))
+  const automatic = start(newSeed(), directory.route(host.key, true))
+  const deadline = Date.now() + 58000
+  while (
+    Date.now() < deadline &&
+    !(visitor.meta?.standby && automatic.meta?.standby)
+  )
+    await new Promise((r) => setTimeout(r, 100))
+  for (const c of [visitor, automatic]) {
+    assert.equal(c.meta?.standby, b.me)
+    assert(c.meta.provisional)
+    assert.equal(c.meta.members[c.me].role, 'member')
+  }
+})
 test('one hop directory, signed public Networks only, live discovery and joining via HyperDHT', async (t) => {
   const swarm = await require('hyperdht/testnet')(4)
   const bootstrap = '127.0.0.1:' + swarm.bootstrap[0].port

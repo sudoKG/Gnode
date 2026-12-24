@@ -112,7 +112,9 @@ export function Directory({ browse, join }) {
               <p>
                 Joining uses Internet discovery. The host can see your IP
                 address and members can see your profile. This Network can
-                appear in other members’ searches.
+                appear in other members’ searches.{' '}
+                {row.card &&
+                  'A volunteer can let you join while the primary is offline. Membership is provisional until the primary returns.'}
               </p>
               <button
                 type="button"

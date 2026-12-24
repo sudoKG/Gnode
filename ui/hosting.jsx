@@ -17,6 +17,9 @@ export function Hosting({ net, me, ask, prefs, close }) {
   const [mode, setMode] = useState(p?.mode || 'owner'),
     [allowed, setAllowed] = useState(p?.allowed || []),
     [busy, setBusy] = useState(false)
+  const [offlineJoins, setOfflineJoins] = useState(p?.offlineJoins !== false)
+  const [publicJoins, setPublicJoins] = useState(p?.publicJoins !== false)
+  const [inviteJoins, setInviteJoins] = useState(p?.inviteJoins !== false)
   const [confirm, setConfirm] = useState(false)
   const [internet, setInternet] = useState(!!net.publicDht)
   const [bridge, setBridge] = useState(net.bridge || '')
@@ -77,12 +80,18 @@ export function Hosting({ net, me, ask, prefs, close }) {
   })
   const save = run(async () => {
     await ask('hosting', {
+      offlineJoins,
+      publicJoins,
+      inviteJoins,
       mode,
       allowed: mode === 'trusted' ? allowed.filter((u) => m.members[u]) : [],
     })
     notice('Hosting settings saved')
   })
   const dirty =
+    offlineJoins !== (p?.offlineJoins !== false) ||
+    publicJoins !== (p?.publicJoins !== false) ||
+    inviteJoins !== (p?.inviteJoins !== false) ||
     mode !== p?.mode ||
     (mode === 'trusted' &&
       JSON.stringify(allowed) !== JSON.stringify(p?.allowed))
@@ -165,8 +174,9 @@ export function Hosting({ net, me, ask, prefs, close }) {
         )}
         {host && (
           <p>
-            Existing members can chat and start calls. The primary must return
-            to accept new members or change settings.
+            {m.provisional
+              ? 'You joined through a volunteer. Membership is pending confirmation by the primary host.'
+              : 'Chat and calls are available. Administration resumes when the primary returns.'}
           </p>
         )}
         {!p ? (
@@ -227,12 +237,46 @@ export function Hosting({ net, me, ask, prefs, close }) {
                   </div>
                 )}
                 {mode !== 'owner' && (
-                  <p>
-                    Members must opt in on their own devices. Hosts see routing
-                    metadata and store encrypted traffic. Their roles stay the
-                    same. Offline copies may retain their last access rules for
-                    up to seven days.
-                  </p>
+                  <>
+                    {p.admissionSupported && (
+                      <>
+                        <h3>When the primary is offline</h3>
+                        <Toggle
+                          checked={offlineJoins}
+                          onChange={setOfflineJoins}
+                        >
+                          Allow member hosts to accept new members
+                        </Toggle>
+                        {offlineJoins && (
+                          <>
+                            <Toggle
+                              checked={publicJoins}
+                              onChange={setPublicJoins}
+                            >
+                              Allow directory joins when listed publicly
+                            </Toggle>
+                            <Toggle
+                              checked={inviteJoins}
+                              onChange={setInviteJoins}
+                            >
+                              Accept reusable invites
+                            </Toggle>
+                            <p>
+                              New memberships are provisional. Limited-use
+                              invites always need the primary.
+                            </p>
+                          </>
+                        )}
+                      </>
+                    )}
+                    <p>
+                      Members must opt in on their own devices. Hosts see
+                      routing metadata and store encrypted traffic. Their roles
+                      stay the same. Offline copies may retain their last access
+                      rules for up to seven days. Changes to bans and invites
+                      take effect on each host when it syncs.
+                    </p>
+                  </>
                 )}
                 <button
                   className="primary"

@@ -21,6 +21,8 @@ Linked devices share the full signing and decryption seed, profile and current N
 
 The primary signs the Network ID, membership, access metadata, ordered volunteer keys and endpoints, version and expiry. It refreshes grants hourly while active. Clients check the Network signature, version, host identity and expiration. Originals of the Network seed, invite database and friend requests stay off member replicas. Hosting conveys no new recipient keys. The [paired CLI procedure](SELF_HOSTING.md) instead shares the authority secret between two operator machines.
 
+When enabled, the signed checkpoint also carries public admission rules, reusable invite verification keys with their roles and expiry dates, and Network-specific hashes of blocked identities. The joining account signs its name, Network, volunteer key, time and access method. For reusable links the client also proves possession of the code by signing that application with a key derived from the random invite secret. Other clients verify the application separately from the primary roster. The volunteer stores pending applications in its local vault and submits them before merging messages. The primary rechecks current rules and remaining capacity. Only the primary consumes limited-use codes. Previously removed accounts must rejoin through the primary.
+
 A partitioned volunteer can serve under old permissions for up to seven days from issuance. Clients reject known older versions. Restoring an old profile can also restore its view of the last seen version. Keep system clocks accurate. Offline revocation is delayed and previously distributed material cannot be recalled.
 
 ## Account recovery

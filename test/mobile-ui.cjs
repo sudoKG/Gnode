@@ -846,6 +846,52 @@ async function test() {
     } finally {
       await incoming.stop()
     }
+    const standbyTest = await new Host(
+      new DesktopStore(':memory:', decode(newSeed())),
+      {
+        name: 'Offline join',
+        seed: newSeed(),
+        owner: id(newSeed()),
+        hosting: 'community',
+        bind: '127.0.0.1',
+      },
+    ).start()
+    try {
+      standbyTest.opts.advertise = [
+        { host: '127.0.0.1', port: standbyTest.opts.port },
+      ]
+      const volunteer = await addGuest(standbyTest)
+      await volunteer.pool.volunteer(true)
+      const link = standbyTest.makeInvite(1, 1, 'member', true)
+      standbyTest.broadcast()
+      for (let i = 0; i < 100 && !volunteer.pool.proof?.data.admission; i++)
+        await page.waitForTimeout(40)
+      assert(volunteer.pool.proof?.data.admission)
+      await standbyTest.stop()
+      await peer.run({ op: 'join', link, internet: false })
+      const fresh = peer.clients.get(standbyTest.key)
+      for (let i = 0; i < 200 && fresh.status !== 'Connected'; i++)
+        await page.waitForTimeout(50)
+      assert(fresh.meta?.provisional)
+      // The listener can accept before the volunteer's own chat client
+      // reconnects. Reply only after it has received the member and message.
+      const testRoom = standbyTest.m.channels[0].id
+      const sent = fresh.post(testRoom, { text: 'Hello from the phone' })
+      for (let i = 0; i < 250 && !volunteer.messages.has(sent); i++)
+        await page.waitForTimeout(40)
+      assert.equal(volunteer.messages.get(sent)?.text, 'Hello from the phone')
+      assert(volunteer.meta.members[fresh.me])
+      const reply = volunteer.post(testRoom, { text: 'Welcome while offline' })
+      for (let i = 0; i < 250 && !fresh.messages.has(reply); i++)
+        await page.waitForTimeout(40)
+      assert.equal(fresh.messages.get(reply)?.text, 'Welcome while offline')
+      await page.getByText('Welcome while offline', { exact: true }).waitFor()
+      console.log(
+        'PASS new Android account joins through volunteer with primary offline',
+      )
+    } finally {
+      if (!standbyTest.stopping) await standbyTest.stop()
+    }
     assert.deepEqual(errors, [])
     console.log(
       'PASS messages, reactions, replies, editing, deletion and voting',

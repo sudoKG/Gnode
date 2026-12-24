@@ -288,6 +288,7 @@ class Peer {
         key: c.key,
         network: m?.name,
         listed: !!m?.listed,
+        sharing: p,
         publicDhtEnabled: !!m?.internet,
         community: c.key === directory.COMMUNITY,
         roles: m?.roles || {},
@@ -322,6 +323,7 @@ class Peer {
         mode: p?.mode,
         ready: p?.ready?.length || 0,
         standby: m?.standby,
+        provisional: m?.provisional,
         pool: c.pool.report,
         channels,
         voiceChannels: m?.channels.filter((x) => x.type === 'voice') || [],
@@ -395,6 +397,8 @@ class Peer {
     after,
     args,
     community,
+    card,
+    reusable,
     manual = false,
   }) {
     const c = this.clients.get(key)
@@ -613,7 +617,7 @@ class Peer {
           }
         } else if (op === 'joinPublic') {
           check(!this.clients.has(key), 'Already joined')
-          route = directory.route(key)
+          route = directory.route(key, false, card)
           if (typeof name === 'string') route.publicName = name.slice(0, 48)
         } else {
           route = parse(link.trim())
@@ -669,6 +673,7 @@ class Peer {
           )
           check(
             [
+              'hosting',
               'listing',
               'networkPhoto',
               'rename',
@@ -863,9 +868,10 @@ class Peer {
           const invite = await c.request('invite', {
             days: 1,
             uses: 1,
+            reusable,
             role: 'member',
           })
-          this.send({ invite })
+          this.send({ invite, reusable })
         } else if (op === 'cancel') {
           check(
             (!c.meta || c.status === 'Denied') && !c.route.local,

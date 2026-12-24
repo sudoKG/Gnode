@@ -10,6 +10,16 @@ gnode 0.4.0 lets existing members keep chatting and calling while the primary co
 4. Each volunteer opens **Network hosting** on their own computer, selects **Host on this device**, reviews the disclosure and selects **Enable hosting**. Wait for **Ready to host**. Check the owner's ready count and ensure the other members have received the list of hosts.
 5. Keep the volunteer's computer awake and gnode running. Closing to the tray is fine. Use **Stop sharing** to opt out, including during an outage. This can disconnect other members. The primary learns of a withdrawal when reachable again.
 
+## Joining while the primary is offline
+
+Update the primary, volunteers and participating clients together. In **Network hosting**, choose **Trusted members** or **Community hosting**. Under **When the primary is offline**, the owner can disable all new joins or turn off public directory joins and reusable invites separately. All three switches start on. Private Networks stay private.
+
+Wait until a volunteer has synchronized. While the primary is still online, choose **Invite people → Maximum uses → Reusable · offline joins**. On Android, open the invite and choose **Create a reusable invite for offline joins**. The new link works for multiple people until expiration or revocation. Share it privately. It contains signed routes to up to six volunteers for at most seven days. Generate a fresh link after changing volunteers. Existing links with a use limit always need the primary, since disconnected volunteers cannot enforce a shared counter.
+
+Public Networks can also be discovered through a mutual Network. Public listings can include volunteer transport keys. They omit member identities and addresses. Desktop and Android clients can look up the signed listing on HyperDHT. Gnode Web uses a directory result or an invite. For the built-in public Gnode Community, the web connection service can cache one signed public listing when browser access is enabled. This needs an updated connection service with PHP sodium support.
+
+A reachable volunteer checks the applicant’s signed request against the most recent signed rules. Other clients check the same evidence before including the newcomer in chat. Provisional members can use channels and calls allowed by their role. Channel history, welcome events and permanent membership wait for the primary. Keep the volunteer online until it syncs the application and messages. The primary checks current access, capacity and bans before confirming. Expired or revoked invitations, removals, conflicting joins or a full Network can prevent confirmation. Reachable volunteers can use stale rules until they synchronize or their seven-day grants expire. Revocation cannot recall messages already delivered.
+
 ## Returning web members
 
 1. Update the Windows or Linux primary and volunteers to a build with web fallback. Enable Internet access on the Network, authorize volunteers and let them sync while the primary is online. Both devices must allow web members in **Settings → Connections**. Desktop web access defaults on in Standard mode. Android volunteers must enable **Allow web access when I host as a volunteer** and keep Gnode open. The website cannot volunteer.
@@ -17,7 +27,7 @@ gnode 0.4.0 lets existing members keep chatting and calling while the primary co
 3. With the primary offline, keep an authorized volunteer online. The browser tries the primary and then its saved volunteers over WebRTC. Allow time for each connection attempt. **Connected · Member host** means the fallback is active. When the volunteer reconnects to the primary, browser sessions reconnect too.
 4. To opt out on a volunteer, disable its web access or stop sharing. Disabling web access on the primary renews the Network policy. Volunteers that are disconnected can still use the last signed permission for up to seven days.
 
-A volunteer can accept existing members and route messages and calls. Initial joins, new invitations and administration wait for the primary. If you have no current addresses, reconnect to the primary for an updated list. A saved address does not guarantee reachability. Unsent messages live in the browser tab, so keep it open until they sync.
+A volunteer can route messages and calls. Creating invitations and administration wait for the primary. If you have no current addresses, reconnect to the primary for an updated list. A saved address does not guarantee reachability. Unsent messages live in the browser tab, so keep it open until they sync.
 
 ## Run a trial with three computers
 
@@ -27,7 +37,7 @@ With a primary, a volunteer and another member online, send a test message. Quit
 
 ## During an outage
 
-- Clients try the primary and use the ordered list of authorized volunteers if necessary. Existing members need a cached, unexpired list. They keep their Network identity, roles and channels. New joins, invites, friend changes and administration wait for the primary.
+- Clients try the primary and use the ordered list of authorized volunteers if necessary. Existing members need a cached, unexpired list. They keep their Network identity, roles and channels. Limited-use invites, friend changes and administration wait for the primary.
 - Calls can briefly drop. gnode attempts to reconnect for up to 30 seconds. Restart screen sharing manually.
 - If all hosts disappear, read cached history and queue messages locally. Keep the sending device's profile intact and reconnect it later.
 - The primary renews authorization while online. A signed copy expires seven days after issuance. Even an active volunteer will eventually need the primary back. For longer uninterrupted operation, consider a [dedicated host](SELF_HOSTING.md) when creating a Network.

@@ -1,6 +1,9 @@
 // Match the output-buffer interface used by core/crypto with browser libsodium.
 const sodium = require('libsodium-wrappers-sumo')
 module.exports = {
+  crypto_generichash(out, data) {
+    out.set(sodium.crypto_generichash(out.length, data))
+  },
   crypto_sign_seed_keypair(pub, priv, seed) {
     const pair = sodium.crypto_sign_seed_keypair(seed)
     pub.set(pair.publicKey)

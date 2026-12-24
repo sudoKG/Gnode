@@ -72,6 +72,7 @@ async function dial(target, { key }, seed) {
     })
     const result = await exchange({ action: 'offer', key, sid, packet })
     if (!result.ok) throw Error()
+    if (result.community) target.onCommunity?.(result.community)
     for (let i = 0; i < (target.quick ? 9 : 20) && !socket.destroyed; i++) {
       await sleep(i < 4 ? 1200 : 2000)
       const { packet: answer } = await exchange({ action: 'read', key, sid })
@@ -117,6 +118,7 @@ function parse(link) {
   return {
     key: data.key,
     code: data.code,
+    ...(data.fallback && { fallback: data.fallback }),
     hosts: [],
     publicDht: true,
     internet: true,

@@ -3,8 +3,9 @@ const { encode, check, id } = require('./crypto.cjs')
 const { send } = require('./transport.cjs')
 const { verifyProof } = require('./hosting.cjs')
 
-// This listener has a separate Noise identity. It only routes existing members'
-// signed traffic, and has no access to the primary's administrative database.
+// Temporary members are validated against the signed admission policy.
+// A volunteer cannot modify the primary's roster or administrative database.
+const admission = require('./admission.cjs')
 class Standby extends Host {
   constructor(client, opts) {
     super(client.db, {
@@ -13,6 +14,9 @@ class Standby extends Host {
       network: client.key,
       owner: client.me,
     })
+    this.client = client
+    this.joinSlot = 'joins:' + this.key
+    this.pending = this.db.get(this.joinSlot) || []
     this.member = client.me
     this.transport = id(opts.seed)
     this.record = (item) => client.pool.remember(item.event)
@@ -24,16 +28,52 @@ class Standby extends Host {
       'This device has no hosting grant',
     )
     this.proof = proof
-    this.m = { ...d, sharing: { hosts: d.hosts } }
+    this.m = { ...d, members: { ...d.members }, sharing: { hosts: d.hosts } }
+    this.pending = this.pending.filter((request) => {
+      try {
+        this.admit(request)
+        return true
+      } catch {
+        return false
+      }
+    })
+    this.savePending()
     clearTimeout(this.expiration)
     this.expiration = setTimeout(
       () => this.invalidate(),
       Math.max(0, d.expires - Date.now()),
     ).unref()
-    for (const c of this.clients) if (c.user && !d.members[c.user]) c.destroy()
+    for (const c of this.clients)
+      if (c.user && !this.m.members[c.user]) c.destroy()
     this.broadcast()
   }
+  savePending() {
+    clearTimeout(this.review)
+    if (!this.pending.length) {
+      this.db.del(this.joinSlot)
+      return
+    }
+    this.db.set(this.joinSlot, this.pending)
+    // Never let an expired invitation invalidate the whole temporary roster.
+    const expires = Math.min(
+      ...this.pending.map(({ data }) =>
+        Math.min(
+          data.issued + admission.lease,
+          this.proof.data.admission.grants[data.access]?.expires ?? Infinity,
+        ),
+      ),
+    )
+    if (expires < this.proof.data.expires) {
+      this.review = setTimeout(
+        () => {
+          if (this.proof?.data.expires > Date.now()) this.install(this.proof)
+        },
+        Math.max(1, expires - Date.now()),
+      ).unref()
+    }
+  }
   invalidate() {
+    clearTimeout(this.review)
     clearTimeout(this.expiration)
     this.proof = null
     for (const s of this.clients) s.destroy()
@@ -42,17 +82,44 @@ class Standby extends Host {
     this.invalidate()
     await super.stop()
   }
+  admit(request) {
+    const d = this.proof.data
+    const p = admission.member(this.key, d.admission, this.transport, request)
+    const u = request.data.user
+    check(
+      u !== d.owner &&
+        !this.m.members[u] &&
+        Object.keys(this.m.members).length < 96,
+      'Network is full',
+    )
+    this.m.members[u] = p
+  }
+  canJoin() {
+    return !!(
+      this.proof?.data.admission &&
+      this.proof.data.expires > Date.now() &&
+      (this.client.status !== 'Connected' || this.client.delegate)
+    )
+  }
   login(s, r) {
     const user = encode(s.remotePublicKey)
     check(
       this.proof &&
         this.proof.data.expires > Date.now() &&
         r.network === this.key &&
-        r.minVersion <= this.m.version &&
-        this.m.members[user],
+        r.minVersion <= this.m.version,
       'No current authorization',
     )
     check(Number.isSafeInteger(r.after) && r.after >= 0)
+    if (!this.m.members[user]) {
+      check(
+        this.canJoin() && r.application?.data?.user === user,
+        'No current authorization',
+      )
+      this.admit(r.application)
+      this.pending.push(r.application)
+      this.savePending()
+    }
     s.user = user
     this.broadcast()
     for (const item of this.db.rows(this.scope, r.after)) {
@@ -79,7 +146,7 @@ class Standby extends Host {
                 ? c.voice
                 : live[c.user]?.voice || null,
           }
-      send(s, { proof: this.proof, live })
+      send(s, { proof: this.proof, live, joins: this.pending })
     }
   }
   handle(s, r) {

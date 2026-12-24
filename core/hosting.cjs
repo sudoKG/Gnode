@@ -1,5 +1,5 @@
 // A desktop standby only gets an authority-signed routing and access snapshot.
-// Its own transport key can never sign a new roster or a Network invitation.
+// Offline members supply their own signatures under its admission policy.
 const net = require('node:net')
 const { check, isKey, verify, sign } = require('./crypto.cjs')
 const {
@@ -8,7 +8,8 @@ const {
   receipt,
   allowedPacket,
 } = require('./checkpoint.cjs')
-const lease = 7 * 86400000
+const admission = require('./admission.cjs')
+const { lease } = admission
 function eligible(m, user) {
   const p = m.sharing
   return !!(
@@ -69,6 +70,8 @@ function snapshot(h) {
     roles,
     groupMentions: true,
     mode: sharing.mode,
+    admission: admission.policy(h),
+    publicCard: require('./directory.cjs').fallbackCard(h),
     hosts: sharing.hosts,
     members: Object.fromEntries(
       Object.entries(members).map(([user, p]) => [
@@ -113,6 +116,12 @@ function settings(h, s, r) {
         r.allowed.every((u) => isKey(u) && m.members[u] && u !== m.owner),
       'Invalid trusted member',
     )
+    for (const flag of ['offlineJoins', 'inviteJoins', 'publicJoins']) {
+      if (r[flag] !== undefined) check(typeof r[flag] === 'boolean')
+    }
+    for (const flag of ['offlineJoins', 'inviteJoins', 'publicJoins']) {
+      if (r[flag] !== undefined) p[flag] = r[flag]
+    }
     p.mode = mode
     p.allowed = mode === 'trusted' ? [...new Set(r.allowed)] : []
     h.log(s.user, 'Hosting mode', mode)
