@@ -81,3 +81,35 @@
     display: none;
   }
 }
+.updateSettings {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.updateSettings > div:first-child {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.updateSettings .secondary {
+  padding: 9px 12px;
+  min-height: 40px;
+  border-radius: 10px;
+  background: var(--field, var(--tile));
+  width: auto;
+}
+.updateSettings .updateBanner {
+  padding: 8px;
+  height: auto;
+  flex-wrap: wrap;
+  border-radius: 10px;
+}
+.updateSettings small {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.5;
+}

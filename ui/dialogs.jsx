@@ -1,6 +1,8 @@
 import { WebHost } from './web-host'
-import { Tones } from './tones'
+import { NotificationSettings } from './notifications'
+import { UpdateSettings } from './update-banner'
 import { Hosting } from './hosting'
+import { Recovery } from './recovery'
 import { Devices } from './devices'
 import { PhotoPicker } from './photo'
 import { Directory } from './directory'
@@ -391,6 +393,15 @@ export function Dialogs({
       </>,
     )
   }
+  if (type === 'recovery' && !window.gnode.web)
+    return (
+      <Modal
+        title={s.me ? 'Account & recovery' : 'Recover account'}
+        close={close}
+      >
+        <Recovery s={s} run={(args) => api('recovery', args)} close={close} />
+      </Modal>
+    )
   if (type === 'devices')
     return (
       <Modal title="Linked devices" close={close}>
@@ -416,8 +427,15 @@ export function Dialogs({
       <>
         <div className="tabs">
           {(window.gnode.web
-            ? ['Profile', 'Appearance', 'Voice']
-            : ['Profile', 'Appearance', 'Connections', 'Voice', 'Storage']
+            ? ['Profile', 'Notifications', 'Appearance', 'Voice']
+            : [
+                'Profile',
+                'Notifications',
+                'Appearance',
+                'Connections',
+                'Voice',
+                'Storage',
+              ]
           ).map((x) => (
             <button
               type="button"
@@ -431,6 +449,12 @@ export function Dialogs({
         </div>
         {tab === 'Profile' && (
           <>
+            {!window.gnode.web &&
+              action(
+                'Account & recovery',
+                () => open('recovery'),
+                <KeyRound />,
+              )}
             {!window.gnode.web &&
               action('Linked devices', () => open('devices'), <Link2 />)}
             {!window.gnode.web &&
@@ -459,13 +483,23 @@ export function Dialogs({
               Q(await api('qr', { text: me })),
             )}
             {qr && <img className="qr" src={qr} alt="Identity QR code" />}
-            {check('alerts', 'Desktop notifications')}
-            {check('discreet', 'Hide Network and sender in alerts')}
-            <Tones
-              value={v}
-              change={(k, x) => set((old) => ({ ...old, [k]: x }))}
-            />
+            {!window.gnode.web && (
+              <UpdateSettings
+                request={api}
+                calling={calling}
+                notify={notice}
+                offline={prefs.internet === false || prefs.mode !== 'standard'}
+              />
+            )}
           </>
+        )}
+        {tab === 'Notifications' && (
+          <NotificationSettings
+            networks={s.networks}
+            value={v}
+            change={update}
+            desktop={!window.gnode.web}
+          />
         )}
         {tab === 'Appearance' && (
           <>
@@ -627,6 +661,12 @@ export function Dialogs({
               local database. Includes saved messages, files and hosted
               Networks.
             </p>
+            {!window.gnode.web &&
+              action(
+                'Account & recovery',
+                () => open('recovery'),
+                <KeyRound />,
+              )}
             {action(
               'Save encrypted backup',
               () => open('backup'),

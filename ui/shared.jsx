@@ -347,9 +347,12 @@ export function Welcome({ profile, create, open, add, settings }) {
               <Compass />
               Discover public Networks
             </button>
-            <button className="link" onClick={() => open('backup')}>
+            <button
+              className="link"
+              onClick={() => open(window.gnode.web ? 'backup' : 'recovery')}
+            >
               <KeyRound />
-              Save recovery backup
+              {window.gnode.web ? 'Save recovery backup' : 'Account & recovery'}
             </button>
             {!window.gnode.member && (
               <>
@@ -404,6 +407,15 @@ export function Welcome({ profile, create, open, add, settings }) {
             >
               Use an existing account
             </button>
+            {!window.gnode.web && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => open('recovery')}
+              >
+                <KeyRound /> Recover account
+              </button>
+            )}
             <div className="privacy">
               <ShieldCheck size={20} />
               <p>

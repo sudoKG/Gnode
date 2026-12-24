@@ -56,14 +56,23 @@ function unlock(key, data) {
   )
   return out
 }
-function protect(data, password) {
-  check(password.length >= 10, 'Choose at least 10 characters')
+function backupKey(password) {
+  check(
+    typeof password === 'string' && password.length >= 10,
+    'Choose at least 10 characters',
+  )
   const salt = randomBytes(16)
+  return { salt: encode(salt), key: encode(derive(password, salt)) }
+}
+function protectWithKey(data, { salt, key }) {
   return Buffer.concat([
     Buffer.from('GND1'),
-    salt,
-    lock(derive(password, salt), bytes(data)),
+    decode(salt),
+    lock(decode(key), bytes(data)),
   ])
+}
+function protect(data, password) {
+  return protectWithKey(data, backupKey(password))
 }
 function restore(data, password) {
   check(data.subarray(0, 4).toString() === 'GND1', 'Invalid backup')
@@ -167,6 +176,8 @@ module.exports = {
   lock,
   unlock,
   protect,
+  protectWithKey,
+  backupKey,
   restore,
   sign,
   verify,

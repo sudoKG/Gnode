@@ -50,6 +50,7 @@ import { Chat } from './chat'
 import './style.css'
 import { UpdateBanner } from './update-banner'
 import { communityPhoto } from './directory'
+import { useNetworkAlerts } from './notifications'
 import { useReorder, channelGroups } from './reorder'
 const icons = {
   text: Hash,
@@ -216,6 +217,11 @@ function App() {
     if (s) document.title = 'gnode'
   }, [!!s])
   const groups = channelGroups(m?.channels || [])
+  const alertsMenu = useNetworkAlerts(
+    prefs,
+    (networkAlerts) => pref({ networkAlerts }),
+    me,
+  )
   const networkDrag = useReorder(
     'network',
     s?.networks.map((n) => n.key) || [],
@@ -224,6 +230,12 @@ function App() {
       await api('orderNetworks', data)
     }),
     me,
+    (id, x, y) =>
+      alertsMenu.open(
+        s.networks.find((n) => n.key === id),
+        x,
+        y,
+      ),
   )
   const channelDrag = useReorder(
     'channel',
@@ -267,6 +279,7 @@ function App() {
       }
       style={{ '--text': (prefs.size || 15) + 'px' }}
     >
+      {alertsMenu.popup}
       <div className="windowTitle" aria-hidden="true">
         <img src="icon.png" alt="" draggable={false} />
         gnode
@@ -326,6 +339,7 @@ function App() {
                 }
                 key={n.key}
                 {...networkDrag(n.key)}
+                {...alertsMenu.trigger(n)}
                 title={n.meta?.name || n.label || n.key}
                 aria-label={n.meta?.name || n.label || n.key}
                 onClick={() => choose(n.key)}

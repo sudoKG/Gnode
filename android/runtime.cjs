@@ -7,6 +7,7 @@ const channel = new net.Socket({
   writable: true,
 })
 const send = (payload) => channel.write(JSON.stringify(payload) + '\n')
+const files = require('./recovery-files.cjs')(send, process.argv[2])
 let peer
 async function start() {
   const lines = readline.createInterface({
@@ -24,15 +25,21 @@ async function start() {
         send,
         true,
         require('../ui/greetings.cjs'),
+        files,
       )
       await peer.start()
       continue
     }
     const request = JSON.parse(line)
+    if (request.op === 'fileResult') {
+      files.result(request)
+      continue
+    }
     // Keep call signaling responsive during network lookups.
     if (
       [
         'directory',
+        'recovery',
         'checkUpdate',
         'installUpdate',
         'gif',
@@ -44,7 +51,11 @@ async function start() {
       peer
         .run(request)
         .then((result) => {
-          if (clients === peer.clients) send({ ok: request.rid, result })
+          if (
+            clients === peer.clients ||
+            (request.op === 'recovery' && request.args.action === 'apply')
+          )
+            send({ ok: request.rid, result })
           else send({ failed: request.rid })
         })
         .catch((e) => send({ failed: request.rid, notice: e.message }))

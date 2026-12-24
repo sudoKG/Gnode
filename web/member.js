@@ -4,6 +4,7 @@ import { parse } from './transport.cjs'
 import directory from '../core/directory.cjs'
 import direct from '../core/direct.cjs'
 import accounts from '../core/accounts.cjs'
+import { shouldAlert } from '../core/notifications.cjs'
 import { mentioned } from '../core/roles.cjs'
 import { reorder } from '../core/order.cjs'
 import QRCode from 'qrcode'
@@ -121,8 +122,7 @@ export function member(info, emit) {
         return
       const ping = mentioned(m, me)
       const tone =
-        prefs.alerts &&
-        !prefs.muted?.includes(m.room) &&
+        shouldAlert(prefs, r.key, m.room, ping) &&
         identity.profile.presence !== 'busy'
           ? ping
             ? (prefs.mentionTone ?? 'prism')
@@ -180,6 +180,9 @@ export function member(info, emit) {
           'compact',
           'reduced',
           'alerts',
+          'networkAlerts',
+          'channelAlerts',
+          'dmAlerts',
           'muted',
           'blocked',
           'saved',

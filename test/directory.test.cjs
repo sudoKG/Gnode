@@ -148,6 +148,51 @@ test('stable network and cross-category ordering leaves channel attributes intac
     category: 'Voice channels',
   })
 })
+test('Community-style automatic joins catch up in general with mixed message versions', async (t) => {
+  const swarm = await require('hyperdht/testnet')(4)
+  const bootstrap = '127.0.0.1:' + swarm.bootstrap[0].port
+  const owner = newSeed()
+  const host = await new Host(db(), {
+    owner: id(owner),
+    name: 'Community test',
+    seed: newSeed(),
+    internet: true,
+    bootstrap,
+    bind: '127.0.0.1',
+  }).start()
+  const clients = []
+  t.after(async () => {
+    await Promise.all(clients.map((c) => c.stop()))
+    await host.stop()
+    await swarm.destroy()
+  })
+  const start = (seed, route) => {
+    const c = new Client(db(), seed, { name: 'Test' }, route, {
+      internet: true,
+      bootstrap,
+    })
+    clients.push(c)
+    return c.start()
+  }
+  const primary = start(owner, parse(host.makeInvite(1, 1)))
+  await wait(() => primary.status === 'Connected')
+  await primary.request('listing', { on: true })
+  const room = host.m.channels.find((c) => c.name === 'general').id
+  const legacy = seal(owner, host.key, room, 'message', '', [primary.me], {
+    text: 'Before the update',
+  })
+  await primary.request('post', { event: legacy })
+  const current = primary.post(room, { text: 'After the update' })
+  await wait(() => primary.messages.has(current) && host.announced)
+  // Use the automatic join flow with a disposable host on the isolated testnet.
+  const fresh = start(newSeed(), directory.route(host.key, true))
+  await wait(() => fresh.status === 'Connected')
+  assert.equal(fresh.via, 'HyperDHT')
+  fresh.history(room)
+  await wait(() => !fresh.pages.get(room)?.loading)
+  assert.equal(fresh.messages.get(current)?.text, 'After the update')
+  assert(!fresh.messages.has(legacy.data.uid))
+})
 test('one hop directory, signed public Networks only, live discovery and joining via HyperDHT', async (t) => {
   const swarm = await require('hyperdht/testnet')(4)
   const bootstrap = '127.0.0.1:' + swarm.bootstrap[0].port

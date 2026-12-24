@@ -57,6 +57,7 @@ import {
 } from '../ui/direct'
 import { Call } from '../ui/call'
 import { Scan } from './scan'
+import { Recovery } from '../ui/recovery'
 import { Devices } from '../ui/devices'
 import { UnreadDMs } from '../ui/direct'
 import { inviteInfo } from '../ui/invite-info'
@@ -69,6 +70,7 @@ import { UpdateBanner } from '../ui/update-banner'
 import { Directory, communityPhoto } from '../ui/directory'
 import { NetworkSettings } from '../ui/network-settings'
 import { MemberMenu, useMemberMenu } from '../ui/member-menu'
+import { useNetworkAlerts } from '../ui/notifications'
 import { useReorder, channelGroups } from '../ui/reorder'
 const waiting = new Map()
 let seq = 0
@@ -248,7 +250,8 @@ function App() {
         S(d.state)
         Phone.hosting(!!d.state.serving)
       }
-      if (d.tone) playTone(d.tone)
+      if (d.tone && (d.foreground !== false || document.hidden))
+        playTone(d.tone)
       if (d.storage) setStorage(d.storage)
       if (d.link) {
         L(d.link)
@@ -275,6 +278,9 @@ function App() {
     Phone.send('{"op":"refresh"}')
     return mobile.on('notice', notify)
   }, [])
+  useEffect(() => {
+    if (s.me && prefs.alerts !== false) Phone.notifications()
+  }, [s.me, prefs.alerts])
   useEffect(() => {
     if (panel === 'join') allowInternet(prefs.discovery)
   }, [panel, prefs.discovery])
@@ -525,11 +531,23 @@ function App() {
     </button>
   )
   const groups = channelGroups(s.allChannels || [])
+  const alertsMenu = useNetworkAlerts(
+    prefs,
+    (networkAlerts) =>
+      doIt('settings', { settings: { ...prefs, networkAlerts } }),
+    panel,
+  )
   const networkDrag = useReorder(
     'network',
     networks.map((n) => n.key),
     (data) => doIt('orderNetworks', data),
     panel,
+    (id, x, y) =>
+      alertsMenu.open(
+        networks.find((n) => n.key === id),
+        x,
+        y,
+      ),
   )
   const channelDrag = useReorder(
     'channel',
@@ -584,6 +602,26 @@ function App() {
         {mark}
         <p>Opening your local profile…</p>
       </main>
+    )
+  if (panel === 'recovery')
+    return (
+      <div
+        className="settingsScreen"
+        role="dialog"
+        aria-label="Account recovery"
+      >
+        <div className="bar">
+          <h2>{me ? 'Account & recovery' : 'Recover account'}</h2>
+          <button aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        <Recovery
+          s={s}
+          run={(args) => ask('recovery', { args })}
+          close={close}
+        />
+      </div>
     )
   if (panel === 'devices')
     return (
@@ -640,6 +678,9 @@ function App() {
         )}
         <button className="plain" onClick={() => P('devices')}>
           Use an existing account
+        </button>
+        <button className="plain" onClick={() => P('recovery')}>
+          Recover account
         </button>
         {toastNode}
       </main>
@@ -1923,10 +1964,12 @@ function App() {
           close={close}
         />
       )}
+      {alertsMenu.popup}
       {settingsPage && (
         <SettingsScreen
           key={panel}
           page={panel}
+          request={ask}
           go={P}
           {...{ s, close, notify, doIt, busy, storage, call }}
         />
@@ -1983,6 +2026,7 @@ function App() {
                   <button
                     key={n.key}
                     {...networkDrag(n.key)}
+                    {...alertsMenu.trigger(n)}
                     aria-label={n.name}
                     title={n.name}
                     aria-current={

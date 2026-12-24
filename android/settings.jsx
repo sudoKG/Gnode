@@ -1,4 +1,5 @@
-import { Tones } from '../ui/tones'
+import { NotificationSettings } from '../ui/notifications'
+import { UpdateSettings } from '../ui/update-banner'
 import { useEffect, useState } from 'react'
 import {
   ChevronLeft,
@@ -8,6 +9,8 @@ import {
   Radio,
   Mic,
   HardDrive,
+  KeyRound,
+  Bell,
   Copy,
   QrCode,
   X,
@@ -16,6 +19,7 @@ import QRCode from 'qrcode'
 import { NetworkIcon, PhotoPicker } from '../ui/photo'
 const tabs = [
   ['Profile', UserRound],
+  ['Notifications', Bell],
   ['Appearance', Palette],
   ['Connections', Radio],
   ['Voice & video', Mic],
@@ -71,6 +75,7 @@ export function Avatar({
 }
 export function SettingsScreen({
   page,
+  request,
   s,
   go,
   close,
@@ -183,6 +188,11 @@ export function SettingsScreen({
             </span>
             <ChevronRight />
           </button>
+          <button className="row settingsLink" onClick={() => go('recovery')}>
+            <KeyRound />
+            <span className="grow">Account & recovery</span>
+            <ChevronRight />
+          </button>
           <button className="row settingsLink" onClick={() => go('devices')}>
             <QrCode />
             <span className="grow">Linked devices</span>
@@ -199,8 +209,17 @@ export function SettingsScreen({
               <ChevronRight />
             </button>
           ))}
-          <small className="version">gnode for Android · 0.4.14</small>
+          <UpdateSettings
+            request={request}
+            notify={notify}
+            calling={!!call}
+            mobile
+            offline={s.prefs.discovery === false}
+          />
         </>
+      )}
+      {page === 'Notifications' && (
+        <NotificationSettings networks={s.networks} value={v} change={change} />
       )}
       {page === 'Profile' && (
         <>
@@ -333,7 +352,6 @@ export function SettingsScreen({
       )}
       {page === 'Voice & video' && (
         <>
-          <Tones value={v} change={change} />
           {toggle('voiceSounds', 'Voice join and leave sounds')}
           {select('facing', 'Default camera', {
             user: 'Front',
@@ -389,7 +407,8 @@ export function SettingsScreen({
           </p>
           <p>
             Uninstalling or clearing app storage removes all local accounts and
-            history. Keep the app installed when updating.
+            history. Save your words or an encrypted file under Account &
+            recovery first.
           </p>
         </>
       )}

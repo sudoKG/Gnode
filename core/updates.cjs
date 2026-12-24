@@ -53,10 +53,18 @@ function updateChecker(platform, load = latestRelease, now = Date.now) {
     metadata,
     busy = false
   return {
-    async check(db) {
-      if (now() >= nextCheck && !pending) {
+    async check(db, manual = false) {
+      if ((manual || now() >= nextCheck) && !pending) {
         pending = load()
           .then((release) => {
+            if (
+              release?.draft !== false ||
+              release.prerelease !== false ||
+              !Array.isArray(release.assets) ||
+              !release.tag_name?.startsWith('v') ||
+              !stable.test(release.tag_name.slice(1))
+            )
+              throw Error('Invalid release')
             metadata = release
             available = availableVersion(release, platform)
             nextCheck = now() + 6 * 60 * minute
@@ -64,12 +72,26 @@ function updateChecker(platform, load = latestRelease, now = Date.now) {
           .catch(() => {
             // Keep a previously confirmed notice while offline.
             nextCheck = now() + 15 * minute
+            return false
           })
           .finally(() => {
             pending = null
           })
       }
-      await pending
+      const success = await pending
+      if (manual) {
+        if (success === false)
+          throw Error('Could not check GitHub. Try again later.')
+        if (available) return available
+        const next = metadata.tag_name.slice(1).split('.').map(Number)
+        const current = installed.split('.').map(Number)
+        const i = next.findIndex((n, i) => n !== current[i])
+        if (i >= 0 && next[i] > current[i])
+          throw Error(
+            'A new release is listed but its download is not ready for this device.',
+          )
+        return null
+      }
       return available && db.get('dismissedUpdate') !== available
         ? available
         : null
@@ -77,12 +99,12 @@ function updateChecker(platform, load = latestRelease, now = Date.now) {
     dismiss(db, version) {
       if (available && version === available) db.set('dismissedUpdate', version)
     },
-    async download(db, version, directory, progress) {
+    async download(db, version, directory, progress, manual = false) {
       if (
         busy ||
         !available ||
         version !== available ||
-        db.get('dismissedUpdate') === version
+        (!manual && db.get('dismissedUpdate') === version)
       )
         throw Error('Release unavailable')
       busy = true

@@ -56,6 +56,7 @@ app.setPath('sessionData', folder)
 let win,
   tray,
   vault,
+  recovery,
   accountChoices,
   switching,
   db,
@@ -222,23 +223,17 @@ function connect(n) {
   c.on('message', (m) => {
     if (m.author === c.me || prefs.blocked?.includes(m.author)) return
     const ping = mentioned(m, c.me)
-    const tone =
+    const alert =
       c.status === 'Connected' &&
-      prefs.alerts &&
       identity.profile.presence !== 'busy' &&
-      !prefs.muted?.includes(m.room)
-        ? ping
-          ? (prefs.mentionTone ?? 'prism')
-          : (prefs.messageTone ?? 'bubble')
-        : null
+      require('../core/notifications.cjs').shouldAlert(prefs, key, m.room, ping)
+    const tone = alert
+      ? ping
+        ? (prefs.mentionTone ?? 'prism')
+        : (prefs.messageTone ?? 'bubble')
+      : null
     emit('incoming', { key, room: m.room, time: m.time, tone, ping })
-    if (
-      c.status === 'Connected' &&
-      prefs.alerts &&
-      !win.isFocused() &&
-      identity.profile.presence !== 'busy' &&
-      !prefs.muted?.includes(m.room)
-    ) {
+    if (alert && !win.isFocused()) {
       const a = new Notification({
         silent: true,
         title: prefs.discreet ? 'gnode' : c.meta.name,
@@ -314,6 +309,15 @@ async function init() {
   for (const n of networks) await start(n)
   update()
 }
+// Device backups cannot grant automatic writes to a folder or transfer
+// the device's phrase lock or scheduled backup key.
+function portableDevice(snapshot) {
+  snapshot.items = snapshot.items.filter(
+    ([k]) =>
+      typeof k === 'string' && k !== 'recovery' && !k.endsWith(':recovery'),
+  )
+  return snapshot
+}
 async function command(_event, op, a = {}) {
   if (quitting) {
     if (op === 'messages') return { items: [], total: 0 }
@@ -337,12 +341,14 @@ async function command(_event, op, a = {}) {
         !identity ||
         prefs.mode !== 'standard' ||
         prefs.internet === false ||
-        prefs.checkUpdates === false
+        (prefs.checkUpdates === false && !a.manual)
       ) {
+        if (a.manual)
+          throw Error('Update checks are unavailable in this environment.')
         if (op === 'checkUpdate') return null
         throw Error('Updates disabled')
       }
-      if (op === 'checkUpdate') return updates.check(db)
+      if (op === 'checkUpdate') return updates.check(db, a.manual === true)
       check(
         app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE,
         'Install the desktop app to receive updates.',
@@ -353,13 +359,14 @@ async function command(_event, op, a = {}) {
         a.value,
         path.join(folder, 'updates'),
         (value) => emit('updateProgress', value),
+        a.manual === true,
       )
       check(
         db === account &&
           !quitting &&
           prefs.mode === 'standard' &&
           prefs.internet !== false &&
-          prefs.checkUpdates !== false,
+          (prefs.checkUpdates !== false || a.manual === true),
       )
       return require('./install.cjs').install(platform, file, { app, shell })
     }
@@ -367,6 +374,8 @@ async function command(_event, op, a = {}) {
       return updates.dismiss(db, a.value)
     case 'browserMember':
       return access.run(a)
+    case 'recovery':
+      return recovery.run(a)
     case 'device': {
       if (!['accept', 'switch', 'importWeb'].includes(a.action))
         return linking.run(a, !!identity, prefs.mode === 'standard')
@@ -408,6 +417,7 @@ async function command(_event, op, a = {}) {
         a.action === 'accept'
           ? accounts.install(vault, linking.take(), false, a.internet)
           : a.key
+      recovery.clear()
       accounts.select(vault, key)
       linking.cancel()
       switching = true
@@ -799,9 +809,13 @@ async function command(_event, op, a = {}) {
         defaultPath: 'gnode-backup.gnode',
       })
       if (dest.canceled) return false
-      fs.writeFileSync(dest.filePath, protect(vault.export(), a.password), {
-        mode: 0o600,
-      })
+      fs.writeFileSync(
+        dest.filePath,
+        protect(portableDevice(vault.export()), a.password),
+        {
+          mode: 0o600,
+        },
+      )
       return true
     }
     case 'restore': {
@@ -814,10 +828,10 @@ async function command(_event, op, a = {}) {
       if (src.canceled) return false
       const snapshot = restore(fs.readFileSync(src.filePaths[0]), a.password)
       check(
-        snapshot.items.find(([k]) => k === 'identity'),
-        'Missing identity',
+        snapshot.items?.some(([k]) => k === 'identity'),
+        'For a single account file, choose Recover account instead.',
       )
-      vault.import(snapshot)
+      vault.import(portableDevice(snapshot))
       await init()
       return true
     }
@@ -908,7 +922,15 @@ async function launch() {
     path.join(folder, 'vault.sqlite'),
     decode(safeStorage.decryptString(fs.readFileSync(file))),
   )
+  recovery = new (require('../core/recovery.cjs').Recovery)(
+    vault,
+    false,
+    require('./recovery-files.cjs')(() => win),
+    (key) => command(null, 'device', { action: 'switch', key }),
+    () => switching || [...clients.values()].some((c) => c.activeVoice),
+  )
   await init()
+  recovery.start()
   const overlay =
     process.platform === 'win32' ? titleBarColors(prefs.theme) : null
   win = new BrowserWindow({
@@ -1027,6 +1049,7 @@ else {
     access.clear()
     if (quitting) return
     quitting = true
+    recovery?.stop()
     clearTimeout(timer)
     for (const c of clients.values()) c.stop()
     for (const h of hosts.values()) h.stop()

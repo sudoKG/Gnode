@@ -13,7 +13,7 @@ const updates = require('../core/updates.cjs').updateChecker('android')
 const Linking = require('../core/link.cjs')
 
 class Peer {
-  constructor(db, send, autoCommunity = false, greetings = {}) {
+  constructor(db, send, autoCommunity = false, greetings = {}, files) {
     this.greetings = greetings
     this.autoCommunity = autoCommunity
     this.vault = db
@@ -30,6 +30,14 @@ class Peer {
         ),
     )
     this.load()
+    this.recovery = new (require('../core/recovery.cjs').Recovery)(
+      db,
+      true,
+      files,
+      (key) => this.run({ op: 'device', action: 'switch', key }),
+      () => !!this.callKey,
+    )
+    if (files) this.recovery.start()
   }
   load() {
     const db = (this.db = accounts.active(this.vault))
@@ -121,16 +129,31 @@ class Peer {
       ) {
         const ping = require('../core/roles.cjs').mentioned(msg, c.me)
         if (
-          ping ||
-          msg.room.startsWith('dm:') ||
-          msg.room !== this.selected.room ||
-          c.key !== this.selected.key
-        )
+          require('../core/notifications.cjs').shouldAlert(
+            this.prefs,
+            c.key,
+            msg.room,
+            ping,
+          )
+        ) {
+          const alert = ping
+            ? 'mention'
+            : msg.room.startsWith('dm:')
+              ? 'direct'
+              : 'message'
+          const foreground =
+            ping ||
+            msg.room.startsWith('dm:') ||
+            msg.room !== this.selected.room ||
+            c.key !== this.selected.key
           this.send({
+            alert,
+            foreground,
             tone: ping
               ? (this.prefs.mentionTone ?? 'prism')
               : (this.prefs.messageTone ?? 'bubble'),
           })
+        }
       }
       if (
         msg.author !== c.me &&
@@ -364,8 +387,10 @@ class Peer {
     after,
     args,
     community,
+    manual = false,
   }) {
     const c = this.clients.get(key)
+    if (op === 'recovery') return this.recovery.run(args)
     if (op === 'device') {
       if (!['accept', 'switch'].includes(action)) {
         // Don't block the bridge while a discovery node starts.
@@ -384,6 +409,7 @@ class Peer {
         action === 'accept'
           ? accounts.install(this.vault, this.linking.take(), true, internet)
           : key
+      this.recovery.clear()
       accounts.select(this.vault, next)
       this.linking.cancel()
       await Promise.all(
@@ -436,13 +462,22 @@ class Peer {
         return
       }
       if (op === 'checkUpdate') {
-        if (this.prefs.discovery === false || this.prefs.checkUpdates === false)
+        if (manual)
+          check(
+            this.prefs.discovery !== false,
+            'Enable Internet discovery to check for updates.',
+          )
+        if (
+          this.prefs.discovery === false ||
+          (this.prefs.checkUpdates === false && !manual)
+        )
           return null
-        return updates.check(this.db)
+        return updates.check(this.db, manual === true)
       }
       if (op === 'installUpdate') {
         check(
-          this.prefs.discovery !== false && this.prefs.checkUpdates !== false,
+          this.prefs.discovery !== false &&
+            (this.prefs.checkUpdates !== false || manual === true),
         )
         const db = this.db
         const file = await updates.download(
@@ -450,11 +485,12 @@ class Peer {
           value,
           require('node:path').join(process.argv[2], 'updates'),
           (updateProgress) => this.send({ updateProgress }),
+          manual === true,
         )
         check(
           db === this.db &&
             this.prefs.discovery !== false &&
-            this.prefs.checkUpdates !== false,
+            (this.prefs.checkUpdates !== false || manual === true),
         )
         await require('node:fs/promises').rename(
           file,
@@ -493,6 +529,16 @@ class Peer {
           'Check the STUN or TURN URL',
         )
         const prefs = {
+          alerts: settings.alerts !== false,
+          dmAlerts: settings.dmAlerts !== false,
+          channelAlerts: opt('channelAlerts', ['mentions', 'all', 'off']),
+          networkAlerts: Object.fromEntries(
+            Object.entries(settings.networkAlerts || {}).filter(
+              ([k, v]) =>
+                this.routes.some((r) => r.key === k) &&
+                ['mentions', 'all', 'off'].includes(v),
+            ),
+          ),
           theme: opt('theme', ['dark', 'light', 'contrast']),
           accent: opt('accent', ['cyan', 'green', 'purple', 'amber']),
           size: opt('size', ['15', '13', '17', '20']),

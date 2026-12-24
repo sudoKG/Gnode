@@ -17,7 +17,8 @@ import org.json.JSONObject;
 
 public final class Main extends Activity {
     private WebView web;
-    private boolean ready,visible,calling,protectedCall;
+    private boolean ready,calling,protectedCall;
+    volatile boolean visible;
     private static boolean serving;
     private String invite;
     private PermissionRequest pending;
@@ -118,6 +119,7 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if(RecoveryFiles.result(this,code,result,data)) return;
         Update.resume(this,code);
         if(code!=12 || photoChoice==null)return;
         ValueCallback<Uri[]> callback=photoChoice;
@@ -156,7 +158,7 @@ public final class Main extends Activity {
     }
     @Override public void onPause(){
         visible=false;
-        if(ready)web.evaluateJavascript("window.stopScan?.()",null);
+        if(ready)web.evaluateJavascript("window.stopScan?.();window.dispatchEvent(new Event('recovery-hide'))",null);
         super.onPause();
     }
     @Override public void onStop(){
@@ -172,6 +174,7 @@ public final class Main extends Activity {
         ready=false;
         Engine.detach(this);
         web.destroy();
+        RecoveryFiles.detach(this);
         super.onDestroy();
     }
     @Override public void onBackPressed(){
@@ -232,7 +235,18 @@ public final class Main extends Activity {
                 else stopCallService();
             });
         }
-        @JavascriptInterface public void send(String json){Engine.post(json);}
+        @JavascriptInterface public void send(String json){
+            try {
+                if(json.indexOf('\n')<0 && !"fileResult".equals(new JSONObject(json).optString("op"))) Engine.post(json);
+            } catch(Exception ignored) {}
+        }
+        @JavascriptInterface public void secureRecovery(boolean on) {
+            runOnUiThread(() -> {
+                int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;
+                if(on)getWindow().addFlags(flag);
+                else getWindow().clearFlags(flag);
+            });
+        }
         @JavascriptInterface public void copy(String link){
             if(link!=null&&link.matches("[A-Za-z0-9_-]{43}"))
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("gnode public key",link));

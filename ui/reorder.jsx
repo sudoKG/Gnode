@@ -15,7 +15,7 @@ export function channelGroups(channels) {
 
 // Mouse drag, touch-and-hold on a Network, or drag the channel grip.
 // Use only in-app IDs. Files, links and drags from other windows are ignored.
-export function useReorder(kind, items, move, scope) {
+export function useReorder(kind, items, move, scope, hold) {
   const current = useRef(),
     muted = useRef(0)
   useEffect(() => () => current.current?.cancel(), [scope])
@@ -80,10 +80,13 @@ export function useReorder(kind, items, move, scope) {
     }
     function finish(e) {
       if (e.pointerId !== pointerId) return
-      if (active) mark(e.clientX, e.clientY)
+      const stationary =
+        touch && active && hold && Math.hypot(lastX - x, lastY - y) < 10
+      if (active && !stationary) mark(e.clientX, e.clientY)
       const to = target?.dataset.item
       cancel()
       if (to) move({ id, target: to, after })
+      else if (stationary) hold(id, x, y)
     }
     function abort(e) {
       if (e.key === 'Escape') cancel()
@@ -113,7 +116,7 @@ export function useReorder(kind, items, move, scope) {
     window.addEventListener('blur', cancel)
   }
   return (id) =>
-    !move || items.length < 2
+    !move || (items.length < 2 && !hold)
       ? {}
       : {
           'data-sort': kind,

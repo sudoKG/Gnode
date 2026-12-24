@@ -72,3 +72,22 @@ test('update checks share requests, retry offline and honor per-profile version 
   now += 6 * 3600000
   assert.equal(await checker.check(a), '99.0.3')
 })
+test('manual update checks refresh a cached or dismissed version and report offline and missing downloads', async () => {
+  const db = new Map()
+  let data = release(current)
+  const checker = updateChecker('android', async () => {
+    if (!data) throw Error('offline')
+    return data
+  })
+  assert.equal(await checker.check(db, true), null)
+  data = release('99.0.0')
+  assert.equal(await checker.check(db), null)
+  assert.equal(await checker.check(db, true), '99.0.0')
+  checker.dismiss(db, '99.0.0')
+  assert.equal(await checker.check(db), null)
+  assert.equal(await checker.check(db, true), '99.0.0')
+  data = null
+  await assert.rejects(checker.check(db, true), /Could not check/)
+  data = { ...release('99.0.1'), assets: [] }
+  await assert.rejects(checker.check(db, true), /not ready/)
+})

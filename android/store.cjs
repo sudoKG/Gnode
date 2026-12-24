@@ -15,6 +15,39 @@ class MobileStore {
     this.key = key
     this.index = new Map()
     fs.mkdirSync(root, { recursive: true, mode: 0o700 })
+    this.rollbackImport()
+  }
+  // Recovery imports only populate a new account. Record the touched scopes
+  // first so a power loss cannot leave a half-restored account visible.
+  rollbackImport() {
+    const job = this.get('importJournal')
+    if (!job) return
+    for (const scope of job.scopes) this.clear(scope)
+    for (const [key, previous] of job.items) {
+      if (previous === null) this.del(key)
+      else this.set(key, previous)
+    }
+    this.del('importJournal')
+  }
+  import({ items, events }) {
+    const scopes = [...new Set(events.map(([key]) => key))]
+    for (const scope of scopes)
+      check(
+        !this.table(scope).records.size,
+        'Recovery would replace local history',
+      )
+    this.set('importJournal', {
+      scopes,
+      items: items.map(([key]) => [key, this.get(key) ?? null]),
+    })
+    try {
+      for (const row of events) this.append(...row)
+      for (const [key, value] of items) this.set(key, value)
+      this.del('importJournal')
+    } catch (e) {
+      this.rollbackImport()
+      throw e
+    }
   }
   write(file, name, value) {
     const data = lock(this.key, bytes([name, value]))
@@ -75,11 +108,11 @@ class MobileStore {
     this.index.set(scope, t)
     return t
   }
-  append(scope, uid, value) {
+  append(scope, uid, value, minSeq = 0) {
     const t = this.table(scope),
       key = hash(uid)
     if (t.records.has(key)) return false
-    const seq = ++t.last
+    const seq = (t.last = Math.max(t.last + 1, minSeq))
     const file = path.join(t.dir, String(seq).padStart(16, '0') + '-' + key)
     this.write(file, scope + ':' + seq + ':' + key, value)
     t.records.set(key, { seq, file })

@@ -243,7 +243,7 @@ header,
 .status,
 .host,
 .identity,
-form {
+form:not(.rc) {
   display: flex;
   align-items: center;
 }
@@ -411,7 +411,7 @@ article audio {
   line-height: 1.5;
   margin-top: 4px;
 }
-form {
+form:not(.rc) {
   flex: none;
   margin: 10px 14px 14px;
   background: var(--tile);
@@ -419,10 +419,10 @@ form {
   border-radius: 25px;
   padding: 4px;
 }
-form:focus-within {
+form:not(.rc):focus-within {
   border-color: #44879a;
 }
-form input {
+form:not(.rc) input {
   margin: 0;
   background: none;
   padding: 10px 12px;
@@ -431,7 +431,7 @@ form input {
   min-width: 0;
   font-size: 15px;
 }
-form button {
+form:not(.rc) button {
   border-radius: 50%;
   background: var(--cyan);
   color: #0d2430;

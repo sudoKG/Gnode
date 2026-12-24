@@ -1,0 +1,97 @@
+.ntSettings {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ntSettings p,
+.ntMenu small {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+  font-size: 13px;
+  white-space: normal;
+}
+.ntSettings label {
+  margin: 0;
+}
+.ntSettings .ntToggle,
+.ntSettings .ntNetwork {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  line-height: 1.4;
+}
+.ntSettings .ntToggle input {
+  margin: 0;
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: var(--accent, var(--cyan));
+}
+.ntNetwork span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ntSettings .ntNetwork select {
+  width: 52%;
+  margin: 0;
+}
+dialog.ntMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(278px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 0;
+  color: inherit;
+  background: var(--panel, var(--tile));
+  box-shadow: 0 14px 60px #0006;
+}
+.ntMenu::backdrop {
+  background: #0003;
+  backdrop-filter: none;
+}
+.ntMenu > div {
+  padding: 9px;
+}
+.ntMenu strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 10px;
+}
+.ntMenu button {
+  width: 100%;
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.ntMenu button:hover,
+.ntMenu button:focus-visible {
+  background: var(--hover, #8697a520);
+  color: var(--accent, var(--cyan));
+}
+.ntMenu svg {
+  width: 17px;
+  height: 17px;
+}
+.ntMenu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.ntMenu small {
+  display: block;
+  padding: 8px;
+}

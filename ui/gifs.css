@@ -135,7 +135,7 @@ form .gifButton {
 .gifMessage {
   width: min(100%, 280px);
   height: 175px;
-  background: var(--tile);
+  background: transparent;
   margin: 6px 0;
   border-radius: 12px;
 }

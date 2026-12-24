@@ -69,6 +69,7 @@ async function test() {
           ok: req.rid,
           result: [
             'directory',
+            'recovery',
             'checkUpdate',
             'gif',
             'readImage',
@@ -115,6 +116,33 @@ async function test() {
     await page.screenshot({ path: 'test-output/mobile-directory.png' })
     await click('Close')
     await click('Settings')
+    await click('Check for updates')
+    await page.locator('.updateSettings .viewRelease').waitFor()
+    await click('Notifications')
+    assert.equal(
+      await page.getByLabel('Default for Networks').inputValue(),
+      'mentions',
+    )
+    await page.getByLabel('Enable message notifications').uncheck()
+    await click('Save changes')
+    assert.equal(peer.prefs.alerts, false)
+    await click('Notifications')
+    await page.getByLabel('Enable message notifications').check()
+    await click('Save changes')
+    await click('Account & recovery')
+    await page.getByRole('button', { name: /Set up recovery phrase/ }).click()
+    await page.getByLabel('Phrase password').fill('test-mobile-password')
+    await page.getByLabel('Confirm password').fill('test-mobile-password')
+    await click('Reveal 24 words')
+    await page.locator('.rcWords').waitFor()
+    assert.equal(await page.locator('.rcWords li').count(), 24)
+    await page.evaluate(() => window.dispatchEvent(new Event('background')))
+    await page.locator('.rcWords').waitFor({ state: 'detached' })
+    await click('Close')
+    await click('Settings')
+    console.log(
+      'PASS mobile phrase privacy, manual release check and global notifications',
+    )
     await click('Profile')
     await photo()
     await page.getByLabel('Display name').fill('River')
@@ -159,6 +187,75 @@ async function test() {
     await click('Close')
     await click('Networks')
     await page.locator('.left .drawerFoot img').waitFor()
+    const network = page.locator('.mobileRail button[title="Mobile chat"]')
+    const networkPress = await page.context().newCDPSession(page)
+    // Wait for the drawer transition before targeting physical coordinates.
+    await network.tap({ trial: true })
+    await page.evaluate(() => {
+      window.gestures = []
+      for (const name of [
+        'pointerup',
+        'pointercancel',
+        'contextmenu',
+        'click',
+        'touchend',
+      ])
+        document.addEventListener(
+          name,
+          (e) =>
+            window.gestures.push(
+              name +
+                ' ' +
+                e.target.tagName +
+                ' ' +
+                !!document.querySelector('.ntMenu'),
+            ),
+          { capture: true, once: true },
+        )
+    })
+    const networkRect = await network.boundingBox()
+    assert(networkRect.x >= 0)
+
+    await networkPress.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [
+        {
+          x: networkRect.x + networkRect.width / 2,
+          y: networkRect.y + networkRect.height / 2,
+        },
+      ],
+    })
+    await network.evaluate(
+      (node) =>
+        new Promise((resolve, reject) => {
+          const until = performance.now() + 2500
+          function pending() {
+            if (node.dataset.moving) return resolve()
+            if (performance.now() > until)
+              return reject(Error('Network long press did not activate'))
+            requestAnimationFrame(pending)
+          }
+          pending()
+        }),
+    )
+    await page.waitForTimeout(200)
+    await networkPress.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await networkPress.detach()
+    await page.waitForTimeout(180)
+    if (!(await page.locator('.ntMenu').count()))
+      throw Error(
+        'Gesture events ' +
+          (await page.evaluate(() => window.gestures)).join(' / '),
+      )
+    await click('Mute notifications')
+    await network.dispatchEvent('contextmenu')
+    await click('Unmute notifications')
+    console.log(
+      'PASS Android long press and context menu mute without switching or dragging',
+    )
     await click('Network settings')
     await click('Audit log')
     await page.screenshot({ path: 'test-output/mobile-audit.png' })
@@ -318,6 +415,16 @@ async function test() {
     )
     assert.equal(greeting?.reply, sky.meta.welcomes[0].id)
     assert.equal(greeting.file.url, peer.greetings.Chick)
+    const sticker = page.locator('.gifMessage img').last()
+    await sticker.waitFor()
+    assert.deepEqual(
+      await sticker.evaluate((img) =>
+        [img, img.closest('.imageThumb'), img.closest('.gifMessage')].map(
+          (node) => getComputedStyle(node).backgroundColor,
+        ),
+      ),
+      Array(3).fill('rgba(0, 0, 0, 0)'),
+    )
     console.log(
       'PASS Android join notification sends a local Chick GIF to the new member',
     )

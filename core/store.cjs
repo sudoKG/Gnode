@@ -35,7 +35,15 @@ class Store {
   del(k) {
     this.db.prepare('DELETE FROM items WHERE k=?').run(k)
   }
-  append(scope, uid, value) {
+  append(scope, uid, value, minSeq = 0) {
+    // A restored primary must not issue event numbers below its peers' cursors.
+    if (minSeq) {
+      return this.db
+        .prepare(
+          "INSERT OR IGNORE INTO events(seq,scope,uid,value) VALUES(MAX(?,COALESCE((SELECT seq+1 FROM sqlite_sequence WHERE name='events'),1)),?,?,?)",
+        )
+        .run(minSeq, scope, uid, this.pack(value)).changes
+    }
     return this.db
       .prepare('INSERT OR IGNORE INTO events(scope,uid,value) VALUES(?,?,?)')
       .run(scope, uid, this.pack(value)).changes

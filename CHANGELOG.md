@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.15 | Account recovery, quieter notifications and manual update checks
+
+- **Save a way back in.** New and existing accounts can set up a 24-word recovery phrase in **Settings → Account & recovery** on Android or **Settings → Profile → Account & recovery** on desktop. The words restore your public ID. Keep them private and rejoin Networks by invite.
+- **Move between devices.** Save a password-protected account file with your profile, Networks and preferences. Include history or primary hosting separately, or schedule daily backups while your account is active. Files are limited to 32 MiB. Choose **Recover account** on a new device to preview the file. Stop the old host before resuming hosting. Save a backup before uninstalling.
+- **Quieter chat.** Mentions and DMs trigger alerts by default. Use **Settings → Notifications** to control alerts globally or by Network. Right-click a Network or hold its icon on Android to mute its channels. DMs stay independent. These controls also work on Gnode Web.
+- **Check for updates.** See your version and check GitHub immediately in **Settings → Profile** on desktop or **Settings** on Android, even after dismissing a release. Internet access is required.
+- **Welcome characters.** Chick, Sprout and Kitten now blend into the Android conversation without a solid rectangle behind them.
+
 ## 0.4.14 | Android startup fix, channel history and welcomes
 
 - **Android startup fix.** Gnode could close at “Opening your local profile” on both fresh installs and upgrades. If you cannot open the app, download the APK below and install it over your current version. Uninstalling or clearing app data removes your local identity and history.

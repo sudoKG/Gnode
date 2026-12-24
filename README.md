@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-Setup-0.4.14.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-Android-0.4.14.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-0.4.14-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.14/gnode-desktop-0.4.14-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.14](https://github.com/sudoKG/Gnode/releases/tag/v0.4.14) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.15/gnode-Setup-0.4.15.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.15/gnode-Android-0.4.15.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.15/gnode-0.4.15-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.15/gnode-desktop-0.4.15-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.15](https://github.com/sudoKG/Gnode/releases/tag/v0.4.15) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.14 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.15 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -17,7 +17,7 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 ## Start a conversation
 
-1. **Create an identity.** Choose a display name and an optional photo. On desktop, save an encrypted backup under **Settings → Storage**. There’s no central password reset. Already have an account? [Link your second device](#one-account-on-two-devices).
+1. **Create an identity.** Choose a display name and an optional photo. On desktop or Android, save your words and an encrypted file under **Settings → Account & recovery**. There’s no central password reset. Already have an account? [Link your second device](#one-account-on-two-devices).
 2. **Pick a Network.** Join Gnode Community at signup, open a friend’s invite or choose **Create Network** to host your own. Each Network has its own members, rules and primary host.
 3. **Invite someone.** On the primary, open **Invite people → Generate invite**. For a friend on another Wi-Fi network or mobile data, enable **Internet invites** first and wait for **Discovery active**. Share the fresh link or QR code privately. The primary must be online for the first join.
 4. **Say hello in #general.** Post a message, share a file or start a poll. Choose **Lounge** to talk, turn on your camera or share a screen from desktop. Use different identities to test a call between two people.
@@ -109,7 +109,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.14 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.15 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -121,13 +121,30 @@ Pairing leaves hosting keys on the original device. Switching accounts under **L
 </details>
 
 <details>
-<summary>Move a desktop profile or restore a backup</summary>
+<summary>Recover an account on Windows, Linux or Android</summary>
+
+Before losing access, open **Settings → Account & recovery** (under **Profile** on desktop). Existing accounts keep their current public ID.
+
+- **Set up recovery phrase** shows 24 words after you set a local phrase password. Write them down in order and confirm the requested words. Anyone with these words can use your identity. Keep them private and offline. The words restore the same ID. Choose a display name and rejoin your Networks by invite.
+- **Back up account** creates an encrypted `.gnode` file for the current account. It includes your profile, Network connections and portable preferences. Select chat history or primary hosting separately. Keep the password separate from the file and save a copy off the device. The account file limit is 32 MiB.
+- **Save daily to a folder** writes a dated file now and checks for another backup while this account is active. Review the last successful save under Account & recovery. Old files stay in the chosen folder until you remove them.
+- On a fresh install choose **Recover account**. On a signed-in device choose **Recover another account**. Preview the ID, then decide whether to allow Internet access and resume hosting. Stop the old primary before resuming from a recent file. A stale copy can roll back moderation and membership. Existing local accounts are kept.
+
+There is no central reset. If you lose all devices and never saved either method, Gnode cannot recreate your keys.
+
+**Full desktop migration**
 
 On the original desktop, choose **Settings → Storage → Save encrypted backup**. Use a fresh backup to include recent messages, hosting keys and settings. Quit the old instance from the tray, then select **Restore from a backup** in an empty profile. Keep the backup private. Running two restored copies can cause their data to diverge.
 
-Windows profiles from 0.2 and 0.3 use `%APPDATA%/gnode-desktop`. Initial 0.1 test builds used `%APPDATA%/gnode`. Other profiles are not imported automatically. Android has no local backup or restore screen yet.
+Windows profiles from 0.2 and 0.3 use `%APPDATA%/gnode-desktop`. Initial 0.1 test builds used `%APPDATA%/gnode`. Other profiles are not imported automatically.
 
 </details>
+
+## Notifications and updates
+
+Open **Settings → Notifications** to change global alerts, direct messages, individual Networks and sounds. The default is mentions and DMs. Right-click a Network or hold its icon on Android and release without dragging to mute its channels. DMs stay independent of the Network carrying them. Muting keeps unread indicators.
+
+The installed version and **Check for updates** are in **Settings → Profile** on desktop and **Settings** on Android. The button checks GitHub immediately, including previously dismissed versions. Automatic checks can be disabled in Connections. Internet access must be enabled. Choose **Update now** to use the existing verified installer flow.
 
 ## Find and manage communities
 

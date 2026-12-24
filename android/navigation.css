@@ -75,7 +75,7 @@ header > button,
   color: var(--text);
 }
 .primary,
-form button,
+form:not(.rc) button,
 .callbar .active,
 .photoFrame svg {
   color: var(--on-accent);

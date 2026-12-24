@@ -22,3 +22,9 @@ Linked devices share the full signing and decryption seed, profile and current N
 The primary signs the Network ID, membership, access metadata, ordered volunteer keys and endpoints, version and expiry. It refreshes grants hourly while active. Clients check the Network signature, version, host identity and expiration. Originals of the Network seed, invite database and friend requests stay off member replicas. Hosting conveys no new recipient keys. The [paired CLI procedure](SELF_HOSTING.md) instead shares the authority secret between two operator machines.
 
 A partitioned volunteer can serve under old permissions for up to seven days from issuance. Clients reject known older versions. Restoring an old profile can also restore its view of the last seen version. Keep system clocks accurate. Offline revocation is delayed and previously distributed material cannot be recalled.
+
+## Account recovery
+
+The 24 English BIP39 words encode the existing 32-byte signing seed as entropy with a checksum. Only use these words in Gnode. The local phrase password gates the reveal screen on one device. It does not encrypt the words once copied, revoke other devices or prevent an unlocked app from exporting a new account file.
+
+Account files use Gnode’s password-derived, authenticated GND1 format. Anyone with the file and its password can act as you and may control included hosts. Only restore files you created. Use a strong unique password, stop old hosts before migration and keep an offline copy. The app stores a backup key in the encrypted vault only for scheduled exports. Device-specific locks, scheduled keys and folder grants are excluded from new exports. Switching off scheduled exports removes that key from active settings and leaves previous files intact.

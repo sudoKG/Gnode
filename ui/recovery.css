@@ -1,0 +1,131 @@
+.rc {
+  --rc-accent: var(--accent, var(--cyan));
+  --rc-bg: var(--field, var(--tile));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.settingsScreen form.rc {
+  width: min(100%, 580px);
+  margin: 0 auto;
+  padding: 14px 0 32px;
+  display: grid;
+}
+.rc p,
+.rc small {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+  white-space: normal;
+  font-size: 14px;
+}
+.rc p[role='alert'] {
+  color: var(--rc-accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rc code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rc .rcCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  background: var(--rc-bg);
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: inherit;
+  height: auto;
+  white-space: normal;
+}
+.rc .rcCard:hover,
+.rc .rcCard:focus-visible {
+  border-color: var(--rc-accent);
+}
+.rc .rcCard svg {
+  color: var(--rc-accent);
+  flex: none;
+  width: 21px;
+}
+.rc .rcCard span {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+}
+.rc .rcCard small {
+  font-weight: 400;
+}
+.rc label {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.rc label.rcCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.35;
+}
+.rc .rcCheck input {
+  accent-color: var(--rc-accent);
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
+.rc .rcWords {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.rcWords li {
+  background: var(--rc-bg);
+  border-radius: 7px;
+  padding: 9px 5px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+}
+.rcWords li small {
+  font-size: 11px;
+  width: 21px;
+  text-align: center;
+  margin-right: 3px;
+}
+.rc .primary,
+.rc .secondary {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0;
+}
+.rc input:not([type='checkbox']),
+.rc textarea {
+  width: 100%;
+  min-width: 0;
+}
+.rc .secondary {
+  background: var(--rc-bg);
+  color: inherit;
+}
+@media (max-width: 410px) {
+  .rc .rcWords {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rcWords li {
+    font-size: 12px;
+    padding: 8px 1px;
+  }
+  .rcWords li small {
+    font-size: 10px;
+    width: 16px;
+  }
+}

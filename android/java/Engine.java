@@ -92,6 +92,15 @@ final class Engine {
                     try (BufferedReader r=new BufferedReader(new InputStreamReader(input,"UTF-8"))) {
                         for(String line;(line=r.readLine())!=null;) {
                             if(line.startsWith("{\"fatal\":")) fatal=line;
+                            if (line.startsWith("{\"fileRequest\":")) {
+                                RecoveryFiles.request(ctx, screen, new JSONObject(line).getJSONObject("fileRequest"));
+                                continue;
+                            }
+                            Main target = screen;
+                            if (line.startsWith("{\"alert\":") && (target == null || !target.visible)) {
+                                try { messageAlert(ctx, new JSONObject(line)); }
+                                catch (Exception ignored) {}
+                            }
                             deliver(line);
                         }
                     } catch(Exception e) { fail("Chat connection lost. Reopen the app."); }
@@ -104,6 +113,22 @@ final class Engine {
                 fail("Could not open local storage or runtime. "+ex.getClass().getSimpleName());
             }
         });
+    }
+    private static void messageAlert(Context ctx, JSONObject event) {
+        android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
+        if (!nm.areNotificationsEnabled()) return;
+        android.app.NotificationChannel channel = new android.app.NotificationChannel("messages",
+            "Chat messages", android.app.NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setSound(null, null);
+        nm.createNotificationChannel(channel);
+        android.app.PendingIntent open = android.app.PendingIntent.getActivity(ctx, 4,
+            new android.content.Intent(ctx, Main.class), android.app.PendingIntent.FLAG_IMMUTABLE);
+        String kind = event.optString("alert");
+        String body = "direct".equals(kind) ? "New direct message" :
+            "mention".equals(kind) ? "You were mentioned" : "New channel message";
+        nm.notify(44, new android.app.Notification.Builder(ctx, "messages")
+            .setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("Gnode")
+            .setContentText(body).setContentIntent(open).setAutoCancel(true).build());
     }
     static void detach(Main activity) { if(screen==activity) screen=null; }
     static void hangUp() {

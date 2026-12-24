@@ -108,10 +108,48 @@ async function checkWindowTheme(page) {
 }
 async function test() {
   const a = await setup('River')
+  await click(a, 'Account & recovery')
+  await a.getByRole('button', { name: /Set up recovery phrase/ }).click()
+  await a.getByLabel('Phrase password').fill('disposable-pass')
+  await a.getByLabel('Confirm password').fill('disposable-pass')
+  await click(a, 'Reveal 24 words')
+  await a.locator('.rcWords').waitFor()
+  const words = await a
+    .locator('.rcWords li')
+    .evaluateAll((els) => els.map((x) => x.lastChild.textContent))
+  assert.equal(words.length, 24)
+  await click(a, 'I’ve written them down')
+  for (const i of [4, 13, 22])
+    await a.getByLabel('Word ' + i, { exact: true }).fill(words[i - 1])
+  await click(a, 'Confirm words')
+  await a.getByText(/Confirmed on this device/).waitFor()
+  await click(a, 'Close')
+  console.log('PASS existing desktop account phrase setup and confirmation')
   await click(a, 'Create Network')
   await a.getByLabel('Network name').fill('Night Shift')
   await click(a, 'Create Network')
   await checkWindowTheme(a)
+  await click(a, 'Settings')
+  await a
+    .getByText('Gnode ' + require('../package.json').version, { exact: true })
+    .waitFor()
+  await click(a, 'Notifications')
+  assert.equal(
+    await a.getByLabel('Default for Networks').inputValue(),
+    'mentions',
+  )
+  await click(a, 'Save changes')
+  await a
+    .locator('button.network[title="Night Shift"]')
+    .click({ button: 'right' })
+  await a.locator('.ntMenu button').first().click()
+  await a
+    .locator('button.network[title="Night Shift"]')
+    .click({ button: 'right' })
+  await click(a, 'Unmute notifications')
+  console.log(
+    'PASS desktop version, notification defaults and Network mute menu',
+  )
   const emojiInput = a.getByLabel('Message', { exact: true })
   await emojiInput.fill('Hello world')
   await emojiInput.evaluate((el) => el.setSelectionRange(6, 6))
