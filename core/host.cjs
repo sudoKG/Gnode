@@ -1,5 +1,6 @@
 const net = require('node:net')
 const { activeInvite } = require('./invites.cjs')
+const shortLinks = require('./short-links.cjs')
 const { once } = require('node:events')
 const {
   keys,
@@ -132,6 +133,7 @@ class Host {
   }
   save() {
     this.db.set(this.scope, this.m)
+    shortLinks.sync(this)
     if (this.synced) send(this.secondary, { state: this.m })
   }
   send(s, obj) {
@@ -220,6 +222,7 @@ class Host {
     }
     this.broadcast()
     this.opts.bridge = target ? bridge : ''
+    shortLinks.sync(this)
     this.unregister?.()
     this.unregister = null
     if (target)
@@ -257,6 +260,7 @@ class Host {
       await this.inet.listen(keys(this.opts.seed))
       if (this.dht !== node || this.stopping) return
       this.announced = true
+      shortLinks.sync(this)
       directory.announceRoutes(this)
       this.discoveryError = false
     } catch {
@@ -279,7 +283,13 @@ class Host {
         : {}),
     }
   }
-  makeInvite(days = 7, uses = 10, role = 'member', reusable = false) {
+  makeInvite(
+    days = 7,
+    uses = 10,
+    role = 'member',
+    reusable = false,
+    shareable = false,
+  ) {
     check(
       typeof reusable === 'boolean' &&
         (!reusable || (this.m.owner && !this.opts.secondary)),
@@ -301,8 +311,15 @@ class Host {
       Object.keys(this.m.invites).length < 100,
       'Too many active invitations',
     )
+    const short = shareable && this.opts.internet && !this.delegated
     this.m.invites[code] = {
       uses,
+      ...(short && {
+        short: true,
+        lookup: encode(
+          shortLinks.lookup(shortLinks.tokenFor(this.key, code)).publicKey,
+        ),
+      }),
       ...(reusable && { reusable: true }),
       expires: days === 'never' ? null : now + days * 86400000,
       role: role === 'reader' ? 'reader' : 'member',
@@ -312,11 +329,13 @@ class Host {
     const fallback =
       reusable &&
       admission.inviteRoutes(this, code, this.m.invites[code].expires)
+    const route = this.route()
+    if (short) route.short = 1
     if (fallback) {
-      const link = invite({ ...this.route(), fallback }, code)
+      const link = invite({ ...route, fallback }, code)
       if (link.length < 4096) return link
     }
-    return invite(this.route(), code)
+    return invite(route, code)
   }
   accept(s) {
     s.on('error', () => {})
@@ -682,7 +701,7 @@ class Host {
     else check(admin(m, u), 'Administrator permission required')
     let result
     if (op === 'invite')
-      result = this.makeInvite(r.days, r.uses, r.role, r.reusable)
+      result = this.makeInvite(r.days, r.uses, r.role, r.reusable, true)
     else if (op === 'revoke') {
       check(typeof r.code === 'string')
       if (m.invites[r.code]?.reusable) this.rotate()
@@ -1003,6 +1022,7 @@ class Host {
   }
   async stop() {
     this.stopping = true
+    shortLinks.stop(this)
     clearTimeout(this.reannounce)
     this.unregister?.()
     clearInterval(this.renewal)

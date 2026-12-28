@@ -2,7 +2,8 @@ const { resolveChannel } = require('../core/last-channel.cjs')
 const Client = require('../core/client.cjs')
 const Host = require('../core/host.cjs')
 const WebAccess = require('../core/web-access.cjs')
-const { parse, address } = require('../core/transport.cjs')
+const { address } = require('../core/transport.cjs')
+const shortLinks = require('../core/short-links.cjs')
 const { id, newSeed, check } = require('../core/crypto.cjs')
 const { profile, admin, field } = require('../core/rules.cjs')
 const { eligible } = require('../core/hosting.cjs')
@@ -622,7 +623,14 @@ class Peer {
           route = directory.route(key, false, card)
           if (typeof name === 'string') route.publicName = name.slice(0, 48)
         } else {
-          route = parse(link.trim())
+          const account = this.identity
+          route = await shortLinks.resolve(link.trim(), {
+            internet: internet === true,
+          })
+          check(
+            account === this.identity && this.routes.length < 32,
+            'Account changed. Try again.',
+          )
           route.internet = route.publicDht && internet !== false
           check(
             route.hosts.length || route.internet,

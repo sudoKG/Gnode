@@ -10,6 +10,15 @@ Use gnode 0.4.2 on the primary computer and Android. You can join for the first 
 4. On Android, install **gnode-Android-0.4.2.apk** over the existing app. Keep the app installed during the upgrade. Uninstalling or clearing storage removes the identity and local messages. Cancel any old pending join. Select **Join with a link** or **Scan desktop QR**, leave **Use Internet discovery** checked, and choose **Join Network**. For additional Networks, use **Menu → Add a Network**.
 5. Send a new message in both directions. Open **Hosting** to check the connection. **Direct** uses a reachable TCP endpoint. **HyperDHT** uses peer discovery and UDP. **Relay** uses a configured intermediary. The invitation contains an access code and may include private network addresses. Treat it as confidential.
 
+## Short invite links
+
+1. Enable Internet invites on an updated primary and generate a new invite. The app still gives you the original `gnode://join/…` code and the desktop QR works as before.
+2. Paste the code into [Invite links](https://gnode.chat/join/) or a trusted copy of the standalone page. **Short link** uses the page's own address plus `#s/` and a 32-character token. Choose **Full link** to copy the original self-contained URL. Older codes and direct-only invites produce full links only.
+3. On an updated desktop or Android app, open the link and confirm **Join Network** with Internet discovery enabled. You can also paste the URL into the app. Gnode extracts the fragment locally. You can substitute another trusted generator's URL before the fragment if the original website disappears.
+4. Keep the full invite for standalone Web, older apps, restricted networks or an unavailable lookup. The short URL alone cannot reconstruct a missing record. Both forms use the same invite code. Revoking it or using the last available slot affects both.
+
+The primary periodically publishes an encrypted, Network-signed routing record on HyperDHT while Internet hosting is active. A new record may take time to propagate. Internet-enabled volunteers with a current grant can refresh existing records for reusable invites when offline joins are allowed. Limited-use invites need the primary. A signed record lasts at most seven days even for a permanent invite. The primary republishes active records when it reconnects, so you can use the same short URL again. Cached records do not keep a Network online. See [privacy boundaries](PRIVACY.md).
+
 ## Host from Android and test handoff
 
 A new phone Network can enable **Internet invites** when created. On an existing phone primary, open **Hosting → Internet invites → Save access**, then generate a fresh invite.

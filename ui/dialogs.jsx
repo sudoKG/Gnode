@@ -360,7 +360,11 @@ export function Dialogs({
   if (type === 'join')
     return form(
       'Join a Network',
-      'Join Network',
+      info?.short && window.gnode.member
+        ? null
+        : busy && info?.short
+          ? 'Looking up invite…'
+          : 'Join Network',
       async () =>
         choose(await api('join', { ...v, link: nativeInvite(v.link) })),
       <>
@@ -393,9 +397,13 @@ export function Dialogs({
         ))}
         {info && (
           <p>
-            {info.offline
-              ? 'This link includes volunteer hosts. If you join through one, the primary confirms membership when it returns.'
-              : 'This link needs the primary host for a first-time join.'}
+            {info.short
+              ? window.gnode.member
+                ? 'Open this short link in the desktop or Android app, or ask the sender for the full invite to join on Web.'
+                : 'Gnode will look up this short invite on HyperDHT when you join. If unavailable, ask for the full invite.'
+              : info.offline
+                ? 'This link includes volunteer hosts. If you join through one, the primary confirms membership when it returns.'
+                : 'This link needs the primary host for a first-time join.'}
           </p>
         )}
         {window.gnode.member ? (
@@ -777,6 +785,12 @@ export function Dialogs({
             <CopyButton text={v.link} />
           </div>
           <InviteSummary value={v} offline={info?.offline} />
+          {info?.canShorten && (
+            <p>
+              Paste this invite at gnode.chat/join to create a short link. Keep
+              the full invite for Web and older apps.
+            </p>
+          )}
           <p>
             Send privately. The link contains host addresses and an access code.
           </p>

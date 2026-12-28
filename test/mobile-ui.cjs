@@ -273,6 +273,18 @@ async function test() {
     await send({ link: nativeLink })
     const joinInput = page.getByLabel('Invite link')
     assert.equal(await joinInput.inputValue(), nativeLink)
+    await joinInput.fill('https://example.org/links/#s/' + 'A'.repeat(32))
+    await page.getByText(/look up the short invite on HyperDHT/).waitFor()
+    await page.getByLabel('Use Internet discovery').uncheck()
+    await click('Join Network')
+    await page
+      .getByText(/Short links require Standard mode/)
+      .first()
+      .waitFor()
+    assert.deepEqual(errors.splice(0), [
+      'Short links require Standard mode and Internet discovery. You can use a full invite instead.',
+    ])
+    console.log('PASS mobile refuses short lookup when discovery is off')
     await joinInput.fill(
       'https://example.org/custom/#join/' + nativeLink.slice(13),
     )

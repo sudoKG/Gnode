@@ -37,6 +37,9 @@ async function start() {
     }
     // Keep call signaling responsive during network lookups.
     if (
+      (request.op === 'join' &&
+        typeof request.link === 'string' &&
+        request.link.startsWith('gnode://join/s1_')) ||
       [
         'directory',
         'browserMember',

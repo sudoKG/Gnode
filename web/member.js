@@ -174,6 +174,10 @@ export function member(info, emit) {
         return directory.browse(clients)
       case 'join':
       case 'joinPublic': {
+        if (op === 'join' && a.link.trim().startsWith('gnode://join/s1_'))
+          throw Error(
+            'Use the full invite on Web or open the short link in the app.',
+          )
         const r =
           op === 'join'
             ? parse(a.link.trim())

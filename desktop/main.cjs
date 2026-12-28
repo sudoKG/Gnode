@@ -28,7 +28,8 @@ const {
   protect,
   restore,
 } = require('../core/crypto.cjs')
-const { parse, address } = require('../core/transport.cjs')
+const { address } = require('../core/transport.cjs')
+const shortLinks = require('../core/short-links.cjs')
 const { profile } = require('../core/rules.cjs')
 const direct = require('../core/direct.cjs')
 const directory = require('../core/directory.cjs')
@@ -557,16 +558,28 @@ async function command(_event, op, a = {}) {
           'Already joined or unavailable in this connection mode',
         )
       check(identity && networks.length < 32, 'Network limit reached')
-      const route =
-        op === 'joinPublic'
-          ? directory.route(a.key, false, a.card)
-          : parse(a.link.trim())
-      if (op === 'joinPublic' && typeof a.name === 'string')
-        route.publicName = a.name.slice(0, 48)
-      if (route.key === directory.COMMUNITY) db.del('communityLeft')
+      const account = identity
       const allow =
         prefs.mode === 'standard' &&
         (op === 'joinPublic' || !!(a.internet ?? prefs.internet))
+      const route =
+        op === 'joinPublic'
+          ? directory.route(a.key, false, a.card)
+          : await shortLinks.resolve(a.link.trim(), {
+              ...prefs,
+              internet: allow,
+            })
+      check(
+        identity === account &&
+          !switching &&
+          !quitting &&
+          (!allow || prefs.mode === 'standard') &&
+          networks.length < 32,
+        'Account or connection settings changed. Try again.',
+      )
+      if (op === 'joinPublic' && typeof a.name === 'string')
+        route.publicName = a.name.slice(0, 48)
+      if (route.key === directory.COMMUNITY) db.del('communityLeft')
       if (prefs.mode === 'standard')
         check(
           route.hosts.length || allow,

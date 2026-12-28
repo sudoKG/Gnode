@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.19 | Decentralized short invites
+
+- **Share a short link.** Update the primary host, enable Internet invites and create a fresh invite. Paste it into [Invite links](https://gnode.chat/join/) or a trusted self-hosted copy. Choose **Short link** to share a 59-character URL on gnode.chat. The page generates it locally.
+- **Join on desktop and Android.** Open the link in Gnode or paste it into **Join a Network**. When you confirm, Gnode uses Internet discovery in Standard mode to look up an encrypted, Network-signed record on HyperDHT. No central link directory is required.
+- **Keep the full link.** Select **Full link** for standalone Web, older apps or a failed lookup. Existing and direct-only invites still work in full. Both formats share the same expiry, use limit and revocation. Keep both private.
+- **Join through volunteers.** Updated, synchronized community hosts can refresh reusable invite records when offline joins are allowed. Limited-use invites need the primary. Even for permanent invites, the primary needs to renew the signed record at least every seven days for uninterrupted short-link access.
+
 ## 0.4.18 | Shareable links and permanent invites
 
 - **Create a clickable invitation.** Paste a Network invite at [gnode.chat/join](https://gnode.chat/join/), then copy or share the URL. On Windows and Android, select **Open in Gnode** and confirm. Desktop, Android and Web also accept the full HTTPS URL in **Join a Network**.

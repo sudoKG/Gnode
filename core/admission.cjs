@@ -30,6 +30,7 @@ function policy(h) {
     for (const [code, v] of Object.entries(invites)) {
       if (v.reusable && activeInvite(v, now))
         grants[id(secret(h.key, code))] = {
+          ...(v.short && h.opts.internet && { lookup: v.lookup }),
           role: v.role,
           // Permanent links still require periodically renewed volunteer authority.
           expires: v.expires ?? now + lease,
@@ -135,16 +136,20 @@ function inviteHosts(route) {
   const { data: d, sig } = route.fallback || {}
   if (
     !d ||
-    d.kind !== 'gnode-invite-routes-v1' ||
+    !['gnode-invite-routes-v1', 'gnode-short-v1'].includes(d.kind) ||
     d.network !== route.key ||
     !Number.isSafeInteger(d.expires) ||
     d.expires <= Date.now() ||
-    !Array.isArray(d.hosts) ||
-    d.hosts.length > 6 ||
+    !Array.isArray(d.kind === 'gnode-short-v1' ? d.routes : d.hosts) ||
+    (d.kind === 'gnode-short-v1' ? d.routes : d.hosts).length > 6 ||
     !verify(route.key, d, sig) ||
     d.invite !== id(secret(route.key, route.code))
   )
     return []
+  if (d.kind === 'gnode-short-v1')
+    return d.routes.every(isKey)
+      ? d.routes.map((key) => ({ key, hosts: [], publicDht: true }))
+      : []
   // A Network key in a pasted link is untrusted. Accept only plain TCP
   // endpoints, never an arbitrary net.connect options object.
   const hosts = []
@@ -172,6 +177,7 @@ function inviteHosts(route) {
   return hosts
 }
 module.exports = {
+  secret,
   policy,
   application,
   member,

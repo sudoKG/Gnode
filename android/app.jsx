@@ -1355,9 +1355,11 @@ function App() {
         </label>
         {info && (
           <p>
-            {info.offline
-              ? 'This link includes volunteer hosts. Membership is provisional until the primary returns.'
-              : 'This link needs the primary host for a first-time join.'}
+            {info.short
+              ? 'Gnode will look up the short invite on HyperDHT when you join. If unavailable, ask for the full invite.'
+              : info.offline
+                ? 'This link includes volunteer hosts. Membership is provisional until the primary returns.'
+                : 'This link needs the primary host for a first-time join.'}
           </p>
         )}
         {info?.internet ? (
@@ -1436,6 +1438,12 @@ function App() {
       invite ? (
         <>
           <InviteSummary value={limits} offline={inviteInfo(invite)?.offline} />
+          {inviteInfo(invite)?.canShorten && (
+            <p>
+              Paste this invite at gnode.chat/join to create a short link. Keep
+              the full invite for Web and older apps.
+            </p>
+          )}
           <p>
             Share privately.{' '}
             {s.internet

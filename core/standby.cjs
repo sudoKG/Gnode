@@ -28,6 +28,7 @@ class Standby extends Host {
       'This device has no hosting grant',
     )
     this.proof = proof
+    require('./short-links.cjs').sync(this)
     this.m = { ...d, members: { ...d.members }, sharing: { hosts: d.hosts } }
     this.pending = this.pending.filter((request) => {
       try {
@@ -76,6 +77,7 @@ class Standby extends Host {
     clearTimeout(this.review)
     clearTimeout(this.expiration)
     this.proof = null
+    require('./short-links.cjs').stop(this)
     for (const s of this.clients) s.destroy()
   }
   async stop() {

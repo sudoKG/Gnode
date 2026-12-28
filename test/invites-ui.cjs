@@ -125,6 +125,36 @@ async function test() {
         ),
       )
     }
+    await sender.locator('#another').click()
+    const route = parse(link)
+    const marked = invite({ ...route, short: 1 }, route.code)
+    const key = require('../core/short-links.cjs').tokenFor(
+      route.key,
+      route.code,
+    )
+    const compact = base + '#s/' + key
+    await source.fill(marked)
+    await create.click()
+    await sender.getByRole('button', { name: 'Short link' }).waitFor()
+    assert.equal(await sender.locator('#url').inputValue(), compact)
+    assert(compact.length < marked.length && !compact.includes(route.code))
+    await sender.locator('#share').click()
+    assert.equal(await sender.evaluate(() => window.shared), compact)
+    await sender.getByRole('button', { name: 'Full link' }).click()
+    assert.equal(
+      await sender.locator('#url').inputValue(),
+      base + '#join/' + marked.slice(13),
+    )
+    await recipient.goto(compact)
+    await recipient.locator('#shortNotice').waitFor()
+    assert.equal(await open.getAttribute('href'), 'gnode://join/s1_' + key)
+    assert(await recipient.locator('#metadata').isHidden())
+    await recipient.goto(base + '#s/invalid')
+    await recipient.getByText('Incomplete invite').waitFor()
+    assert.equal(await recipient.locator('#open').getAttribute('href'), null)
+    console.log(
+      'PASS browser and host agree on short token, share, full fallback and native handoff',
+    )
     await recipient.goto(base + '#join/broken')
     await recipient.getByText('Incomplete invite').waitFor()
     assert.equal(await recipient.locator('#open').getAttribute('href'), null)

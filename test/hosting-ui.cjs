@@ -53,6 +53,19 @@ async function launch(name, fresh = true, invite) {
 async function join(name, link) {
   const p = await launch(name)
   await click(p, 'Join with an invite')
+  if (link.startsWith('https://')) {
+    await p
+      .getByLabel('Invite link')
+      .fill('https://example.org/#s/' + 'A'.repeat(32))
+    await p.getByText(/look up this short invite on HyperDHT/).waitFor()
+    await p.getByLabel('Use Internet discovery for this Network').uncheck()
+    await click(p, 'Join Network')
+    await p
+      .locator('dialog')
+      .getByText(/Short links require Standard mode/)
+      .waitFor()
+    console.log('PASS desktop refuses short lookup when discovery is off')
+  }
   await p.getByLabel('Invite link').fill(link)
   await click(p, 'Join Network')
   await p.getByText('Welcome to #general').waitFor()
