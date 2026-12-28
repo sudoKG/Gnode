@@ -6,6 +6,17 @@ The desktop starts a host on a free TCP port when you create a Network. The Netw
 
 For automatic takeover and return, use [member hosting](MEMBER_HOSTING.md) with a desktop primary or a standalone host. The primary keeps its Network signing key. Set up at least one volunteer while the primary is still connected. The paired headless configuration below is a separate mode and disables member hosting.
 
+## Local host manager
+
+The manager is a standalone Node application for running multiple dedicated Networks on the same computer. It uses the repository's runtime dependencies and needs no desktop app on the host. Install dependencies with `npm ci` in the checkout, then run `npm run manager`.
+
+1. Open the private loopback link printed in the terminal on that machine. Keep the link and terminal output private. The control token changes on every launch.
+2. Choose **New Network**, a name and an unused port. The chat host listens on all interfaces. Check the machine's firewall. Internet discovery through HyperDHT is optional. Enable automatic start if you want this host to return whenever the manager starts.
+3. Click **Claim ownership**. Paste the invite into your own Gnode client. Whoever joins first becomes owner. Issuing a replacement invalidates the earlier claim invite. Once claimed, use the owner account in Gnode to invite members and set policies.
+4. Monitor connected accounts, membership and channels in the dashboard. Stop a host to edit its port, discovery or automatic start settings. Stopping and restarting disconnect members. Closing the tab leaves the process running. Stopping the manager stops all its hosts.
+
+The control panel binds to `127.0.0.1` on port 45820. Keep this port private. `GNODE_MANAGER_PORT` changes that port and `GNODE_MANAGER_DATA` changes the storage directory. The default is `gnode-data/manager`. Use one manager per directory. Stop the process before backing up the entire folder, including `manager.key` and the SQLite database. The folder holds the keys to every managed Network. Restrict its filesystem permissions. This manager creates separate Networks and leaves existing app and command-line host stores alone.
+
 ## Standalone host
 
 Open release/0.4.2/gnode-host.exe in a writable folder on Windows or run gnode-host-linux-x64 on Linux. The process prints an initial one-use owner invitation. Claim it privately in the desktop client. The first successful join becomes owner. Anyone who obtains this first link can claim the Network. Keep service output and container logs private. Restart before a claim to replace the initial link. After claiming, use the desktop for management. Keep the process running and back up its entire data directory while stopped.

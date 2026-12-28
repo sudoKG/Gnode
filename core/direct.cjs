@@ -21,12 +21,32 @@ function participants(room, me) {
 function inbox(clients, blocked = []) {
   const contacts = {},
     paths = [],
+    peers = [],
     latest = new Map()
   for (const c of clients.values()) {
     const m = c.meta
     if (m?.members[c.me] && c.status !== 'Denied') {
       const online = c.status === 'Connected'
+      if (c.route?.independent) {
+        if (blocked.includes(c.user)) continue
+        peers.push({
+          key: c.key,
+          meta: m,
+          status: c.status,
+          error: c.error,
+          user: c.user,
+          room: c.room,
+        })
+        if (!latest.has(c.room))
+          latest.set(c.room, {
+            room: c.room,
+            key: c.key,
+            time: 0,
+            author: c.user,
+          })
+      }
       paths.push({
+        ...(c.route?.independent && { independent: true }),
         key: c.key,
         name: m.name,
         online,
@@ -59,6 +79,7 @@ function inbox(clients, blocked = []) {
   return {
     contacts,
     paths,
+    peers,
     threads: [...latest.values()].sort((a, b) => b.time - a.time),
   }
 }
@@ -72,12 +93,18 @@ function history(clients, room) {
       if (msg.room === room && ids.includes(msg.author)) {
         rows.push({
           ...msg,
+          ...(c.route?.independent &&
+            c.pending.some((p) => p.event.data.uid === msg.id) && {
+              pending: true,
+            }),
           source: c.key,
-          sourceName: c.meta?.name,
+          sourceName: msg.archived ? msg.sourceName : c.meta?.name,
           roleColor: roleColor(c.meta?.roles, c.meta?.members[msg.author]),
         })
       }
     }
+    if (c.room === room && c.archived)
+      for (const msg of c.archived(clients)) append(msg)
     for (const msg of c.directRooms.get(room)?.messages.values() || [])
       append(msg)
     if (c.pending.some((p) => p.event.data.room === room))

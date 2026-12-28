@@ -2,6 +2,7 @@ import Client from '../core/client.cjs'
 import { id, check } from '../core/crypto.cjs'
 import { parse } from './transport.cjs'
 import directory from '../core/directory.cjs'
+import unread from '../core/unread.cjs'
 import direct from '../core/direct.cjs'
 import accounts from '../core/accounts.cjs'
 import { shouldAlert } from '../core/notifications.cjs'
@@ -47,6 +48,7 @@ export function member(info, emit) {
     lastDM,
     accounts: [],
     linking: {},
+    unread: unread.counts(clients, prefs.blocked),
     inbox: direct.inbox(clients, prefs.blocked),
     networks: routes.map((r) => {
       const c = clients.get(r.key)
@@ -104,6 +106,10 @@ export function member(info, emit) {
   function connect(r) {
     const c = new Client(db, identity.seed, identity.profile, r, prefs)
     clients.set(r.key, c)
+    c.on('readSaved', () => {
+      r.readMarks = c.reads.snapshot()
+      info.save()
+    })
     c.revision = identity.revision
     directory.attach(c, clients)
     c.on('change', () => {
@@ -164,6 +170,8 @@ export function member(info, emit) {
         }
         return result.sort((a, b) => a.time - b.time)
       }
+      case 'markRead':
+        return unread.mark(clients, a.account, a.key, a.room, a.last)
       case 'rememberChannel':
         if (c && a.room.startsWith('dm:')) lastDM = { key: a.key, room: a.room }
         else if (c) c.route.lastChannel = a.room
@@ -267,7 +275,12 @@ export function member(info, emit) {
           !a.q && !a.thread && !a.pins && !a.saved && items.length <= a.limit
             ? c.history(a.room)
             : undefined
-        return { items: items.slice(-a.limit), total: items.length, earlier }
+        return {
+          readEdge: unread.edge(clients, c.key, a.room),
+          items: items.slice(-a.limit),
+          total: items.length,
+          earlier,
+        }
       }
       case 'request':
         return c.request(a.op, a.args)

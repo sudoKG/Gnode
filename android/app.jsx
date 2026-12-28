@@ -70,6 +70,7 @@ import { PollCreator, PollResults } from '../ui/polls'
 import { GifPicker, GifImage, GifButton } from '../ui/gifs'
 import { UpdateBanner } from '../ui/update-banner'
 import { Directory, communityPhoto } from '../ui/directory'
+import { Guide, Banner } from '../ui/community'
 import { NetworkSettings } from '../ui/network-settings'
 import { MemberMenu, useMemberMenu } from '../ui/member-menu'
 import { useNetworkAlerts } from '../ui/notifications'
@@ -352,7 +353,10 @@ function App() {
   const current = dm ? room : key + '-' + room
   const paths = dm ? sharedPaths(s.inbox, room, me) : []
   const dmRoute = paths.find((p) => p.key === key)
-  const dmCount = Object.values(s.unread || {}).reduce((a, b) => a + b, 0)
+  const dmCount = Object.entries(s.unread || {}).reduce(
+    (a, [k, b]) => a + (k.startsWith('dm:') ? b : 0),
+    0,
+  )
   const selected = messages.find((m) => m.id === messageId)
   const replying =
     reply?.current === current && messages.find((m) => m.id === reply.id)
@@ -376,6 +380,8 @@ function App() {
       ? memberMenu.trigger(id, () => showProfile(id))
       : { disabled: true }
   const mentionContext = {
+    channels: s.allChannels,
+    community: s.guide,
     groupMentions: s.groupMentions,
     members,
     roles,
@@ -505,6 +511,7 @@ function App() {
     room,
     items: messages,
     anchor: s.anchor,
+    readEdge: s.readEdge,
   })
   useLayoutEffect(() => {
     setReply(null)
@@ -963,6 +970,7 @@ function App() {
           net={{
             key,
             status: s.status,
+            pool: s.pool,
             local: s.local,
             community: s.community,
           }}
@@ -970,6 +978,8 @@ function App() {
           close={close}
           m={{
             name: s.network,
+            community: s.guide,
+            sharing: s.sharing,
             photo: selectedNetwork?.photo,
             owner: s.ownerId,
             roles,
@@ -982,7 +992,11 @@ function App() {
             standby: s.standby,
             ...s.adminData,
           }}
-          request={(action, args) => ask('manage', { key, action, args })}
+          request={(action, args) =>
+            action === 'flair'
+              ? ask('flair', { key, args })
+              : ask('manage', { key, action, args })
+          }
           hosting={() => P('hosting')}
           invite={openInvite}
           copy={() => Phone.copy(key)}
@@ -1072,7 +1086,7 @@ function App() {
               Copy text
             </button>
           )}
-          {!selected.pending && (
+          {!selected.pending && !selected.archived && (
             <>
               <div className="quickReactions">
                 {['👍', '❤️', '😂', '🎉', '😮', '😢'].map((text) => (
@@ -1190,6 +1204,7 @@ function App() {
               {member === s.ownerId && <small>Owner</small>}
             </div>
           </div>
+          <Banner flair={viewed.flair} />
           {viewed.status && <p>{viewed.status}</p>}
           {viewed.bio && (
             <>
@@ -1555,6 +1570,9 @@ function App() {
                   >
                     <Hash />
                     {x.name}
+                    {!!s.unread?.[key + x.id] && (
+                      <b className="channelCount">{s.unread[key + x.id]}</b>
+                    )}
                   </button>
                 )}
                 {s.canEditPhoto && connected && s.allChannels.length > 1 && (
@@ -1566,34 +1584,43 @@ function App() {
             ))}
           </div>
         ))}
-        {s.network && (
-          <button className="row" onClick={() => P('networkSettings')}>
-            <Settings />
-            Network settings
+        {s.independent && (
+          <button className="row" onClick={openInbox}>
+            <MessageSquare /> Direct messages
           </button>
         )}
-        <div className="drawerDivider" />
-        {s.canEditPhoto && (
-          <button
-            className="row"
-            disabled={!connected}
-            onClick={() => {
-              changePhoto(selectedNetwork?.photo || '')
-              P('networkPhoto')
-            }}
-          >
-            <Camera />
-            Network photo
-          </button>
+        {!s.independent && (
+          <>
+            {s.network && (
+              <button className="row" onClick={() => P('networkSettings')}>
+                <Settings />
+                Network settings
+              </button>
+            )}
+            <div className="drawerDivider" />
+            {s.canEditPhoto && (
+              <button
+                className="row"
+                disabled={!connected}
+                onClick={() => {
+                  changePhoto(selectedNetwork?.photo || '')
+                  P('networkPhoto')
+                }}
+              >
+                <Camera />
+                Network photo
+              </button>
+            )}
+            <button className="row" onClick={() => P('people')}>
+              <Users />
+              Members
+            </button>
+            <button className="row" onClick={() => P('hosting')}>
+              <Server />
+              Network hosting
+            </button>
+          </>
         )}
-        <button className="row" onClick={() => P('people')}>
-          <Users />
-          Members
-        </button>
-        <button className="row" onClick={() => P('hosting')}>
-          <Server />
-          Network hosting
-        </button>
         {s.owner && connected && !s.standby && (
           <button className="row" onClick={openInvite}>
             <Link2 />
@@ -1674,36 +1701,54 @@ function App() {
                 {dm ? 'Direct messages' : title || 'Connecting'}
               </span>
             </button>
-            {s.network && !call && (!dm || dmRoute) && (
-              <button
-                aria-label="Voice and video"
-                className="accent"
-                disabled={!connected}
-                onClick={() =>
-                  chooseCall(
-                    dm
-                      ? room
-                      : voiceChannels.length === 1 && !rooms.length
-                        ? voiceChannels[0].id
-                        : '',
-                  )
-                }
-              >
-                <PhoneIcon />
-              </button>
-            )}
+            {s.network &&
+              !call &&
+              (!dm || (dmRoute && !dmRoute.independent)) && (
+                <button
+                  aria-label="Voice and video"
+                  className="accent"
+                  disabled={!connected}
+                  onClick={() =>
+                    chooseCall(
+                      dm
+                        ? room
+                        : voiceChannels.length === 1 && !rooms.length
+                          ? voiceChannels[0].id
+                          : '',
+                    )
+                  }
+                >
+                  <PhoneIcon />
+                </button>
+              )}
             {!dm && (
               <button aria-label="Members" onClick={() => P('people')}>
                 <Users />
               </button>
             )}
           </header>
+          {!dm && s.guide && (
+            <Guide
+              key={key}
+              roles={roles}
+              cfg={s.guide}
+              person={localMember}
+              accept={(args) => ask('guide', { key, args })}
+              go={select}
+              disabled={!connected || !!s.standby}
+            />
+          )}
           {dm ? (
             <Connections
               paths={paths}
               active={key}
               change={(k) => select(room, k)}
               learn={() => P('dmGuide')}
+              room={room}
+              me={me}
+              social={s.social}
+              allowed={prefs.directFriends && connected}
+              ask={(op, args) => ask(op, { key, ...args })}
             />
           ) : (
             <button
@@ -1733,6 +1778,7 @@ function App() {
                   : {
                       status: s.status,
                       meta: {
+                        community: s.guide,
                         channels: voiceChannels,
                         members: Object.fromEntries(
                           people.map((p) => [
@@ -1912,6 +1958,9 @@ function App() {
                         ) : (
                           <div className="copy">
                             <MentionText
+                              channels={!dm ? s.allChannels : undefined}
+                              community={!dm ? s.guide : undefined}
+                              go={select}
                               message={m}
                               roles={roles}
                               members={members}
@@ -1947,6 +1996,7 @@ function App() {
                           ([emoji, ids]) =>
                             ids.length > 0 && (
                               <button
+                                disabled={m.archived}
                                 className="reaction"
                                 key={emoji}
                                 aria-pressed={ids.includes(me)}
@@ -2060,6 +2110,7 @@ function App() {
       )}
       {panel === 'emoji' && (
         <EmojiPicker
+          assets={!dm ? s.guide?.assets : null}
           user={me}
           choose={(value) =>
             insertEmoji(
@@ -2153,6 +2204,9 @@ function App() {
                       )
                     }
                   >
+                    {Object.keys(s.unread || {}).some((k) =>
+                      k.startsWith(n.key),
+                    ) && <i className="unreadDot" />}
                     <NetworkIcon
                       name={n.name}
                       photo={
@@ -2223,7 +2277,8 @@ function App() {
           person={members[memberMenu.at.id]}
           owner={s.ownerId}
           admin={!!s.adminData}
-          connected={connected}
+          directFriends={prefs.directFriends && prefs.discovery}
+          connected={connected || s.independent}
           standby={s.standby}
           social={s.social}
           profile={showProfile}

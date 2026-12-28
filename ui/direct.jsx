@@ -32,6 +32,7 @@ export function sharedPaths(inbox, room, me) {
 export function preferredPath(paths, last) {
   return (
     paths.find((p) => p.key === last && p.online && p.writable) ||
+    paths.find((p) => p.independent && p.online) ||
     paths.find((p) => p.online && p.writable) ||
     paths.find((p) => p.writable) ||
     paths.find((p) => p.online) ||
@@ -288,19 +289,56 @@ export function NewConversation({ inbox, me, open }) {
   )
 }
 
-export function Connections({ paths, active, change, learn }) {
+export function Connections({
+  paths,
+  active,
+  change,
+  learn,
+  me,
+  room,
+  social,
+  allowed,
+  ask,
+}) {
+  const [error, fail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ids = peers(room, me)
+  const user = ids[0]
+  const friend =
+    ids.length === 1 &&
+    social?.find((f) => f.accepted && (f.from === user || f.to === user))
+  const offered =
+    !friend?.linked &&
+    !friend?.answer &&
+    (friend?.offerBy || friend?.offer?.data.author)
+  const peer = paths.find((p) => p.independent)
+  const link = async () => {
+    setBusy(true)
+    fail('')
+    try {
+      await ask('friend', { user, action: 'link' })
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
   const current = paths.find((p) => p.key === active)
   return (
     <div className="dmConnections">
       <div className="dmPaths">
         <Network aria-hidden="true" />
-        <strong>Shared Networks</strong>
+        <strong>{peer ? 'DM routes' : 'Shared Networks'}</strong>
         <div>
           {paths.map((p) => (
             <button
               key={p.key}
               aria-pressed={p.key === active}
-              title={'Use ' + p.name + ' for new messages and calls'}
+              title={
+                p.independent
+                  ? 'Send directly without a shared Network'
+                  : 'Use ' + p.name + ' for new messages and calls'
+              }
               onClick={() => change(p.key)}
             >
               {p.key === active && <Check />}
@@ -310,25 +348,58 @@ export function Connections({ paths, active, change, learn }) {
           ))}
         </div>
       </div>
-      {paths.length <= 1 ? (
-        <div className="dmWarning">
-          <TriangleAlert aria-hidden="true" />
+      {!peer && friend && allowed && (
+        <div className="dmRoute dmInvite">
           <span>
-            {paths.length
-              ? 'This is your only shared Network. If you lose it, DMs stop until you reconnect.'
-              : 'You no longer share a Network. You can read saved messages here.'}
+            {error ||
+              (offered === me
+                ? 'Waiting for your friend to enable direct messaging.'
+                : 'Stay connected after leaving this Network. Direct connections can reveal your IP to friends.')}
           </span>
-          <button onClick={learn}>Stay connected</button>
-        </div>
-      ) : (
-        <div className="dmRoute">
-          {current
-            ? current.online && current.writable
-              ? 'Sending via ' + current.name
-              : 'Select an available Network above to send now.'
-            : 'Choose a shared Network above to continue.'}
+          {offered !== me && (
+            <button disabled={busy} onClick={link}>
+              {offered ? 'Accept direct DMs' : 'Enable direct DMs'}
+            </button>
+          )}
         </div>
       )}
+      {peer && (
+        <div className="dmRoute dmFriend">
+          <ShieldCheck />
+          <span>
+            {current?.independent
+              ? peer.online
+                ? 'Connected directly · no shared Network needed'
+                : 'Direct messages queue here until both friends connect.'
+              : current
+                ? 'Sending via ' + current.name
+                : 'Choose a route above.'}
+          </span>
+          {paths.length === 2 && (
+            <button onClick={learn}>Stay connected</button>
+          )}
+        </div>
+      )}
+      {!peer &&
+        (paths.length <= 1 ? (
+          <div className="dmWarning">
+            <TriangleAlert aria-hidden="true" />
+            <span>
+              {paths.length
+                ? 'This is your only shared Network. If you lose it, DMs stop until you reconnect.'
+                : 'You no longer share a Network. You can read saved messages here.'}
+            </span>
+            <button onClick={learn}>Stay connected</button>
+          </div>
+        ) : (
+          <div className="dmRoute">
+            {current
+              ? current.online && current.writable
+                ? 'Sending via ' + current.name
+                : 'Select an available Network above to send now.'
+              : 'Choose a shared Network above to continue.'}
+          </div>
+        ))}
     </div>
   )
 }

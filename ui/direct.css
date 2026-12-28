@@ -325,3 +325,26 @@ article button.dmStatus {
     overflow: auto;
   }
 }
+
+.dmRoute.dmFriend,
+.dmRoute.dmInvite {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  line-height: 1.45;
+}
+.dmFriend svg {
+  color: var(--accent);
+}
+.dmFriend span,
+.dmInvite span {
+  flex: 1;
+}
+.dmRoute button {
+  font-size: 12px;
+  color: var(--accent);
+  background: transparent;
+  min-height: 30px;
+  padding: 3px 6px;
+  font-weight: 600;
+}

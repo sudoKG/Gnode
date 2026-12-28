@@ -8,6 +8,18 @@ const apps = [],
   errors = []
 const btn = (p, name) => p.getByRole('button', { name, exact: true })
 const click = (p, name) => btn(p, name).last().click()
+// This Playwright version treats the Promise returned by an async
+// waitForFunction predicate as truthy. Await each IPC result in Node.
+async function waitForIPC(page, predicate, key) {
+  const deadline = Date.now() + 35000
+  do {
+    if (await page.evaluate(predicate, key)) return
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  } while (Date.now() < deadline)
+  throw Error(
+    'Timed out waiting for the desktop account state: ' + predicate.name,
+  )
+}
 async function launch(user) {
   const dir = path.join(root, user)
   fs.mkdirSync(dir, { recursive: true })
@@ -242,13 +254,13 @@ async function test() {
   await memberAction(a, 'Ban').click()
   await memberAction(a, 'Cancel').click()
   await memberAction(a, 'Send friend request').click()
-  await b.waitForFunction(async () =>
+  await waitForIPC(b, async () =>
     (await gnode.call('state')).networks.some((n) => n.meta?.social?.length),
   )
   await rightClickMember(b, 'River')
   assert.equal(await memberAction(b, 'Ban').count(), 0)
   await memberAction(b, 'Accept friend request').click()
-  await a.waitForFunction(async () =>
+  await waitForIPC(a, async () =>
     (await gnode.call('state')).networks.some((n) =>
       n.meta?.social?.some((f) => f.accepted),
     ),
@@ -262,6 +274,52 @@ async function test() {
     'PASS private member actions, friend requests, moderation visibility and ban cancellation',
   )
   await a.locator('.networkTitle').click()
+  await click(a, 'Live map')
+  await a.locator('.mapPanel .mapNode').first().waitFor()
+  await click(a, 'My profile')
+  await a.locator('.swatch[data-theme=tide]').click()
+  await a.getByLabel('Tagline').fill('Fresh water')
+  await click(a, 'Save profile')
+  await waitForIPC(
+    a,
+    async () =>
+      (await gnode.call('state')).networks[0].meta.members[
+        (await gnode.call('state')).me
+      ].flair?.motto === 'Fresh water',
+  )
+  await click(a, 'Expressions')
+  await a
+    .locator('.nsContent')
+    .getByLabel('Name', { exact: true })
+    .fill('wavetest')
+  await a
+    .locator('.nsContent input[type=file]')
+    .setInputFiles({ name: 'wave.gif', mimeType: 'image/gif', buffer: bytes })
+  await click(a, 'Add to Network')
+  await a.locator('.expressionRow').filter({ hasText: 'wavetest' }).waitFor()
+  await click(a, 'Onboarding')
+  await a.getByLabel('Community rules').fill('Be kind')
+  await click(a, 'Save onboarding')
+  await b.locator('.guideCard').getByText('Be kind').waitFor()
+  await click(b, 'Accept rules')
+  await b.locator('.guideCard').waitFor({ state: 'detached' })
+  await click(b, 'Emoji')
+  await b
+    .locator('.networkExpressions button[title="emoji · wavetest"]')
+    .click()
+  await b.getByLabel('Message', { exact: true }).press('Enter')
+  await a
+    .locator('img.customExpression.emoji[alt=":wavetest:"]')
+    .first()
+    .waitFor({ state: 'attached' })
+  await a.getByLabel('Community rules').fill('')
+  await click(a, 'Save onboarding')
+  await a.locator('.guideCard').waitFor({ state: 'detached' })
+  console.log('PASS rule acceptance and Network emoji upload, send and receive')
+  await click(a, 'Overview')
+  console.log(
+    'PASS desktop health map, Network profile, expressions and onboarding',
+  )
   const joinSwitch = a.getByRole('switch', { name: 'Join notifications' })
   assert(await joinSwitch.isChecked())
   await joinSwitch.click()
@@ -388,6 +446,16 @@ async function test() {
   console.log('PASS right-click and hover copy preserve the original Markdown')
   const composer = b.getByLabel('Message', { exact: true })
   const menu = b.getByRole('listbox', { name: 'Mentions' })
+  await composer.fill('See #gen')
+  await b.locator('.tagMenu [role=option]').first().click()
+  await composer.press('Enter')
+  await b
+    .getByRole('button', { name: '#general', exact: true })
+    .filter({ hasText: '#general' })
+    .last()
+    .waitFor()
+  await a.locator('.tagLink').filter({ hasText: '#general' }).last().click()
+  console.log('PASS channel mention autocomplete, delivery and navigation')
   await composer.fill('user@example')
   assert.equal(await menu.count(), 0)
   await composer.fill('Hello @')
@@ -657,6 +725,18 @@ async function test() {
     ),
   )
   console.log('PASS remote live audio tracks')
+  await b.evaluate(() => {
+    const play = HTMLAudioElement.prototype.play
+    HTMLAudioElement.prototype.play = function () {
+      if (this.volume === 0.55) window.receivedBoard = true
+      return play.call(this)
+    }
+  })
+  await click(a, 'Soundboard and voice levels')
+  await click(a.locator('.boardTools'), 'bubble')
+  await b.waitForFunction(() => window.receivedBoard)
+  await click(a, 'Soundboard and voice levels')
+  console.log('PASS in-call soundboard reaches the other member')
   await rightClickMember(a, 'Sky', '.sideBody')
   await memberAction(a, 'Message').waitFor()
   await memberAction(a, 'Timeout 10 min').waitFor()
@@ -719,7 +799,8 @@ async function test() {
   await click(a, 'New conversation')
   await a.locator('.dmChoices .dmItem').filter({ hasText: 'Sky' }).click()
   await click(a, 'Open conversation')
-  await a.locator('.dmWarning').waitFor()
+  await a.locator('.dmPaths').getByText('Direct · Offline').waitFor()
+  assert.equal(await a.locator('.dmWarning').count(), 0)
   await send(a, 'Through Night Shift')
   await restart
     .getByRole('button', { name: 'River · 1 unread message' })
@@ -727,7 +808,7 @@ async function test() {
   await restart.screenshot({ path: 'test-output/desktop-unread.png' })
   await restart.locator('nav .unreadDM').click()
   await restart.locator('.dmList .dmItem').waitFor()
-  assert.equal(await restart.locator('nav .unreadDM').count(), 0)
+  await restart.locator('nav .unreadDM').first().waitFor({ state: 'detached' })
   await restart.getByText('Through Night Shift').waitFor()
   await a.locator('article').last().click({ button: 'right' })
   await click(a.locator('.options'), 'Copy text')
@@ -837,6 +918,64 @@ async function test() {
   console.log('PASS desktop channel drag and saved Network order on restart')
   console.log(
     'PASS two desktop Networks, one conversation, hosting guide and route change',
+  )
+  await restart.bringToFront()
+  const membershipKeys = await restart.evaluate(async () =>
+    (await gnode.call('state')).networks.map((n) => n.key),
+  )
+  assert.equal(membershipKeys.length, 2)
+  for (const id of membershipKeys) {
+    await waitForIPC(
+      restart,
+      async function leaveAfterRestart(key) {
+        const n = (await gnode.call('state')).networks.find(
+          (n) => n.key === key,
+        )
+        if (!n) return true
+        if (n.status !== 'Connected' || n.pool?.active || n.meta?.standby)
+          return false
+        // The host just restarted. Its old TCP stream can close after the
+        // status check but before the leave command reaches the main process.
+        try {
+          await gnode.call('leaveNetwork', { key })
+          return true
+        } catch (e) {
+          if (
+            /Reconnect to the primary to leave|Network is offline|Connection closed|Disconnected/.test(
+              e.message,
+            )
+          )
+            return false
+          throw e
+        }
+      },
+      id,
+    )
+  }
+  assert.equal(
+    await restart.evaluate(
+      async () => (await gnode.call('state')).networks.length,
+    ),
+    0,
+  )
+  await restart
+    .locator('nav .network')
+    .first()
+    .waitFor({ state: 'detached', timeout: 15000 })
+  await restart.locator('.dmList .dmItem').first().click()
+  await restart.locator('.dmFriend').waitFor()
+  await restart.getByText('Through Night Shift', { exact: true }).waitFor()
+  await send(restart, 'Independent DM without a Network')
+  await restart
+    .getByText('Independent DM without a Network', { exact: true })
+    .waitFor()
+  await restart.getByText('Waiting for your friend', { exact: true }).waitFor()
+  await click(restart, 'Discard')
+  await restart
+    .getByText('Independent DM without a Network', { exact: true })
+    .waitFor({ state: 'detached' })
+  console.log(
+    'PASS friend inbox, local history and queued DM with no shared Networks',
   )
   assert.deepEqual(errors, [])
 }

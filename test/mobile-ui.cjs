@@ -293,6 +293,17 @@ async function test() {
     console.log('PASS Android native handoff and HTTPS paste preview')
     await click('Networks')
     await click('Network settings')
+    await click('Live map')
+    await page.locator('.mapRoutes path').first().waitFor({ state: 'attached' })
+    await click('My profile')
+    await page.getByLabel('Tagline').waitFor()
+    await click('Onboarding')
+    await page.getByLabel('Community rules').waitFor()
+    await click('Expressions')
+    await page.getByText('Add to Network', { exact: true }).waitFor()
+    console.log(
+      'PASS Android live host map, profile banner, rules and expressions controls',
+    )
     await click('Invites')
     await page
       .locator('.nsLine')
@@ -511,6 +522,10 @@ async function test() {
     await page.screenshot({ path: 'test-output/android-role-profile.png' })
     await click('Close')
     const composer = page.getByLabel('Message', { exact: true })
+    await composer.fill('See #')
+    await page.locator('.tagMenu [role=option]').first().tap()
+    assert.match(await composer.inputValue(), /^See #.+ /)
+    console.log('PASS mobile channel mention picker and tap selection')
     await composer.fill('Hey @')
     const menu = page.getByRole('listbox', { name: 'Mentions' })
     await menu.waitFor()
@@ -768,7 +783,13 @@ async function test() {
     await page.getByText('And this').waitFor()
     await click('Networks')
     await page.locator('.mobileRail').waitFor()
-    assert.equal(await page.locator('.mobileRail .unreadDM').count(), 0)
+    await page
+      .locator('.mobileRail .unreadDM')
+      .waitFor({ state: 'detached', timeout: 3500 })
+    assert.equal(
+      require('../core/unread.cjs').counts(peer.clients)[dm],
+      undefined,
+    )
     await click('Close')
     console.log('PASS mobile unread bubble, aggregate count and clearing')
     console.log(
@@ -935,6 +956,31 @@ async function test() {
     } finally {
       if (!standbyTest.stopping) await standbyTest.stop()
     }
+    // Upgrade the original Network friendship. The test peer is offline
+    // from the public DHT, so this also exercises the durable sender queue.
+    const Friends = require('../core/friends.cjs')
+    sky.friends = new Friends(
+      sky.db,
+      { seed: sky.seed, profile: sky.profile },
+      () => {},
+      { internet: false },
+    )
+    await sky.request('friend', { action: 'link', user: c.me })
+    for (let i = 0; i < 100 && !peer.friends.channels.size; i++)
+      await page.waitForTimeout(40)
+    const direct = [...peer.friends.channels.values()][0]
+    assert(direct)
+    await peer.run({ op: 'select', key: direct.key, room: dm })
+    await page
+      .locator('.dmFriend')
+      .getByText(/Direct messages queue/)
+      .waitFor()
+    await composer.fill('Queued for my friend')
+    await page.getByRole('button', { name: 'Send', exact: true }).last().click()
+    await page.getByText('Queued for my friend', { exact: true }).waitFor()
+    assert.equal(direct.pending.length, 1)
+    await sky.friends.stop()
+    console.log('PASS mobile direct friend route and offline queue')
     assert.deepEqual(errors, [])
     console.log(
       'PASS messages, reactions, replies, editing, deletion and voting',

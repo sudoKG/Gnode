@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Gnode · Host manager</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <strong><i>⬡</i> gnode</strong> / Host manager <span>Local console</span>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <small>DEDICATED HOSTS</small>
+          <h1>Your Networks</h1>
+          <p id="summary">Connecting to this machine…</p>
+        </div>
+        <button id="create" class="primary">＋ New Network</button>
+      </div>
+      <p role="alert" id="error"></p>
+      <section id="hosts"></section>
+      <footer>
+        Each Network runs on this machine. Keep the manager process running
+        while hosting. You can close this tab.
+      </footer>
+    </main>
+    <dialog id="editor">
+      <form>
+        <h2>New Network</h2>
+        <label id="title"
+          >Network name<input
+            name="label"
+            required
+            maxlength="48"
+            placeholder="Night Shift" /></label
+        ><label
+          >Host port<input
+            required
+            type="number"
+            name="port"
+            min="1024"
+            max="65535"
+        /></label>
+        <p>
+          The host listens on all network interfaces. Use your firewall to
+          control access.
+        </p>
+        <label
+          ><input type="checkbox" name="internet" /> Allow Internet
+          discovery</label
+        >
+        <p>Uses HyperDHT. Discovery peers can see the host's IP address.</p>
+        <label
+          ><input type="checkbox" name="auto" /> Start when the manager
+          runs</label
+        >
+        <div class="actions">
+          <button type="button" class="dismiss">Cancel</button
+          ><button class="primary" id="submit">Create and start</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="claim">
+      <h2>Claim ownership</h2>
+      <p>
+        Paste this one-use invite into Gnode on your own device. The first
+        person to join becomes the owner. This replaces earlier claim invites
+        and expires in one day.
+      </p>
+      <textarea readonly rows="4" aria-label="Ownership invite"></textarea>
+      <div class="actions">
+        <button class="dismiss">Close</button
+        ><button id="copy" class="primary">Copy invite</button>
+      </div>
+    </dialog>
+  </body>
+</html>

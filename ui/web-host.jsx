@@ -41,7 +41,16 @@ function snapshot(s) {
     'voiceSounds',
   ])
     publicPrefs[key] = prefs[key]
-  return { me, profile, networks, inbox, version, lastDM, prefs: publicPrefs }
+  return {
+    unread: s.unread,
+    me,
+    profile,
+    networks,
+    inbox,
+    version,
+    lastDM,
+    prefs: publicPrefs,
+  }
 }
 async function pair(text, account) {
   const offer = parseCode(text, 'offer')
@@ -88,6 +97,7 @@ function approve() {
   }
   const allowed = [
     'messages',
+    'markRead',
     'earlier',
     'send',
     'gif',

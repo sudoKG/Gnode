@@ -34,6 +34,7 @@ function delegateView(data, live, home, user, host) {
     name: data.name,
     photo: data.photo || '',
     roles: data.roles,
+    community: data.community,
     groupMentions: data.groupMentions,
     members,
     social: home?.social || [],

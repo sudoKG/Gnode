@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.20 | Direct friends and community tools
+
+- **Stay connected after leaving a Network.** Add a friend on an updated primary host or choose **Enable direct DMs** in an existing conversation. Confirm that **Direct** appears on both devices before leaving. Desktop and Android can then exchange encrypted messages without a shared Network. The sender keeps queued messages until both devices can connect. Direct connections can reveal IP addresses. Turn off **Allow independent friend DMs** to pause discovery.
+- **Keep your place across devices.** Unread counts survive restarts. Updated primary hosts sync encrypted read positions for their Networks. Linked devices sync direct DM read positions when connected to each other.
+- **Make your Network your own.** Add custom emoji, stickers, profile banners and taglines. Type `#` to link a channel. Open **Network settings → Live map** to see the current host and available replicas.
+- **Welcome members and manage busy channels.** Set a welcome guide, start channel, rules and posting limits. Owners can offer optional interest roles. An updated primary host is required for these controls.
+- **Tune calls.** Try the soundboard, per-person volume controls and microphone noise suppression on supported devices.
+- **Run dedicated hosts.** The [local host manager](https://github.com/sudoKG/Gnode/blob/v0.4.20/SELF_HOSTING.md#local-host-manager) runs from source with `npm run manager`. Its control panel stays on the host machine.
+
+Standalone web sessions, group DMs and calls still use shared Networks. Back up your account before updating.
+
 ## 0.4.19 | Decentralized short invites
 
 - **Share a short link.** Update the primary host, enable Internet invites and create a fresh invite. Paste it into [Invite links](https://gnode.chat/join/) or a trusted self-hosted copy. Choose **Short link** to share a 59-character URL on gnode.chat. The page generates it locally.

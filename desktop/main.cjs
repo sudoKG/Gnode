@@ -121,6 +121,14 @@ function update() {
   if (quitting || switching) return
   if (!timer) timer = setTimeout(flushState, 45)
 }
+let friends
+const allChats = () => friends?.all(clients) || clients
+const friendPrefs = () => ({ ...prefs, isolated: !!(isolated || customDir) })
+function openFriends() {
+  friends =
+    identity &&
+    new (require('../core/friends.cjs'))(db, identity, watch, friendPrefs())
+}
 function state() {
   return {
     me: identity && id(identity.seed),
@@ -131,7 +139,8 @@ function state() {
     deepLink,
     version,
     lastDM,
-    inbox: direct.inbox(clients, prefs.blocked),
+    unread: require('../core/unread.cjs').counts(allChats(), prefs.blocked),
+    inbox: direct.inbox(allChats(), prefs.blocked),
     networks: networks.map((n) => {
       const c = clients.get(n.route.key),
         h = hosts.get(n.route.key)
@@ -202,6 +211,7 @@ function connect(n) {
           internet: prefs.mode === 'standard' && (n.internet ?? prefs.internet),
         },
   )
+  c.friends = friends
   clients.set(key, c)
   directory.attach(c, clients)
   c.on('joinedPublic', () => {
@@ -217,6 +227,11 @@ function connect(n) {
       update()
     }
   })
+  watch(c)
+  c.start()
+}
+function watch(c) {
+  const key = c.key
   c.on('change', () => {
     version++
     update()
@@ -253,7 +268,6 @@ function connect(n) {
       a.show()
     }
   })
-  c.start()
 }
 async function start(n) {
   if (n.options) {
@@ -301,6 +315,7 @@ function addCommunity() {
   return n
 }
 function removeMembership(key, c) {
+  friends?.leaving(c)
   if (key === directory.COMMUNITY) db.set('communityLeft', true)
   clients.delete(key)
   networks = networks.filter((n) => n.route.key !== key)
@@ -309,6 +324,7 @@ function removeMembership(key, c) {
 }
 async function init() {
   load()
+  openFriends()
   addCommunity()
   for (const n of networks) await start(n)
   update()
@@ -328,7 +344,23 @@ async function command(_event, op, a = {}) {
     return
   }
   check(!switching || op === 'state', 'Switching accounts')
-  const c = clients.get(a.key)
+  const c = clients.get(a.key) || friends?.channels.get(a.key)
+  if (c?.route.independent) {
+    check(
+      [
+        'messages',
+        'markRead',
+        'request',
+        'send',
+        'pending',
+        'reading',
+        'rememberChannel',
+        'earlier',
+      ].includes(op),
+      'Choose a Network first',
+    )
+    check(!prefs.blocked?.includes(c.user), 'Member blocked')
+  }
   switch (op) {
     case 'gif':
       check(
@@ -425,6 +457,7 @@ async function command(_event, op, a = {}) {
       accounts.select(vault, key)
       linking.cancel()
       switching = true
+      await friends?.stop()
       access.clear()
       try {
         await Promise.all(
@@ -476,6 +509,7 @@ async function command(_event, op, a = {}) {
       identity = { seed: newSeed(), profile: profile(a) }
       if (a.community === false) db.set('communityLeft', true)
       db.set('identity', identity)
+      openFriends()
       {
         const n = addCommunity()
         if (n) connect(n)
@@ -642,6 +676,7 @@ async function command(_event, op, a = {}) {
           db.del(k)
         db.del(c.scope)
         db.del('pending:' + a.key)
+        db.del('reads:' + a.key)
       }
       save()
       return
@@ -672,6 +707,7 @@ async function command(_event, op, a = {}) {
         for (const n of networks) if (!n.options) delete n.internet
       const themeChanged = prefs.theme !== next.theme
       prefs = next
+      friends?.configure(friendPrefs())
       if (reset || !prefs.webMembers) access.clear()
       for (const host of hosts.values())
         host.setWebMembers(webEnabled() && !!host.opts.internet)
@@ -702,6 +738,14 @@ async function command(_event, op, a = {}) {
       db.set('prefs', prefs)
       update()
       return
+    case 'markRead':
+      return require('../core/unread.cjs').mark(
+        allChats(),
+        a.account,
+        a.key,
+        a.room,
+        a.last,
+      )
     case 'reading':
       if (c && a.account === c.me)
         require('../core/reading.cjs').save(db, c.key, a.room, a.value)
@@ -713,7 +757,7 @@ async function command(_event, op, a = {}) {
     case 'messages': {
       if (!c) return { items: [], total: 0 }
       const rows = a.room?.startsWith('dm:')
-        ? direct.history(clients, a.room)
+        ? direct.history(allChats(), a.room)
         : [...c.timeline(a.room), ...c.outbox()]
       const items = rows.filter(
         (m) =>
@@ -728,8 +772,10 @@ async function command(_event, op, a = {}) {
               ' ' +
               (m.file?.name || '') +
               ' ' +
-              ((m.source ? clients.get(m.source) : c)?.meta?.members[m.author]
-                ?.name || '')
+              ((m.source
+                ? clients.get(m.source) || friends?.channels.get(m.source)
+                : c
+              )?.meta?.members[m.author]?.name || '')
             )
               .toLowerCase()
               .includes(a.q.toLowerCase())),
@@ -749,6 +795,7 @@ async function command(_event, op, a = {}) {
           ? c.history(a.room)
           : undefined
       return {
+        readEdge: require('../core/unread.cjs').edge(allChats(), c.key, a.room),
         items: items.slice(-count),
         total: items.length,
         anchor,
@@ -783,6 +830,7 @@ async function command(_event, op, a = {}) {
       )
       return c.signal(a.room, a.to, a.value)
     case 'pending':
+      if (a.discard && c.route.independent) return c.discard(a.uid)
       if (a.discard)
         c.pending = c.pending.filter((p) => p.event.data.uid !== a.uid)
       else
@@ -1072,6 +1120,7 @@ else {
     if (quitting) return
     quitting = true
     recovery?.stop()
+    friends?.stop()
     clearTimeout(timer)
     for (const c of clients.values()) c.stop()
     for (const h of hosts.values()) h.stop()

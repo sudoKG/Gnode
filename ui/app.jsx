@@ -1,3 +1,4 @@
+import { Guide } from './community'
 import { MemberMenu, useMemberMenu } from './member-menu'
 import { useWebAccess } from './web-access'
 import { WebStatus } from './web-host'
@@ -61,7 +62,7 @@ const icons = {
 function App() {
   const [s, S] = useState(),
     [key, K] = useState(),
-    [room, R] = useState(),
+    [choice, R] = useState(),
     [recent, setRecent] = useState({}),
     [modal, D] = useState(),
     [toast, N] = useState(),
@@ -70,7 +71,6 @@ function App() {
     [q, F] = useState(''),
     [pins, I] = useState(false),
     [call, C] = useState(),
-    [unread, U] = useState({}),
     [person, A] = useState('')
   useWebAccess(window.gnode.web ? null : s, api, on)
   const searchRef = useRef(),
@@ -94,7 +94,17 @@ function App() {
     R(null)
     A('')
   }
-  const net = s?.networks.find((n) => n.key === key) || s?.networks[0],
+  const peers = s?.inbox?.peers || []
+  const room =
+    !s?.networks.length && peers.length && !choice?.startsWith('dm:')
+      ? 'inbox'
+      : choice
+  const peer = peers.find((p) => p.room === room)
+  const net =
+      s?.networks.find((n) => n.key === key) ||
+      peer ||
+      s?.networks[0] ||
+      peers[0],
     m = net?.meta,
     me = s?.me,
     prefs = s?.prefs
@@ -127,7 +137,7 @@ function App() {
   const paths = dm && s ? sharedPaths(s.inbox, room, me) : []
   const route = paths.find((p) => p.key === net?.key)
   const selectDM = (id, network) => {
-    K(network || net.key)
+    K(network || net?.key)
     R(id)
     A('')
   }
@@ -174,12 +184,6 @@ function App() {
             key !== view.current.key)
         )
           playTone(tone)
-        const id = room.startsWith('dm:') ? room : key + room
-        if (
-          (!room.startsWith('dm:') && key !== view.current.key) ||
-          room !== view.current.room
-        )
-          U((v) => ({ ...v, [id]: (v[id] || 0) + 1 }))
       }),
     ]
     api('state')
@@ -208,7 +212,6 @@ function App() {
   useEffect(() => {
     F('')
     I(false)
-    if (net) U((v) => ({ ...v, [dm ? active : net.key + active]: 0 }))
   }, [active, net?.key])
   useEffect(() => {
     if (prefs?.mode !== 'standard') C(null)
@@ -247,6 +250,7 @@ function App() {
   )
   if (!s) return <div className="loading">Opening gnode… {toast}</div>
   const Header = dm ? Lock : icons[channel?.type] || Hash
+  const unread = s.unread || {}
   const dmCount = Object.entries(unread).reduce(
     (total, [k, n]) => total + (k.startsWith('dm:') ? n : 0),
     0,
@@ -578,12 +582,33 @@ function App() {
                 </div>
               </header>
             )}
+            {channel && !inInbox && m?.community && (
+              <Guide
+                key={net.key}
+                roles={m.roles}
+                cfg={m.community}
+                person={m.members[me]}
+                go={R}
+                accept={(args) => ask('guide', args)}
+                disabled={!!m.standby || net.status !== 'Connected'}
+              />
+            )}
             {dm && (
               <Connections
                 paths={paths}
                 active={net.key}
                 change={(k) => selectDM(room, k)}
                 learn={() => open('dmGuide')}
+                {...{
+                  room,
+                  me,
+                  ask,
+                  social: m?.social,
+                  allowed:
+                    !window.gnode.member &&
+                    prefs.directFriends !== false &&
+                    net.status === 'Connected',
+                }}
               />
             )}
             {rings.length > 0 && (
@@ -650,7 +675,9 @@ function App() {
             ) : (
               <div className="body">
                 <div className="conversation">
-                  {(dm ? !!route?.online : channel?.type === 'voice') &&
+                  {(dm
+                    ? !!route?.online && !route.independent
+                    : channel?.type === 'voice') &&
                     !call && (
                       <button
                         className="joinCall"
@@ -661,6 +688,7 @@ function App() {
                       </button>
                     )}
                   <Chat
+                    go={R}
                     key={dm ? active : net.key + active}
                     dmWritable={!!route?.writable}
                     {...{
@@ -720,7 +748,13 @@ function App() {
           admin={staff}
           standby={m.standby}
           social={m.social}
-          connected={net.status === 'Connected'}
+          directFriends={
+            !window.gnode.member &&
+            prefs.directFriends !== false &&
+            prefs.internet !== false &&
+            prefs.mode === 'standard'
+          }
+          connected={net.status === 'Connected' || !!m.independent}
           profile={(id) => open('person', id)}
           message={(room) => selectDM(room, net.key)}
           request={ask}

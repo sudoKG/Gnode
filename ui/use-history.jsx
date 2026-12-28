@@ -9,6 +9,7 @@ export function useHistory({
   view = '',
   items,
   ready = true,
+  readEdge,
   anchor,
   loadOlder,
 }) {
@@ -32,6 +33,33 @@ export function useHistory({
     }
     if (!el || !ready) return
     if (!tracker.current) {
+      let sent = ''
+      function acknowledge() {
+        if (
+          view ||
+          !room ||
+          !me ||
+          document.hidden ||
+          !document.hasFocus() ||
+          !el.clientHeight ||
+          el.scrollHeight - el.clientHeight - el.scrollTop > 4
+        )
+          return
+        const last = tracker.current?.readEdge || {}
+        const serialized = JSON.stringify(last)
+        if (!Object.keys(last).length || sent === serialized) return
+        sent = serialized
+        request('markRead', {
+          account: me,
+          key: tracker.current.network,
+          room,
+          last,
+        }).catch(() => {
+          sent = ''
+        })
+      }
+      document.addEventListener('visibilitychange', acknowledge)
+      window.addEventListener('focus', acknowledge)
       let touchY
       function earlier() {
         const t = tracker.current
@@ -80,6 +108,7 @@ export function useHistory({
       }
       function scroll() {
         if (el.scrollTop === expected || !el.clientHeight) return
+        acknowledge()
         const up = el.scrollTop < expected
         expected = el.scrollTop
         if (up && el.scrollTop < 100) earlier()
@@ -109,6 +138,7 @@ export function useHistory({
             point.y
         else el.scrollTop = el.scrollHeight
         expected = el.scrollTop
+        acknowledge()
       }
       const observer = new ResizeObserver(restore)
       el.addEventListener('scroll', scroll, { passive: true })
@@ -137,9 +167,13 @@ export function useHistory({
           el.removeEventListener('touchstart', start)
           el.removeEventListener('touchmove', move)
           window.removeEventListener('pagehide', save)
+          document.removeEventListener('visibilitychange', acknowledge)
+          window.removeEventListener('focus', acknowledge)
         },
       }
     }
+    tracker.current.network = network
+    tracker.current.readEdge = readEdge
     tracker.current.loadOlder = loadOlder
     if (!loadOlder) tracker.current.requested = undefined
     if (tracker.current.items !== items) {

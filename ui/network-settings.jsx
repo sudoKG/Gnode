@@ -27,8 +27,11 @@ import { MemberRoles, roleColor, roleIds, builtIn } from './roles'
 import { RoleSettings } from './role-settings'
 import { channelGroups } from './reorder'
 import './network-settings.css'
+import { Health, Setup, Library, NetworkProfile } from './community'
 
 const actions = {
+  community: 'Updated onboarding and spam protection',
+  expression: 'Updated Network expressions',
   joined: 'Joined the Network',
   invite: 'Created an invite',
   revoke: 'Revoked an invite',
@@ -90,6 +93,7 @@ export function NetworkSettings({
     [expanded, expand] = useState(''),
     [confirm, ask] = useState(null),
     [error, fail] = useState(''),
+    [result, saved] = useState(''),
     [busy, setBusy] = useState(false),
     [preparing, prepare] = useState(false),
     [title, setTitle] = useState(m.name),
@@ -116,8 +120,16 @@ export function NetworkSettings({
     ['Channels', Hash, m.channels.length],
     ['Members', Users, members.length],
     ['Roles', Shield, roles.length + 3],
+    ['Live map', Server],
+    ...(m.community ? [['My profile', Users]] : []),
     ...(staff && !m.standby
       ? [
+          ...(m.community
+            ? [
+                ['Onboarding', SlidersHorizontal],
+                ['Expressions', Plus],
+              ]
+            : []),
           ['Invites', Link2, invites.length],
           ['Bans', Ban, bans.length],
           ['Audit log', ScrollText],
@@ -127,6 +139,7 @@ export function NetworkSettings({
   const page = sections.some(([t]) => t === tab) ? tab : 'Overview'
   const change = (t) => {
     show(t)
+    saved('')
     search('')
     setFilter('')
     edit(null)
@@ -148,7 +161,13 @@ export function NetworkSettings({
       setBusy(false)
     }
   }
-  const send = (op, args = {}, done) => run(() => request(op, args), done)
+  const send = (op, args = {}, done) =>
+    run(async () => {
+      saved('')
+      await request(op, args)
+      if (['community', 'expression', 'flair'].includes(op))
+        saved(op === 'expression' ? 'Library updated' : 'Changes saved')
+    }, done)
   const confirmAction = (label, body, fn) => ask({ label, body, fn })
   const match = (text) => text.toLowerCase().includes(q.trim().toLowerCase())
   const roleName = (p) => {
@@ -336,6 +355,11 @@ export function NetworkSettings({
       </div>
       <section className="nsContent" key={page}>
         {error && <div role="alert">{error}</div>}
+        {result && (
+          <div role="status" className="nsSuccess">
+            {result}
+          </div>
+        )}
         {confirm ? (
           <div className="nsStack nsConfirm">
             <h3>{confirm.label}</h3>
@@ -352,6 +376,21 @@ export function NetworkSettings({
         ) : (
           <>
             {!ready && <p>Connect to the primary host to make changes.</p>}
+            {page === 'Live map' && <Health net={net} m={m} me={me} />}
+            {page === 'Onboarding' && (
+              <Setup me={me} m={m} save={send} disabled={!ready || busy} />
+            )}
+            {page === 'Expressions' && (
+              <Library m={m} save={send} disabled={!ready || busy} />
+            )}
+            {page === 'My profile' && (
+              <NetworkProfile
+                m={m}
+                me={me}
+                save={send}
+                disabled={!ready || busy}
+              />
+            )}
             {page === 'Overview' && (
               <>
                 <div className="nsBanner">

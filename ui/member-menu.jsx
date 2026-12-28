@@ -80,6 +80,7 @@ export function MemberMenu({
   owner,
   admin,
   connected,
+  directFriends,
   standby,
   social,
   profile,
@@ -261,6 +262,18 @@ export function MemberMenu({
                   )}
                 </>
               ))}
+            {!self &&
+              connected &&
+              !standby &&
+              directFriends &&
+              (!friend ||
+                (!friend.accepted &&
+                  friend.to === me &&
+                  (friend.offer || friend.offerBy))) && (
+                <p>
+                  Direct DMs can share your IP address with accepted friends.
+                </p>
+              )}
             {canModerate && (
               <>
                 <hr />

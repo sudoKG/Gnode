@@ -85,8 +85,16 @@ public final class Main extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if(!visible || !(ROOT+"index.html").equals(web.getUrl()) || photoChoice!=null)return false;
+                boolean audio=false, gif=false;
+                for(String type:params.getAcceptTypes()){
+                    if(type.startsWith("audio/"))audio=true;
+                    if(type.contains("image/gif"))gif=true;
+                }
+                String[] allowed=audio ? new String[]{"audio/mpeg","audio/wav","audio/x-wav","audio/ogg","audio/webm"}
+                    : gif ? new String[]{"image/jpeg","image/png","image/webp","image/gif"}
+                    : new String[]{"image/jpeg","image/png","image/webp"};
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});
+                    .setType(audio ? "audio/*" : "image/*").putExtra(Intent.EXTRA_MIME_TYPES,allowed);
                 photoChoice=callback;
                 try { startActivityForResult(pick,12); }
                 catch(ActivityNotFoundException e){photoChoice=null;callback.onReceiveValue(null);}

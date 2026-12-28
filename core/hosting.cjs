@@ -68,6 +68,7 @@ function snapshot(h) {
     name,
     photo: h.m.photo || '',
     roles,
+    ...(h.m.community && { community: h.m.community }),
     groupMentions: true,
     mode: sharing.mode,
     admission: admission.policy(h),
@@ -78,6 +79,8 @@ function snapshot(h) {
         user,
         {
           name: p.name,
+          ...(p.flair && { flair: p.flair }),
+          ...(p.acceptedGuide && { acceptedGuide: p.acceptedGuide }),
           role: p.role,
           ...(p.extraRoles?.length && { extraRoles: p.extraRoles }),
           until: p.until || 0,

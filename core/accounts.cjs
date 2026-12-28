@@ -94,8 +94,29 @@ function bundle(identity, networks, hosts, clients, db) {
     profile: profile(identity.profile),
     revision: identity.revision || 0,
     ...(db?.get('communityLeft') ? { communityLeft: true } : {}),
+    ...contacts(db?.get('friendLinks'), id(identity.seed)),
     routes,
   }
+}
+// Only the device-link channel and encrypted account files carry these
+// capabilities. Do not include them in profiles or renderer snapshots.
+function contacts(list, me) {
+  if (!list?.length) return {}
+  check(Array.isArray(list) && list.length <= 100)
+  const friends = list.map(({ user, network, secret, tag, profile: p }) => {
+    check(
+      isKey(user) &&
+        user !== me &&
+        isKey(network) &&
+        isKey(secret) &&
+        typeof tag === 'string' &&
+        /^[\w-]{24}$/.test(tag),
+      'Invalid friend connection',
+    )
+    return { user, network, secret, tag, profile: profile({ name: p.name }) }
+  })
+  check(new Set(friends.map((f) => f.tag)).size === friends.length)
+  return { friends }
 }
 function validate(data) {
   check(
@@ -118,12 +139,13 @@ function validate(data) {
     seed: data.seed,
     profile: profile(data.profile),
     revision: data.revision,
+    ...contacts(data.friends, id(data.seed)),
     ...(data.communityLeft === true ? { communityLeft: true } : {}),
     routes,
   }
 }
 function install(root, data, mobile, allowInternet) {
-  const { routes, seed, profile, revision } = validate(data)
+  const { routes, seed, profile, revision, friends } = validate(data)
   const identity = { seed, profile, revision }
   const key = id(identity.seed)
   const known = list(root)
@@ -161,6 +183,18 @@ function install(root, data, mobile, allowInternet) {
         fps: '30',
         width: '1920',
       })
+  }
+  if (friends) {
+    const existing = db.get('friendLinks') || [],
+      revoked = new Set(db.get('friendRevoked') || [])
+    for (const f of friends)
+      if (
+        !revoked.has(f.tag) &&
+        !existing.some((x) => x.user === f.user || x.tag === f.tag) &&
+        existing.length < 100
+      )
+        existing.push(f)
+    db.set('friendLinks', existing)
   }
   db.set(slot, current)
   if (!exists || (db.get('identity').revision || 0) < identity.revision)

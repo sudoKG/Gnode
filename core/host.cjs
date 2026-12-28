@@ -1,3 +1,4 @@
+const community = require('./community.cjs')
 const net = require('node:net')
 const { activeInvite } = require('./invites.cjs')
 const shortLinks = require('./short-links.cjs')
@@ -515,7 +516,11 @@ class Host {
         this.send(s, { item })
     }
     if (rebuild) this.historyIndex = rebuild
-    this.send(s, { ready: true, mediaReady: true })
+    this.send(s, {
+      ready: true,
+      mediaReady: true,
+      reads: this.db.get('readState:' + this.key + ':' + user) || null,
+    })
   }
   allowed(user, room) {
     try {
@@ -544,6 +549,7 @@ class Host {
             : 'offline',
         voice,
       }
+      if (u !== user) delete people[u].acceptedGuide
       delete people[u].historyBefore
       if (u !== user) delete people[u].stamp
     }
@@ -571,6 +577,7 @@ class Host {
           .map((c) => c.user),
       },
       roles: this.m.roles,
+      community: this.m.community || {},
       groupMentions: true,
       history: !!members[user]?.historyBefore && user !== owner,
       members: people,
@@ -628,6 +635,8 @@ class Host {
         op.length <= 16 &&
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
+    if (op === 'readState')
+      return require('./unread.cjs').store(this, s, r.record)
     if (op === 'acceptJoin') return this.acceptJoin(s, r)
     if (op === 'post') return this.post(s, r.event)
     if (op === 'history') return history.request(this, s, r)
@@ -646,13 +655,30 @@ class Host {
       const item = list.find(
         (x) => (x.from === u && x.to === v) || (x.from === v && x.to === u),
       )
-      if (r.action === 'remove') m.social = list.filter((x) => x !== item)
-      else if (r.action === 'accept') {
-        check(item?.to === u, 'No incoming request')
+      if (r.action === 'remove') {
+        m.social = list.filter((x) => x !== item)
+        if (item?.offer)
+          for (const peer of this.clients)
+            if (peer.user === u || peer.user === v)
+              this.send(peer, { unfriend: item.offer.data.uid })
+      } else if (r.action === 'link') {
+        check(
+          item?.accepted && (r.offer || r.answer),
+          'Accept the friend request first',
+        )
+        require('./friendship.cjs').attach(this.key, item, u, v, r)
+      } else if (r.action === 'accept') {
+        check(
+          item?.to === u && !item.accepted && !r.offer,
+          'No incoming request',
+        )
+        require('./friendship.cjs').attach(this.key, item, u, v, r)
         item.accepted = true
       } else {
         check(!item && list.length < 500, 'Request already sent or list full')
-        list.push({ from: u, to: v, note: field(r.note || '', 120) })
+        const next = { from: u, to: v, note: field(r.note || '', 120) }
+        require('./friendship.cjs').attach(this.key, next, u, v, r)
+        list.push(next)
       }
       this.save()
       this.broadcast()
@@ -665,7 +691,21 @@ class Host {
           send(c, { typing: u, room: r.room })
       return
     }
+    if (op === 'guide' || op === 'flair') {
+      if (op === 'guide') {
+        community.accept(m, u, r)
+        if (r.interests?.length) {
+          this.rotate()
+          this.log(u, 'Joined interest roles', u)
+        }
+      } else community.flair(m, u, r)
+      this.proof = null
+      this.save()
+      this.broadcast()
+      return
+    }
     if (op === 'voice') {
+      community.requireRules(m, u, r.room)
       if (r.room) {
         check(
           ![...this.clients].some((c) => c !== s && c.user === u && c.voice),
@@ -758,7 +798,9 @@ class Host {
       }
       for (const c of m.channels) if (c.allow === r.id) c.allow = ''
       delete m.roles[r.id]
-    } else if (op === 'networkPhoto') {
+    } else if (op === 'community') community.settings(m, r, u)
+    else if (op === 'expression') community.expression(m, r)
+    else if (op === 'networkPhoto') {
       const photo = networkPhoto(r.photo)
       const name = r.name === undefined ? m.name : field(r.name, 48, true)
       if (r.welcomeRoom !== undefined && r.welcomeRoom !== m.welcomeRoom) {
@@ -881,6 +923,21 @@ class Host {
       if (!ids.has(m.welcomeRoom)) m.welcomeRoom = ''
       m.welcomes = m.welcomes?.filter((x) => ids.has(x.room))
     }
+    if (
+      m.community?.start &&
+      !m.channels.some(
+        (x) =>
+          x.id === m.community.start &&
+          !x.private &&
+          !x.allow &&
+          x.type !== 'voice',
+      )
+    )
+      m.community.start = ''
+    if (m.community?.interests?.length)
+      m.community.interests = m.community.interests.filter((id) =>
+        require('./roles.cjs').interestRole(m, id),
+      )
     if (!['invite', 'revoke'].includes(op)) this.rotate()
     this.log(
       u,
@@ -962,6 +1019,8 @@ class Host {
           Date.now() - this.last.get(k) >= channel.slow * 1000,
         'Slow mode is active',
       )
+      community.requireRules(m, u, d.room)
+      community.rate(this, u, d.room)
       this.last.set(k, Date.now())
     } else {
       check(

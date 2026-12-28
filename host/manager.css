@@ -1,0 +1,159 @@
+:root {
+  font: 16px/1.5 system-ui;
+  color-scheme: dark;
+  color: #f4f6fc;
+  background: #0c0f16;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 12% 0, #14344766, transparent 52%);
+}
+header,
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 24px;
+}
+header,
+.heading,
+.actions,
+.counts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  border-bottom: 1px solid #ffffff17;
+  color: #acb8cb;
+}
+header span {
+  margin-left: auto;
+  font-size: 13px;
+}
+strong {
+  font-size: 23px;
+  letter-spacing: -1px;
+  color: white;
+}
+i,
+.running,
+.heading small {
+  color: #5be8e1;
+  font-style: normal;
+}
+.heading {
+  justify-content: space-between;
+  margin: 40px 0;
+}
+h1 {
+  font-size: clamp(34px, 5vw, 54px);
+  letter-spacing: -0.055em;
+  margin: 0;
+}
+h2 {
+  letter-spacing: -0.04em;
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+small {
+  font-weight: 730;
+  letter-spacing: 0.13em;
+  font-size: 11px;
+  color: #a1b1c2;
+}
+p,
+footer {
+  color: #a6b4c8;
+  margin: 6px 0;
+}
+footer {
+  font-size: 14px;
+  margin-top: 32px;
+}
+section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
+  gap: 16px;
+}
+article,
+dialog {
+  background: #171d29;
+  border: 1px solid #ffffff17;
+  border-radius: 20px;
+  padding: 26px;
+}
+dialog {
+  width: min(94%, 460px);
+}
+dialog::backdrop {
+  background: #050810ba;
+}
+.actions,
+.counts {
+  margin-top: 23px;
+  gap: 9px;
+}
+.counts {
+  background: #0f141e;
+  padding: 16px;
+  border-radius: 13px;
+  justify-content: space-around;
+}
+.counts span {
+  font-size: 13px;
+  color: #9bacc2;
+}
+b {
+  display: block;
+  font-size: 24px;
+}
+button,
+input,
+textarea {
+  border-radius: 10px;
+  padding: 11px 16px;
+  border: 1px solid #ffffff12;
+  background: #2b3446;
+  color: #edf2fa;
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 14px;
+}
+button:hover {
+  filter: brightness(1.18);
+}
+.primary {
+  background: #58d8fa;
+  color: #05121d;
+}
+input:not([type='checkbox']),
+textarea {
+  width: 100%;
+  display: block;
+  background: #0d131c;
+  margin: 6px 0;
+}
+input {
+  accent-color: #63defa;
+}
+label {
+  display: block;
+  margin-top: 16px;
+}
+#error,
+.error {
+  color: #ff99a1;
+}
+.empty {
+  padding: 48px;
+  text-align: center;
+  color: #a4b8ce;
+}

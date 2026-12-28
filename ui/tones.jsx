@@ -23,7 +23,7 @@ export async function playVoiceCue(kind, output, self) {
     // A missing device or blocked autoplay must not interrupt a call.
   }
 }
-const clips = { bubble, orbit, sprout, pixel, prism }
+export const clips = { bubble, orbit, sprout, pixel, prism }
 let player,
   last = 0
 export function playTone(name, preview = false) {

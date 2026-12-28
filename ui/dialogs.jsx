@@ -6,6 +6,7 @@ import { Recovery } from './recovery'
 import { Devices } from './devices'
 import { PhotoPicker } from './photo'
 import { Directory } from './directory'
+import { Banner } from './community'
 import { NetworkSettings } from './network-settings'
 import { MemberRoles, roleColor } from './roles'
 import { HostingGuide, NewConversation } from './direct'
@@ -67,6 +68,7 @@ export function Dialogs({
       : type === 'settings'
         ? {
             checkUpdates: true,
+            directFriends: true,
             ...prefs,
             ...s.profile,
             voiceSounds: prefs.voiceSounds !== false,
@@ -617,6 +619,12 @@ export function Dialogs({
                 </p>
                 {v.internet !== false && (
                   <>
+                    {check('directFriends', 'Allow independent friend DMs')}
+                    <p>
+                      Friends can connect over HyperDHT after leaving a shared
+                      Network. A direct connection can reveal your IP address to
+                      friends and discovery peers.
+                    </p>
                     {check(
                       'webMembers',
                       'Allow web members on Internet Networks I host',
@@ -1038,6 +1046,7 @@ export function Dialogs({
             </p>
           </div>
         </div>
+        <Banner flair={p.flair} />
         <p>{p.bio}</p>
         <div className="key">
           <code>{data}</code>
@@ -1086,6 +1095,12 @@ export function Dialogs({
                 </>
               ) : (
                 <>
+                  {!window.gnode.member && prefs.directFriends !== false && (
+                    <small>
+                      Once accepted, updated apps can connect directly. Friends
+                      may see your IP address.
+                    </small>
+                  )}
                   {input('note', 'Friend request note', {
                     maxLength: 120,
                     placeholder: 'Optional',

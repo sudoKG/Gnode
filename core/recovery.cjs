@@ -46,6 +46,7 @@ function snapshot(db, mobile, { history, hosting }) {
     profile: identity.profile,
     revision: identity.revision || 0,
     communityLeft: !!db.get('communityLeft'),
+    friends: db.get('friendLinks'),
     routes: [],
   }
   for (const n of networks) {
@@ -54,7 +55,12 @@ function snapshot(db, mobile, { history, hosting }) {
       local = n.options || route.local
     const meta = db.get('client:' + key)
     if (!meta && !local && (route.code || route.publicJoin)) continue
-    const record = { key, meta, rows: history ? events('client:' + key) : [] }
+    const record = {
+      key,
+      meta,
+      reads: db.get('reads:' + key),
+      rows: history ? events('client:' + key) : [],
+    }
     const info = local
       ? {
           key,
@@ -88,6 +94,11 @@ function snapshot(db, mobile, { history, hosting }) {
     date: Date.now(),
     account: accounts.validate(account),
     records,
+    direct: (account.friends || []).map((f) => ({
+      tag: f.tag,
+      reads: db.get('reads:friend:' + f.tag),
+      rows: history ? events('client:friend:' + f.tag) : [],
+    })),
     prefs: settings(db.get(mobile ? 'mobilePrefs' : 'prefs')),
   }
 }
@@ -151,6 +162,27 @@ function validate(data) {
       }
     }
   }
+  const direct = data.direct || []
+  check(
+    Array.isArray(direct) && direct.length === (account.friends?.length || 0),
+  )
+  for (const [i, record] of direct.entries()) {
+    const f = account.friends[i]
+    check(record.tag === f.tag && Array.isArray(record.rows))
+    for (const { item } of record.rows) {
+      const { data: d, sig } = item.event
+      check(
+        d.network === 'friend:' + f.tag &&
+          d.room === require('./friendship.cjs').roomFor(me, f.user) &&
+          [me, f.user].includes(d.author) &&
+          /^[\w-]{24}$/.test(d.uid) &&
+          verify(d.author, d, sig) &&
+          d.boxes?.[me],
+        'Invalid friend history',
+      )
+      if (d.kind === 'message') count++
+    }
+  }
   return { account, me, hosts, count }
 }
 
@@ -180,6 +212,7 @@ function install(
     const { key, meta, host, rows } = data.records[i]
     const route = { ...entry, internet: !!(internet && entry.internet) }
     if (meta) set('client:' + key, meta)
+    if (data.records[i].reads) set('reads:' + key, data.records[i].reads)
     for (const row of rows)
       events.push([
         prefix + 'client:' + key,
@@ -212,6 +245,17 @@ function install(
           : route
         : { route, internet: route.internet, ...(options ? { options } : {}) },
     )
+  }
+  if (account.friends) set('friendLinks', account.friends)
+  for (const record of data.direct || []) {
+    const key = 'friend:' + record.tag
+    if (record.reads) set('reads:' + key, record.reads)
+    for (const { item } of record.rows)
+      events.push([
+        prefix + 'client:' + key,
+        item.event.data.uid,
+        { item, via: 'friend' },
+      ])
   }
   set(mobile ? 'routes' : 'networks', networks)
   const prefs = settings(data.prefs)

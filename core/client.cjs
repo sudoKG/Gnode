@@ -53,12 +53,20 @@ function cleanMentions(text, mentions, boxes, rights, delivery) {
       start < cursor ||
       end > text.length ||
       end - start < 2 ||
-      end - start > 33 ||
-      text[start] !== '@' ||
+      end - start > (kind === 'channel' ? 41 : 33) ||
+      text[start] !==
+        (kind === 'channel'
+          ? '#'
+          : kind === 'emoji' || kind === 'sticker'
+            ? ':'
+            : '@') ||
       /[\r\n]/.test(text.slice(start, end))
     )
       continue
-    if (kind === undefined) {
+    if (['channel', 'emoji', 'sticker'].includes(kind)) {
+      if (!/^[\w-]{24}$/.test(id)) continue
+      result.push({ kind, id, start, end })
+    } else if (kind === undefined) {
       if (id.length !== 43 || !Object.hasOwn(boxes, id)) continue
       result.push({ id, start, end })
     } else {
@@ -130,8 +138,11 @@ class Client extends EventEmitter {
     this.directRooms = new Map()
     this.calls = new Map()
     this.attempt = 0
+    this.reads = new (require('./unread.cjs').Reads)(this)
     for (const { item, via, delivery } of db.rows(this.scope))
-      this.apply(item, via, delivery)
+      if (!route.archiveRoom || item.event.data.room === route.archiveRoom)
+        this.apply(item, via, delivery)
+    if (!route.archiveRoom) this.reads.restored()
     this.after = Math.max(this.after, db.get('primaryCursor:' + this.key) || 0)
   }
   update(status, error = '') {
@@ -263,6 +274,7 @@ class Client extends EventEmitter {
           return
         }
         if (host && r.live) {
+          require('./community.cjs').validate(r.proof?.data?.community)
           this.pool.delegated(host, r.proof, r.live, r.joins)
           this.media.prune()
           verified = true
@@ -272,7 +284,9 @@ class Client extends EventEmitter {
             r.state.key === this.key && verify(this.key, r.state, r.sig),
             'Network signature mismatch',
           )
+          require('./community.cjs').validate(r.state.community)
           this.pool.primary(r.state, r.proof)
+          this.friends?.observe(this, r.state)
           const p = r.state.members[this.me]
           if (!p?.voice) this.activeVoice = null
           if (
@@ -313,8 +327,13 @@ class Client extends EventEmitter {
             delete this.route.publicJoin
             this.emit('joinedPublic')
           }
+          this.reads.connected(host ? undefined : r.reads)
           this.pool.connected(host, target)
           this.flush()
+        } else if (!host && r.unfriend) {
+          this.friends?.revokeTag(r.unfriend, this.key)
+        } else if (!host && Object.hasOwn(r, 'reads')) {
+          this.reads.receive(r.reads)
         } else if (r.item) {
           const item = r.item
           check(Number.isSafeInteger(item.seq) && item.seq > 0)
@@ -406,6 +425,7 @@ class Client extends EventEmitter {
         }
         recent.remember(m, item, body)
         this.messages.set(d.uid, m)
+        this.reads.add(m, via ? 0 : item.seq)
         if (d.room.startsWith('dm:')) {
           let thread = this.directRooms.get(d.room)
           if (!thread) {
@@ -440,6 +460,7 @@ class Client extends EventEmitter {
                 this.meta.members[d.author]?.role === 'admin')))
         ) {
           this.messages.delete(msg.id)
+          this.reads.pending.delete(msg.id)
           const thread = this.directRooms.get(msg.room)
           if (thread) {
             thread.messages.delete(msg.id)
@@ -501,6 +522,7 @@ class Client extends EventEmitter {
     return recent.page(this, room, older)
   }
   request(op, args = {}) {
+    if (op === 'friend' && this.friends) args = this.friends.prepare(this, args)
     if (op === 'voice' && !args.room) this.media.prune(true)
     return new Promise((resolve, reject) => {
       check(this.status === 'Connected', 'Network is offline')
@@ -533,6 +555,20 @@ class Client extends EventEmitter {
       const rights = mentionGrants(this.meta, this.me)
       const mentions = body.mentions.filter((tag) => {
         if (!tag?.kind) return users.includes(tag?.id)
+        if (tag.kind === 'channel')
+          return (
+            !room.startsWith('dm:') &&
+            this.meta.channels.some(
+              (x) => x.id === tag.id && x.type !== 'voice',
+            )
+          )
+        if (tag.kind === 'emoji' || tag.kind === 'sticker')
+          return (
+            !room.startsWith('dm:') &&
+            this.meta.community?.assets?.some(
+              (x) => x.id === tag.id && x.kind === tag.kind,
+            )
+          )
         check(
           !room.startsWith('dm:') &&
             this.meta.groupMentions &&
@@ -618,6 +654,7 @@ class Client extends EventEmitter {
   async stop() {
     this.media.prune(true)
     this.closed = true
+    clearTimeout(this.reads.timer)
     clearTimeout(this.timer)
     this.s?.destroy()
     this.update('Offline')

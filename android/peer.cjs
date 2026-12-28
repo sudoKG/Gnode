@@ -60,7 +60,20 @@ class Peer {
     this.lastDM = db.get('lastDM')
     this.lastChannels = db.get('lastChannels') || {}
     this.limit = 80
-    this.unread = {}
+    this.openFriends()
+  }
+  openFriends() {
+    this.friends =
+      this.identity &&
+      new (require('../core/friends.cjs'))(
+        this.db,
+        this.identity,
+        (c) => this.watch(c),
+        { ...this.prefs, isolated: !this.autoCommunity },
+      )
+  }
+  allChats() {
+    return this.friends?.all(this.clients) || this.clients
   }
   async start() {
     this.addCommunity()
@@ -80,6 +93,7 @@ class Peer {
   removeMembership(c) {
     if (this.clients.get(c.key) !== c || c.route.local) return
     if (c.key === directory.COMMUNITY) this.db.set('communityLeft', true)
+    this.friends?.leaving(c)
     this.clients.delete(c.key)
     this.routes = this.routes.filter((x) => x.key !== c.key)
     this.db.set('routes', this.routes)
@@ -112,6 +126,7 @@ class Peer {
       mode: 'standard',
       internet: !!route.publicDht && route.internet === true,
     })
+    c.friends = this.friends
     this.clients.set(c.key, c)
     directory.attach(c, this.clients)
     c.on('joinedPublic', () => {
@@ -128,6 +143,10 @@ class Peer {
         this.update()
       }
     })
+    this.watch(c)
+    if (!route.local || this.hosts.has(c.key)) c.start()
+  }
+  watch(c) {
     c.on('message', (msg) => {
       if (
         msg.author !== c.me &&
@@ -162,26 +181,18 @@ class Peer {
           })
         }
       }
-      if (
-        msg.author !== c.me &&
-        msg.room.startsWith('dm:') &&
-        msg.room !== this.selected.room
-      )
-        this.unread[msg.room] = (this.unread[msg.room] || 0) + 1
     })
     c.on('change', () => this.update())
     c.on('signal', (data) => this.send({ signal: { key: c.key, data } }))
     c.on('warning', (message) => this.send({ notice: String(message) }))
-    if (!route.local || this.hosts.has(route.key)) c.start()
   }
   update() {
     if (!this.timer) this.timer = setTimeout(() => this.emit(), 65)
   }
   select(key, room) {
-    check(this.clients.has(key), 'Unknown Network')
+    check(this.allChats().has(key), 'Unknown Network')
     this.selected = { key, room }
-    if (direct.participants(room, this.clients.get(key).me)) {
-      delete this.unread[room]
+    if (direct.participants(room, this.allChats().get(key).me)) {
       this.lastDM = { key, room }
       this.db.set('lastDM', this.lastDM)
     }
@@ -192,8 +203,17 @@ class Peer {
     this.web.prune()
     clearTimeout(this.timer)
     this.timer = null
-    const { key, room } = this.selected
-    const c = this.clients.get(key) || this.clients.values().next().value
+    const chats = this.allChats()
+    const { key, room } =
+      !this.clients.size &&
+      !chats.has(this.selected.key) &&
+      this.friends?.channels.size
+        ? [...this.friends.channels.values()][0]
+        : this.selected
+    const c =
+      chats.get(key) ||
+      [...chats.values()].find((x) => x.room === room && room) ||
+      this.clients.values().next().value
     const state = {
       name: this.identity?.profile.name,
       profile: this.identity?.profile,
@@ -202,8 +222,8 @@ class Peer {
       accounts: this.accountChoices,
       linking: this.linking.state,
       lastDM: this.lastDM,
-      inbox: direct.inbox(this.clients),
-      unread: { ...this.unread },
+      inbox: direct.inbox(chats, this.prefs.blocked),
+      unread: require('../core/unread.cjs').counts(chats, this.prefs.blocked),
       networks: [...this.clients.values()].map((x) => ({
         key: x.key,
         name:
@@ -233,6 +253,7 @@ class Peer {
         key: call.key,
         status: call.status,
         meta: {
+          community: call.meta?.community,
           channels: call.meta?.channels.filter((x) => x.type === 'voice') || [],
           members: Object.fromEntries(
             Object.entries(call.meta?.members || {}).map(
@@ -256,7 +277,7 @@ class Peer {
         this.db.set('lastChannels', this.lastChannels)
       }
       const rows = dm
-        ? direct.history(this.clients, room)
+        ? direct.history(chats, room)
         : [
             ...c.timeline(active),
             ...c
@@ -277,6 +298,8 @@ class Peer {
         avatar: u.avatar,
         pronouns: u.pronouns,
         bio: u.bio,
+        flair: u.flair,
+        acceptedGuide: u.acceptedGuide,
         status: u.status,
         presence: u.presence,
         online: u.presence !== 'offline',
@@ -288,11 +311,13 @@ class Peer {
       Object.assign(state, {
         key: c.key,
         network: m?.name,
+        independent: !!c.route.independent,
         listed: !!m?.listed,
         sharing: p,
         publicDhtEnabled: !!m?.internet,
         community: c.key === directory.COMMUNITY,
         roles: m?.roles || {},
+        guide: m?.community,
         groupMentions: m?.groupMentions,
         allChannels: m?.channels || [],
         welcomeRoom: m?.welcomeRoom,
@@ -301,7 +326,9 @@ class Peer {
             ? { audit: m.audit, bans: m.bans, invites: m.invites }
             : undefined,
         ownerId: m?.owner,
-        social: m?.social?.map(({ from, to, accepted }) => ({
+        social: m?.social?.map(({ from, to, accepted, offer, answer }) => ({
+          offerBy: offer?.data.author,
+          linked: !!answer,
           from,
           to,
           accepted,
@@ -330,6 +357,7 @@ class Peer {
         voiceChannels: m?.channels.filter((x) => x.type === 'voice') || [],
         people,
         anchor,
+        readEdge: require('../core/unread.cjs').edge(chats, c.key, active),
         more: rows.length > this.limit,
         earlier:
           !dm && active && rows.length <= this.limit
@@ -340,6 +368,7 @@ class Peer {
           join: x.join,
           source: x.source,
           sourceName: x.sourceName,
+          archived: x.archived,
           roleColor: x.roleColor,
           author: x.author,
           time: x.time,
@@ -386,6 +415,7 @@ class Peer {
     user,
     role,
     roles,
+    last,
     previousRoles,
     color,
     post,
@@ -404,7 +434,22 @@ class Peer {
     uses = 1,
     manual = false,
   }) {
-    const c = this.clients.get(key)
+    const c = this.clients.get(key) || this.friends?.channels.get(key)
+    if (
+      c?.route.independent &&
+      [
+        'manage',
+        'voice',
+        'signal',
+        'media',
+        'reach',
+        'primary',
+        'volunteer',
+        'invite',
+        'leave',
+      ].includes(op)
+    )
+      throw Error('Choose a Network first.')
     if (op === 'browserMember') return this.web.run(args)
     if (op === 'recovery') return this.recovery.run(args)
     if (op === 'device') {
@@ -429,6 +474,7 @@ class Peer {
       this.web.clear()
       accounts.select(this.vault, next)
       this.linking.cancel()
+      await this.friends?.stop()
       await Promise.all(
         [...this.clients.values(), ...this.hosts.values()].map((x) => x.stop()),
       )
@@ -458,6 +504,7 @@ class Peer {
       this.identity = { seed: newSeed(), profile: profile({ name }) }
       if (community === false) this.db.set('communityLeft', true)
       this.db.set('identity', this.identity)
+      this.openFriends()
       const route = this.addCommunity()
       if (route) await this.connect(route)
     } else {
@@ -475,6 +522,19 @@ class Peer {
         const token = require('node:crypto').randomUUID()
         this.gifDraft = { token, file: result }
         return { ...result, token }
+      }
+      if (op === 'markRead') {
+        if (
+          require('../core/unread.cjs').mark(
+            this.allChats(),
+            account,
+            key,
+            room,
+            last,
+          )
+        )
+          this.emit()
+        return
       }
       if (op === 'reading') {
         if (c && account === c.me)
@@ -589,10 +649,12 @@ class Peer {
           ]),
           checkUpdates: settings.checkUpdates !== false,
           discovery: settings.discovery !== false,
+          directFriends: settings.directFriends !== false,
           webMembers: settings.webMembers === true,
         }
         this.db.set('mobilePrefs', prefs)
         this.prefs = prefs
+        this.friends?.configure({ ...prefs, isolated: !this.autoCommunity })
         const route = this.addCommunity()
         if (route) await this.connect(route)
         return this.emit()
@@ -655,7 +717,10 @@ class Peer {
         check(c, 'Select a Network')
         if (op === 'readImage' || op === 'readAudio') {
           const message =
-            c.messages.get(uid) || c.outbox().find((item) => item.id === uid)
+            c.messages.get(uid) ||
+            c.outbox().find((item) => item.id === uid) ||
+            (c.archived &&
+              [...c.archived(this.allChats())].find((m) => m.id === uid))
           const url = message?.file?.url
           if (message?.room !== room) return null
           if (op === 'readAudio')
@@ -670,10 +735,14 @@ class Peer {
           check(
             c.meta &&
               !c.meta.standby &&
-              ['add', 'accept', 'remove'].includes(action),
+              ['add', 'accept', 'remove', 'link'].includes(action),
             'Friend requests unavailable',
           )
           await c.request('friend', { user, action })
+          return this.emit()
+        }
+        if (op === 'guide' || op === 'flair') {
+          await c.request(op, args)
           return this.emit()
         }
         if (op === 'manage') {
@@ -686,6 +755,8 @@ class Peer {
               'hosting',
               'listing',
               'networkPhoto',
+              'community',
+              'expression',
               'rename',
               'customRole',
               'updateRole',
@@ -822,7 +893,7 @@ class Peer {
             check(
               c.messages.get(reply)?.room === room ||
                 (room.startsWith('dm:') &&
-                  [...this.clients.values()].some(
+                  [...this.allChats().values()].some(
                     (client) => client.messages.get(reply)?.room === room,
                   )),
               'Original message unavailable',

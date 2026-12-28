@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import VoiceCues from '../core/voice-cues.cjs'
-import { playVoiceCue } from './tones'
+import { clips, playVoiceCue } from './tones'
 import {
   Mic,
   MicOff,
@@ -14,6 +14,7 @@ import {
   Maximize,
   PictureInPicture2,
   Radio,
+  AudioLines,
 } from 'lucide-react'
 import {
   api as desktopApi,
@@ -25,7 +26,18 @@ import {
   safe,
   Avatar,
 } from './shared'
-function Tile({ stream, name, user, video, quiet, self, output, mobile }) {
+function Tile({
+  level,
+  changeLevel,
+  stream,
+  name,
+  user,
+  video,
+  quiet,
+  self,
+  output,
+  mobile,
+}) {
   const ref = useRef(),
     [playing, setPlaying] = useState(false),
     [talk, setTalk] = useState(false)
@@ -49,6 +61,9 @@ function Tile({ stream, name, user, video, quiet, self, output, mobile }) {
       context.close()
     }
   }, [stream, output])
+  useEffect(() => {
+    ref.current.volume = level ?? 1
+  }, [level])
   return (
     <div className={'tile ' + (talk ? 'talk' : '')}>
       <video
@@ -69,9 +84,9 @@ function Tile({ stream, name, user, video, quiet, self, output, mobile }) {
             min="0"
             max="1"
             step=".05"
-            defaultValue="1"
+            value={level ?? 1}
             aria-label={'Volume for ' + name}
-            onChange={(e) => (ref.current.volume = +e.target.value)}
+            onChange={(e) => changeLevel(+e.target.value)}
           />
         )}
         {video && !mobile && (
@@ -97,13 +112,56 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
   const { api, on } = mobile || { api: desktopApi, on: desktopOn }
   const { key, room } = call,
     people = net?.meta?.members || {}
+  const [deaf, D] = useState(false)
+  const [board, showBoard] = useState(false),
+    [volume, adjust] = useState({}),
+    [sounds, enable] = useState(true),
+    [suppression, suppress] = useState(null)
+  const sound = useRef(),
+    cooldown = useRef(new Map()).current
+  const library = [
+    ...Object.entries(clips).map(([id, src]) => ({ id, name: id, src })),
+    ...(room.startsWith('dm:')
+      ? []
+      : (net?.meta?.community?.assets || []).filter(
+          (x) => x.kind === 'sound' && /^data:audio\//.test(x.src),
+        )),
+  ]
+  const level = (u) => volume[u] ?? 1
+  const setLevel = (u) => (v) => adjust((old) => ({ ...old, [u]: v }))
+  function play(from, id) {
+    const clip = library.find((x) => x.id === id)
+    const now = Date.now()
+    if (
+      !clip ||
+      deaf ||
+      !sounds ||
+      !level(from) ||
+      now - (cooldown.get(from) || 0) < 2500
+    )
+      return
+    cooldown.set(from, now)
+    sound.current?.pause()
+    const audio = (sound.current = new Audio(
+      clip.src.replace(/^data:audio\/wave;/, 'data:audio/wav;'),
+    ))
+    audio.volume = 0.55 * level(from)
+    if (prefs.output && audio.setSinkId)
+      audio.setSinkId(prefs.output).catch(() => {})
+    audio.play().catch(() => {})
+    setTimeout(() => audio.pause(), 4500)
+    return true
+  }
+  useEffect(() => {
+    if (deaf || !sounds) sound.current?.pause()
+    return () => sound.current?.pause()
+  }, [deaf, sounds])
   const pcs = useRef(new Map()).current
   const tracks = useRef({}).current
   const [local, setLocal] = useState({}),
     [remotes, change] = useState([]),
     [ready, start] = useState(false),
     [mute, M] = useState(false),
-    [deaf, D] = useState(false),
     [pick, P] = useState(null),
     [audio, A] = useState(false)
   const [cues] = useState(() => new VoiceCues(playVoiceCue))
@@ -388,6 +446,11 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
         )
           return
         safe(async () => {
+          if (v?.board) {
+            if (people[from].voice === room && typeof v.board === 'string')
+              play(from, v.board)
+            return
+          }
           const p = make(from)
           if (v.state) {
             p.state = v.state
@@ -419,7 +482,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
           }
         })()
       }),
-    [net, ready],
+    [net, ready, sounds, deaf, volume],
   )
   useEffect(() => {
     const mic = tracks.mic?.getAudioTracks()[0]
@@ -513,6 +576,8 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
           <Tile
             mobile={mobile}
             key={p.user}
+            level={level(p.user)}
+            changeLevel={setLevel(p.user)}
             stream={p.cam}
             quiet={deaf}
             output={prefs.output}
@@ -527,6 +592,8 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
             <Tile
               mobile={mobile}
               key={p.user + 'screen'}
+              level={level(p.user)}
+              changeLevel={setLevel(p.user)}
               stream={p.screen}
               video
               quiet={deaf}
@@ -536,6 +603,65 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
           ),
         ])}
       </div>
+      {board && (
+        <div className="boardTools">
+          <div className="boardButtons">
+            <b>Soundboard</b>
+            <button aria-pressed={sounds} onClick={() => enable(!sounds)}>
+              {sounds ? 'Mute sounds' : 'Enable sounds'}
+            </button>
+            {library.map((x) => (
+              <button
+                key={x.id}
+                disabled={!ready || mute || deaf || !sounds}
+                title={'Play for the call · ' + x.name}
+                onClick={() => {
+                  if (play(me, x.id))
+                    for (const u of peers)
+                      signal(u, { board: x.id }).catch(() => {})
+                }}
+              >
+                {x.name}
+              </button>
+            ))}
+          </div>
+          {peers.map((u) => (
+            <label key={u}>
+              {people[u].name}
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step=".05"
+                value={level(u)}
+                onChange={(e) => setLevel(u)(+e.target.value)}
+              />{' '}
+              {Math.round(level(u) * 100)}%
+            </label>
+          ))}
+          {navigator.mediaDevices?.getSupportedConstraints?.()
+            .noiseSuppression &&
+            tracks.mic && (
+              <button
+                onClick={safe(async () => {
+                  const track = tracks.mic.getAudioTracks()[0],
+                    next = !track.getSettings().noiseSuppression
+                  await track.applyConstraints({
+                    ...track.getConstraints(),
+                    noiseSuppression: next,
+                  })
+                  suppress(!!track.getSettings().noiseSuppression)
+                })}
+              >
+                Noise suppression ·{' '}
+                {(suppression ??
+                tracks.mic.getAudioTracks()[0].getSettings().noiseSuppression)
+                  ? 'On'
+                  : 'Off'}
+              </button>
+            )}
+        </div>
+      )}
       <div className="line callbar">
         <Radio size={16} />
         <span>
@@ -550,6 +676,13 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
               : 'Connecting'}
         </span>
         <div className="grow" />
+        <Icon
+          icon={AudioLines}
+          label="Soundboard and voice levels"
+          active={board}
+          aria-pressed={board}
+          onClick={() => showBoard(!board)}
+        />
         <Icon
           label={mute ? 'Unmute' : 'Mute'}
           icon={mute ? MicOff : Mic}

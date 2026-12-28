@@ -66,7 +66,20 @@ function mentioned(message, me) {
   return message.mentions?.some((tag) => (tag.kind ? tag.hit : tag.id === me))
 }
 
+// Self-selection is limited to roles equivalent to a normal member.
+// Recheck against the complete channel list on the primary at acceptance.
+function interestRole(m, id) {
+  const role = m.roles?.[id]
+  return (
+    !!role &&
+    role.post &&
+    role.voice &&
+    !Object.values(mentionPermissions).some((k) => role[k]) &&
+    !m.channels.some((ch) => ch.allow === id)
+  )
+}
 module.exports = {
+  interestRole,
   mentioned,
   roleIds,
   setRoles,

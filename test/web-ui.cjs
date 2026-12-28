@@ -101,6 +101,42 @@ async function run() {
       !process.env.GNODE_PACKAGE &&
       !process.env.GNODE_WEB_TEST_URL
     ) {
+      const manager = await require('../host/manager.cjs')({
+        dir: path.join(dir, 'dedicated'),
+        port: 0,
+        bind: '127.0.0.1',
+      })
+      const consolePage = await browser.newPage()
+      try {
+        consolePage.setDefaultTimeout(7500)
+        await consolePage.goto(manager.url)
+        await consolePage.locator('.empty').waitFor()
+        await consolePage.locator('#create').click()
+        await consolePage.getByLabel('Network name').fill('Local lab')
+        await consolePage.locator('#submit').click()
+        await consolePage
+          .getByRole('button', { name: 'Claim ownership' })
+          .click()
+        assert.match(
+          await consolePage.getByLabel('Ownership invite').inputValue(),
+          /^gnode:\/\/join\//,
+        )
+        await consolePage.locator('#claim .dismiss').click()
+        consolePage.on('dialog', (d) => d.accept())
+        await consolePage.getByRole('button', { name: 'Stop' }).click()
+        await consolePage
+          .getByRole('button', { name: 'Start', exact: true })
+          .click()
+        await consolePage
+          .getByRole('button', { name: 'Claim ownership' })
+          .waitFor()
+        console.log(
+          'PASS local host manager creation, ownership invite and restart',
+        )
+      } finally {
+        await consolePage.close()
+        await manager.close()
+      }
       await require('./web-phone.cjs').restoreOnPhone(
         browser,
         'http://127.0.0.1:' + server.address().port + '/app/',

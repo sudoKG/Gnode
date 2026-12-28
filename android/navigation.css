@@ -306,6 +306,23 @@ form:not(.rc) button,
   margin: 10px 5px;
   flex: none;
 }
+.mobileRail .unreadDot {
+  position: absolute;
+  left: 1px;
+  top: calc(50% - 3px);
+  background: var(--accent, #51dbff);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.channelCount {
+  margin-left: auto;
+  border-radius: 14px;
+  padding: 2px 7px;
+  font-size: 12px;
+  background: #53dcff;
+  color: #0c1421;
+}
 .mobileRail .drawerDivider {
   width: 32px;
   margin: 1px;

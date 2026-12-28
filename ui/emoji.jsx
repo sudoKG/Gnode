@@ -14,7 +14,7 @@ import {
   Search,
 } from 'lucide-react'
 import { categories, emojis } from '@emoji-mart/data'
-import { updateDraft } from './mention-draft.cjs'
+import { updateDraft, insertTag } from './mention-draft.cjs'
 import './emoji.css'
 
 const sections = [
@@ -49,6 +49,16 @@ export function insertEmoji(ref, draft, save, value) {
   if (!el) return
   const start = el.selectionStart ?? draft.text.length,
     end = el.selectionEnd ?? start
+  if (typeof value === 'object') {
+    const next = insertTag(draft, start, end, value)
+    if (next.draft.text.length > 8000) return false
+    save(next.draft)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(next.caret, next.caret)
+    })
+    return
+  }
   const text = draft.text.slice(0, start) + value + draft.text.slice(end)
   if (text.length > 8000) return false
   const caret = start + value.length
@@ -61,7 +71,7 @@ export function insertEmoji(ref, draft, save, value) {
   })
 }
 
-export function EmojiPicker({ user, choose, close }) {
+export function EmojiPicker({ user, choose, close, assets }) {
   const dialog = useRef(),
     grid = useRef()
   const last = choices.get(user) || { recent: [], tone: 0 }
@@ -139,6 +149,28 @@ export function EmojiPicker({ user, choose, close }) {
             <X size={19} />
           </button>
         </div>
+        {assets?.some((x) => x.kind !== 'sound') && (
+          <div className="networkExpressions">
+            {assets
+              .filter(
+                (x) =>
+                  x.kind !== 'sound' && x.name.includes(query.toLowerCase()),
+              )
+              .map((x) => (
+                <button
+                  type="button"
+                  title={x.kind + ' · ' + x.name}
+                  key={x.id}
+                  onClick={() => {
+                    choose(x)
+                    close()
+                  }}
+                >
+                  <img src={x.src} alt={x.name} />
+                </button>
+              ))}
+          </div>
+        )}
         <div className="emojiTabs">
           {sections.map(([name, Icon], i) => (
             <button

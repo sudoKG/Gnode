@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.19/gnode-Setup-0.4.19.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.19/gnode-Android-0.4.19.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.19/gnode-0.4.19-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.19/gnode-desktop-0.4.19-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.19](https://github.com/sudoKG/Gnode/releases/tag/v0.4.19) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-Setup-0.4.20.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-Android-0.4.20.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-0.4.20-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-desktop-0.4.20-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.20](https://github.com/sudoKG/Gnode/releases/tag/v0.4.20) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.19 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.20 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -73,7 +73,20 @@ Active hosts check gnode.chat about every six seconds per eligible Network. To s
 
 On Windows, Linux and Android, **Settings → Connections** controls optional GitHub release checks. You choose when to download and install. See [Privacy](PRIVACY.md) for external requests made by the GIF picker and update checks.
 
+### Make a Network your own
+
+Open **Network settings** from the Network name on desktop or the channel drawer on Android.
+
+- **My profile** sets a banner and tagline for this Network. Other Networks keep their own choices.
+- **Live map** shows your current host, registered volunteer hosts and which copies the primary reports as replicating. A connected replica improves availability, but it does not guarantee the next connection will succeed.
+- **Onboarding** lets administrators write a welcome, select a starting channel, require rules acceptance and limit rapid posting across channels. The owner can offer optional interest roles to ordinary members. Eligible roles must have normal posting and voice rights, no group mentions and no restricted channel access. Administrator accounts and DMs are exempt from the posting limit. Reviewing changed rules requires the primary host.
+- **Expressions** lets administrators upload small emoji, stickers and short sound effects. Pick an image in the emoji menu or type `:` followed by its name in a channel. The Network stores these assets with its settings. Removing an asset leaves the plain text name in earlier messages.
+
+During a call, open **Soundboard and voice levels** to play a clip for everyone, mute incoming sounds, adjust each person's volume or change noise suppression on supported microphones. Voice levels and mute controls here last for this call. The soundboard uses the existing encrypted call signaling path.
+
 ### Mention a member, a role or the channel
+
+Type `#` in a channel and pick a visible text channel. The link opens that channel, follows renames and sends no notification. Members without access see an unavailable link. Avoid naming a private channel in public if its name is sensitive because the original text is part of the message.
 
 Type `@` in a channel or DM and start typing a name. Tap or click a member, or use the arrow keys and **Enter** or **Tab**. **Escape** dismisses the list. You can tag several members in the same message. Select a sent tag to view their profile. Messages that mention you have a gold edge.
 
@@ -89,7 +102,19 @@ Open the **Direct messages** bubble at the top left to start a private or group 
 
 The inbox groups messages by participant keys. If you share several Networks, choose one in the conversation header for new messages and calls. Earlier and queued messages keep their original route.
 
-In the example above, Jun and Maya only share Orbit Studio. If they lose that connection, their DMs pause. **Stay connected** explains how to create a second Network together. Join with the same identities and test it before leaving the first one.
+### Stay connected after leaving a Network
+
+Jun and Maya only share Orbit Studio. While they are both members, Jun can send a friend request and Maya can accept it. With updated desktop or Android apps and an updated primary host, they can now select **Direct** in their conversation. Existing friends can choose **Enable direct DMs** and have the other person choose **Accept direct DMs**. Check that **Direct** appears on both devices before leaving the last shared Network.
+
+Direct messages travel between devices. If a friend is offline, the sending device keeps the message in its encrypted outbox. Open Gnode on both sides to deliver it. The conversation still includes earlier messages stored on this device. Group DMs, calls and standalone browser sessions use shared Networks. A paired browser can use its desktop's connection.
+
+Direct discovery can expose IP addresses to friends and discovery peers. Turn off **Allow independent friend DMs** in settings to pause it on this device. Keep a recent encrypted backup if you plan to switch devices.
+
+### Unread messages across devices
+
+Unread counts survive a restart. A conversation clears when you reach the bottom in the active window. Searching, reading a pinned message or scrolling through older messages leaves the count alone. Existing local history starts as read on the first upgrade.
+
+For Network messages, each account syncs encrypted read positions through that Network's updated primary host. When a volunteer is hosting, changes stay local until the primary returns. For independent DMs, your linked devices exchange read positions when they can connect to each other. Your friend receives no read receipt.
 
 ## The people are the network
 
@@ -112,6 +137,8 @@ Every community chooses its own primary host. If Orbit Studio goes offline, othe
 
 To test a handoff, quit the primary from the Windows tray. Closing the window can leave hosting active. Keep the volunteer awake and connected, exchange a message, then reopen the primary and check that it arrives once.
 
+**Hosting several Networks on a spare computer?** Run `npm run manager` in the source checkout and open the private local link it prints. See the [host manager guide](SELF_HOSTING.md#local-host-manager).
+
 [Member hosting guide](MEMBER_HOSTING.md) · [Dedicated hosting](SELF_HOSTING.md) · [Networking](NETWORKING.md)
 
 ## One account on two devices
@@ -121,12 +148,12 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.19 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.20 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
 
-Allow Internet discovery for Internet-enabled Networks when prompted. A LAN-only Network stays local. Link again to copy newly joined Networks. Pending messages, drafts, read status, notification preferences and blocked lists stay local. Updated primary hosts allow one active call per account per Network.
+Allow Internet discovery for Internet-enabled Networks when prompted. A LAN-only Network stays local. Link again to copy newly joined Networks. Pending messages, drafts, notification preferences and blocked lists stay local. Read positions sync when the relevant host or linked device is reachable. Updated primary hosts allow one active call per account per Network.
 
 Pairing leaves hosting keys on the original device. Switching accounts under **Linked devices** pauses hosting for the previous account on that device. To test a hosting handoff, use a separate member identity.
 

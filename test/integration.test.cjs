@@ -46,6 +46,283 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('encrypted read positions survive restart and merge across devices without leaking to members', async (t) => {
+  const { client, route, h, owner } = await setup(t)
+  const a = client(owner),
+    phone = client(owner),
+    other = client()
+  await wait(
+    () =>
+      other.status === 'Connected' &&
+      phone.status === 'Connected' &&
+      a.meta?.members[other.me],
+  )
+  const key = h.key,
+    room = h.m.channels[0].id,
+    dm = 'dm:' + [a.me, other.me].sort().join(',')
+  const { counts, mark } = require('../core/unread.cjs')
+  const one = other.post(room, { text: 'One' }),
+    two = other.post(dm, { text: 'Two' })
+  await wait(() => a.messages.has(two) && phone.messages.has(two))
+  assert.deepEqual(counts([a]), { [dm]: 1, [key + room]: 1 })
+  await a.stop()
+  const back = new Client(a.db, owner, a.profile, route).start()
+  t.after(() => back.stop())
+  assert.deepEqual(counts([back]), counts([phone]))
+  await wait(() => back.status === 'Connected')
+  mark([back], a.me, key, dm, { [key]: two })
+  mark([phone], a.me, key, room, { [key]: one })
+  await wait(() => !Object.keys(counts([back, phone])).length)
+  const record = h.db.get('readState:' + key + ':' + a.me)
+  assert(!JSON.stringify(record).includes(dm))
+  assert.throws(() => open(other.seed, key, record))
+  await assert.rejects(other.request('readState', { record }))
+  const next = other.post(dm, { text: 'Next' })
+  await wait(() => phone.messages.has(next))
+  mark([phone], phone.me, key, dm, { [key]: two })
+  assert.equal(counts([phone])[dm], 1)
+  const third = client(owner)
+  await wait(() => third.status === 'Connected')
+  assert.deepEqual(counts([third]), { [dm]: 1 })
+})
+test('mutually approved friends message through a private DHT after the last Network disappears', async (t) => {
+  const Friends = require('../core/friends.cjs')
+  const swarm = await require('hyperdht/testnet')(5)
+  const prefs = { bootstrap: '127.0.0.1:' + swarm.bootstrap[0].port, poll: 500 }
+  const managers = []
+  t.after(async () => {
+    await Promise.all(managers.map((m) => m.stop()))
+    await swarm.destroy()
+  })
+  const link = (c) => {
+    const m = new Friends(
+      c.db,
+      { seed: c.seed, profile: c.profile },
+      () => {},
+      prefs,
+    )
+    managers.push(m)
+    c.friends = m
+    return m
+  }
+  const { client, h, owner } = await setup(t)
+  const a = client(owner),
+    b = client(),
+    phone = client(owner)
+  const first = link(a),
+    second = link(b),
+    third = link(phone)
+  await wait(
+    () =>
+      a.meta?.members[b.me] &&
+      phone.status === 'Connected' &&
+      b.status === 'Connected',
+  )
+  await a.request('friend', { user: b.me, action: 'add' })
+  await wait(() => b.meta.social?.length)
+  assert.equal(first.channels.size, 0)
+  await b.request('friend', { user: a.me, action: 'accept' })
+  await wait(() => [first, second, third].every((m) => m.channels.size))
+  const [x, y, z] = [first, second, third].map(
+    (m) => [...m.channels.values()][0],
+  )
+  assert(!JSON.stringify(h.m.social).includes(x.contact.secret))
+  await b.request('leave')
+  await a.stop()
+  await b.stop()
+  await phone.stop()
+  await h.stop()
+  await wait(
+    () =>
+      x.status === 'Connected' &&
+      y.status === 'Connected' &&
+      z.status === 'Connected',
+  )
+  const msg = y.post(y.room, { text: 'No Network' })
+  await wait(
+    () => x.messages.has(msg) && z.messages.has(msg) && !y.pending.length,
+  )
+  assert.equal(x.messages.get(msg).text, 'No Network')
+  assert.equal(x.reads.pending.size, 1)
+  x.reads.mark(x.room)
+  await wait(() => !z.reads.pending.size)
+  await second.stop()
+  await wait(() => x.status === 'Offline')
+  const pending = x.post(x.room, { text: 'Queued offline' })
+  assert.equal(x.pending.length, 1)
+  const restored = link(b)
+  const remote = [...restored.channels.values()][0]
+  await wait(() => remote.messages.has(pending) && !x.pending.length)
+  assert.equal(remote.messages.get(pending).text, 'Queued offline')
+  assert.throws(() => x.post('dm:' + a.me, { text: 'Bad room' }))
+  // Pairing and a full encrypted backup still work with zero memberships.
+  a.db.set('identity', { seed: a.seed, profile: a.profile })
+  const acct = require('../core/accounts.cjs'),
+    backup = require('../core/recovery.cjs')
+  const linked = db(),
+    clone = db()
+  acct.install(
+    linked,
+    acct.bundle(a.db.get('identity'), [], new Map(), new Map(), a.db),
+    true,
+    false,
+  )
+  assert.equal(linked.get('friendLinks')[0].tag, x.contact.tag)
+  const snap = backup.snapshot(a.db, false, { history: true })
+  backup.install(clone, true, snap)
+  const recovered = new Friends(clone, clone.get('identity'), () => {}, {
+    internet: false,
+  })
+  const local = [...recovered.channels.values()][0]
+  assert.equal(local.messages.get(msg).text, 'No Network')
+  assert.equal(local.reads.pending.size, 0)
+  await recovered.stop()
+  first.configure({ ...prefs, internet: false })
+  assert(!x.pair)
+  first.revokeTag(x.contact.tag, 'wrong-network')
+  assert.equal(first.channels.size, 1)
+  first.revokeTag(x.contact.tag, h.key)
+  assert.equal(first.channels.size, 0)
+})
+test('dedicated manager authenticates local control, persists hosts and closes the claim after ownership', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gnode-control-'))
+  const openManager = () =>
+    require('../host/manager.cjs')({ dir, port: 0, bind: '127.0.0.1' })
+  let app = await openManager()
+  t.after(async () => {
+    await app.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const url = () => new URL(app.url)
+  const query = (data, origin = url().origin) =>
+    fetch(url().origin + '/api', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + url().hash.slice(1),
+        origin,
+      },
+      body: JSON.stringify(data),
+    })
+  const call = async (data) => {
+    const result = await (await query(data)).json()
+    assert(!result.error, result.error)
+    return result
+  }
+  assert.equal(
+    (await fetch(url().origin + '/api', { method: 'POST' })).status,
+    403,
+  )
+  assert.equal(
+    (await query({ op: 'status' }, 'https://invalid.example')).status,
+    403,
+  )
+  const probe = require('node:net').createServer().listen(0, '127.0.0.1')
+  await once(probe, 'listening')
+  const port = probe.address().port
+  probe.close()
+  const {
+    hosts: [host],
+  } = await call({ op: 'create', name: 'Local', auto: true, port })
+  assert(host.online && !host.claimed)
+  const key = host.key
+  const route = parse((await call({ op: 'claim', key })).invite)
+  route.hosts = [{ host: '127.0.0.1', port }]
+  const person = new Client(db(), newSeed(), { name: 'Owner' }, route).start()
+  t.after(() => person.stop())
+  await wait(() => person.status === 'Connected')
+  assert.equal(person.meta.owner, person.me)
+  assert.equal((await query({ op: 'claim', key })).status, 400)
+  await person.stop()
+  await call({ op: 'restart', key })
+  await app.close()
+  app = await openManager()
+  const {
+    hosts: [back],
+  } = await call({ op: 'status' })
+  assert(back.online && back.claimed && back.key === key)
+  await call({ op: 'stop', key })
+})
+test('Network guide, expressions, flair, rate limits and channel references are host scoped', async (t) => {
+  const { h, owner, client } = await setup(t)
+  const a = client(owner),
+    b = client()
+  await wait(() => a.status === 'Connected' && b.status === 'Connected')
+  const room = h.m.channels[0].id
+  await assert.rejects(b.request('community', { rules: 'no' }))
+  const role = await a.request('customRole', {
+    name: 'Photos',
+    color: '#9944ff',
+    post: true,
+    voice: true,
+  })
+  const powerful = await a.request('customRole', {
+    name: 'Events',
+    color: '#bb7599',
+    post: true,
+    voice: true,
+    mentionEveryone: true,
+  })
+  await assert.rejects(a.request('community', { interests: [powerful] }))
+  await a.request('community', {
+    interests: [role],
+    intro: 'Welcome',
+    rules: 'Be nice',
+    start: room,
+    burst: 3,
+  })
+  await wait(() => b.meta.community?.rules)
+  const cfg = b.meta.community
+  const event = () =>
+    seal(b.seed, h.key, room, 'message', '', [a.me, b.me], { text: 'hi' })
+  await assert.rejects(b.request('post', { event: event() }), /rules/)
+  await assert.rejects(b.request('guide', { revision: 'expired' }))
+  await assert.rejects(
+    b.request('guide', { revision: cfg.revision, interests: ['admin'] }),
+  )
+  await b.request('guide', { revision: cfg.revision, interests: [role] })
+  assert.equal(h.m.members[b.me].role, role)
+  await b.request('flair', { theme: 'tide', motto: 'Here' })
+  await assert.rejects(b.request('expression', { name: 'bad' }))
+  await assert.rejects(
+    a.request('expression', {
+      name: 'bad',
+      src: 'https://example.invalid/remote',
+      kind: 'emoji',
+    }),
+  )
+  await a.request('expression', {
+    kind: 'emoji',
+    name: 'ok',
+    src: 'data:image/png;base64,YQ==',
+  })
+  await wait(
+    () => b.meta.community.assets?.length && a.meta.members[b.me]?.flair,
+  )
+  assert.equal(a.meta.members[b.me].flair.theme, 'tide')
+  const asset = b.meta.community.assets[0]
+  const draft = require('../ui/mention-draft.cjs')
+  const context = { ...b.meta, channel: b.meta.channels[0], me: b.me, room }
+  const target = draft.suggestions(context, 'gen', '#')[0]
+  assert.equal(target.id, room)
+  assert.equal(
+    draft.suggestions({ ...context, room: 'dm:x' }, 'gen', '#').length,
+    0,
+  )
+  const chosen = draft.insertTag({ text: '#gen' }, 0, 4, target)
+  const full = draft.insertTag(chosen.draft, chosen.caret, chosen.caret, asset)
+  const uid = b.post(room, draft.messageBody(full.draft, context))
+  await wait(() => a.messages.has(uid))
+  assert.deepEqual(
+    a.messages.get(uid).mentions.map((m) => m.id),
+    [room, asset.id],
+  )
+  await b.request('post', { event: event() })
+  await b.request('post', { event: event() })
+  await assert.rejects(b.request('post', { event: event() }), /quickly/)
+  await a.request('expression', { remove: asset.id })
+  assert.equal(h.m.community.assets.length, 0)
+})
 test('join notices default to general, respect channel choices, and skip extra devices', async (t) => {
   const { owner, h, client } = await setup(t)
   const a = client(owner)

@@ -172,15 +172,17 @@ export function Chat({
   ask,
   dm,
   dmWritable,
+  go,
   memberMenu,
 }) {
   const { me, prefs } = s,
     { meta: m, key } = net,
     scope = dm ? room : key + room
-  const [{ items, total, anchor, resultView, earlier }, set] = useState({
-      items: [],
-      total: 0,
-    }),
+  const [{ items, total, anchor, resultView, earlier, readEdge }, set] =
+      useState({
+        items: [],
+        total: 0,
+      }),
     [limit, L] = useState(80),
     [file, F] = useState(),
     [draft, T] = useState(() => {
@@ -229,6 +231,7 @@ export function Chat({
         ? loadOlder
         : null,
     request: api,
+    readEdge,
     me,
     network: key,
     room,
@@ -280,6 +283,7 @@ export function Chat({
   }, [draft])
   const send = (body, kind, ref, target = room) => {
     const original = ref && items.find((x) => x.id === ref)
+    if (original?.archived) throw Error('This saved message is read only.')
     return api('send', {
       key: original?.source || key,
       room: target,
@@ -340,10 +344,20 @@ export function Chat({
     )
   }
   const picker = (fn) => (
-    <EmojiPicker user={me} choose={safe(fn)} close={() => P(null)} />
+    <EmojiPicker
+      assets={pop === 'emoji' && !dm ? m.community?.assets : null}
+      user={me}
+      choose={safe(fn)}
+      close={() => P(null)}
+    />
   )
   const sourceMeta = (x) =>
-    x.source ? s.networks.find((n) => n.key === x.source)?.meta : m
+    x.source
+      ? (
+          s.networks.find((n) => n.key === x.source) ||
+          s.inbox.peers?.find((n) => n.key === x.source)
+        )?.meta
+      : m
   const author = (x) =>
     sourceMeta(x)?.members[x.author]?.name ||
     m.members[x.author]?.name ||
@@ -522,6 +536,7 @@ export function Chat({
                         minute: '2-digit',
                       })}
                     />
+                    {x.archived && <small>Saved on this device</small>}
                     {x.pin && <Pin />}
                     {x.edited && <small>edited</small>}
                   </div>
@@ -540,6 +555,9 @@ export function Chat({
                     />
                   ) : (
                     <Rich
+                      channels={!dm ? m.channels : undefined}
+                      go={go}
+                      community={!dm ? m.community : undefined}
                       message={x}
                       roles={m.roles}
                       members={m.members}
@@ -567,6 +585,7 @@ export function Chat({
                           className={
                             'react ' + (u.includes(me) ? 'selected' : '')
                           }
+                          disabled={x.archived}
                           onClick={safe(() => react(x, e))}
                         >
                           {e} {u.length}
@@ -575,7 +594,10 @@ export function Chat({
                   </div>
                   {x.pending && (
                     <div className="line">
-                      {x.failed || 'Waiting for host'}
+                      {x.failed ||
+                        (x.source?.startsWith('friend:')
+                          ? 'Waiting for your friend'
+                          : 'Waiting for host')}
                       {x.failed && (
                         <Icon
                           icon={RefreshCw}
@@ -620,7 +642,7 @@ export function Chat({
                           onCopied={() => P(null)}
                         />
                       )}
-                      {(dm || staff) && (
+                      {!x.archived && (dm || staff) && (
                         <Icon
                           icon={Pin}
                           label={x.pin ? 'Unpin' : 'Pin'}
@@ -643,7 +665,7 @@ export function Chat({
                         label="Forward"
                         onClick={() => P('forward' + x.id)}
                       />
-                      {own && (
+                      {!x.archived && own && (
                         <Icon
                           icon={Pencil}
                           label="Edit message"
@@ -653,7 +675,7 @@ export function Chat({
                           }}
                         />
                       )}
-                      {(own || (staff && !dm)) && (
+                      {!x.archived && (own || (staff && !dm)) && (
                         <Icon
                           icon={Trash2}
                           label="Delete message"
@@ -698,6 +720,7 @@ export function Chat({
                     )}
                     <Icon
                       icon={Smile}
+                      disabled={x.archived}
                       label="React"
                       onClick={() => P('react' + x.id)}
                     />
@@ -846,7 +869,9 @@ export function Chat({
             {typing
               ? m.members[typing]?.name + ' is typing…'
               : net.status !== 'Connected'
-                ? 'Messages will wait for the host.'
+                ? net.meta?.independent
+                  ? 'Your message will send when your friend connects.'
+                  : 'Messages will wait for the host.'
                 : ''}
           </div>
         </div>

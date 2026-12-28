@@ -1,5 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { AtSign, CornerDownLeft, Radio, Shield, Users } from 'lucide-react'
+import {
+  AtSign,
+  Hash,
+  CornerDownLeft,
+  Radio,
+  Shield,
+  Users,
+} from 'lucide-react'
 import { roleColor, builtIn } from '../core/roles.cjs'
 import {
   suggestions,
@@ -29,7 +36,7 @@ export function MentionInput({
   const match = !dismissed && mentionQuery(draft, caret)
   const options =
     match && (draft.mentions?.length || 0) < 96
-      ? suggestions(context, match.query).filter(
+      ? suggestions(context, match.query, match.trigger).filter(
           (p) =>
             draft.text.length + p.name.length - (caret - match.start - 1) <=
             props.maxLength,
@@ -119,7 +126,17 @@ export function MentionInput({
       {opened && (
         <div className="tagMenu">
           <div className="tagMenuTitle">
-            <AtSign size={15} /> Mentions
+            {match.trigger === '#' ? (
+              <>
+                <Hash size={15} /> Channels
+              </>
+            ) : match.trigger === ':' ? (
+              'Network expressions'
+            ) : (
+              <>
+                <AtSign size={15} /> Mentions
+              </>
+            )}
             <span>{options.length}</span>
           </div>
           <div role="listbox" aria-label="Mentions" id={menuId}>
@@ -145,7 +162,13 @@ export function MentionInput({
                       style={{ color: p.color }}
                       aria-hidden="true"
                     >
-                      <GroupIcon size={17} />
+                      {p.kind === 'channel' ? (
+                        <Hash size={17} />
+                      ) : p.src ? (
+                        <img src={p.src} alt="" />
+                      ) : (
+                        <GroupIcon size={17} />
+                      )}
                     </span>
                   ) : (
                     <span className="tagAvatar" aria-hidden="true">
@@ -161,16 +184,18 @@ export function MentionInput({
                     className="tagName"
                     style={{ color: p.color || roleColor(context.roles, p) }}
                   >
-                    {p.kind && '@'}
+                    {p.kind && (match.trigger || '@')}
                     {p.name}
                   </span>
                   {p.kind && (
                     <small>
-                      {p.kind === 'role'
-                        ? 'Role'
-                        : p.kind === 'here'
-                          ? 'Online'
-                          : 'All members'}
+                      {match.trigger
+                        ? p.kind
+                        : p.kind === 'role'
+                          ? 'Role'
+                          : p.kind === 'here'
+                            ? 'Online'
+                            : 'All members'}
                     </small>
                   )}
                   {p.id === context.me && <small>You</small>}
@@ -188,7 +213,42 @@ export function MentionInput({
   )
 }
 
-export function Mention({ tag, members, me, showProfile, text, roles }) {
+export function Mention({
+  tag,
+  members,
+  me,
+  showProfile,
+  text,
+  roles,
+  channels,
+  go,
+  community,
+}) {
+  if (tag.kind === 'channel') {
+    const ch = channels?.find((c) => c.id === tag.id && c.type !== 'voice')
+    return ch && go ? (
+      <button type="button" className="tagLink" onClick={() => go(ch.id)}>
+        #{ch.name}
+      </button>
+    ) : (
+      <span className="tagLink">#unavailable</span>
+    )
+  }
+  if (tag.kind === 'emoji' || tag.kind === 'sticker') {
+    const asset = community?.assets?.find(
+      (x) => x.id === tag.id && x.kind === tag.kind,
+    )
+    return asset ? (
+      <img
+        className={'customExpression ' + asset.kind}
+        src={asset.src}
+        title={asset.name}
+        alt={':' + asset.name + ':'}
+      />
+    ) : (
+      text.slice(tag.start, tag.end)
+    )
+  }
   if (tag.kind) {
     const role = tag.kind === 'role' && roles?.[tag.id]
     const name = tag.kind === 'role' ? role?.name || builtIn[tag.id] : tag.kind

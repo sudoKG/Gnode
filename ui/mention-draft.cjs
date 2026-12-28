@@ -31,7 +31,18 @@ function groupOptions(context, query) {
   return groups
 }
 
-function suggestions(context, query) {
+function suggestions(context, query, trigger) {
+  if (trigger && trigger !== '@') {
+    if (!context.channel || context.room?.startsWith('dm:')) return []
+    const channels = trigger === '#'
+    return (channels ? context.channels || [] : context.community?.assets || [])
+      .filter(
+        (x) =>
+          (channels ? x.type !== 'voice' : x.kind !== 'sound') &&
+          x.name.toLowerCase().includes(query),
+      )
+      .map((x) => ({ ...x, kind: channels ? 'channel' : x.kind }))
+  }
   const { members, owner, room, channel, me, blocked } = context
   const dm = room?.startsWith('dm:') ? room.slice(3).split(',') : null
   const people = Object.entries(members)
@@ -143,16 +154,31 @@ function messageBody({ text, mentions }, context) {
 function mentionQuery({ text, mentions }, caret) {
   if (caret == null) return
   const prefix = text.slice(0, caret)
-  const match = prefix.match(/(?:^|[\s([{>,!?:;"'*~])@([^@\r\n]{0,32})$/u)
-  if (!match || match[1].startsWith(' ')) return
-  const start = caret - match[1].length - 1
+  const match = prefix.match(
+    /(?:^|[\s([{>,!?:;"'*~])([@#:])([^@#:\r\n]{0,40})$/u,
+  )
+  if (
+    !match ||
+    match[2].startsWith(' ') ||
+    (match[1] === '@' && match[2].length > 32)
+  )
+    return
+  const start = caret - match[2].length - 1
   if (mentions?.some((m) => m.start <= start && start < m.end)) return
   if ((prefix.match(/\x60/g)?.length || 0) % 2) return
-  return { start, query: match[1].toLowerCase() }
+  return {
+    start,
+    query: match[2].toLowerCase(),
+    ...(match[1] !== '@' && { trigger: match[1] }),
+  }
 }
 
 function insertTag(draft, start, caret, member, limit = 8000) {
-  const label = '@' + member.name.replace(/[\r\n]/g, ' ')
+  const asset = ['emoji', 'sticker'].includes(member.kind)
+  const label = asset
+    ? ':' + member.name + ':'
+    : (member.kind === 'channel' ? '#' : '@') +
+      member.name.replace(/[\r\n]/g, ' ')
   const end = start + label.length
   const space =
     draft.text.length - caret + end < limit &&

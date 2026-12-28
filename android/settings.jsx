@@ -39,6 +39,7 @@ export const defaults = {
   turnUser: '',
   turnPass: '',
   discovery: true,
+  directFriends: true,
   webMembers: false,
   checkUpdates: true,
 }
@@ -317,6 +318,15 @@ export function SettingsScreen({
             Sets the default when joining a Network. Discovery peers can see
             your IP address.
           </p>
+          {v.discovery && (
+            <>
+              {toggle('directFriends', 'Allow independent friend DMs')}
+              <p>
+                Accepted friends can connect over HyperDHT after you leave a
+                Network. Friends and discovery peers may see your IP address.
+              </p>
+            </>
+          )}
           {v.discovery && (
             <>
               {toggle(

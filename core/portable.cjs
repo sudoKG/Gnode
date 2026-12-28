@@ -48,6 +48,7 @@ function settings(p = {}) {
     'reduced',
     'voiceSounds',
     'checkUpdates',
+    'directFriends',
     'raw',
     'alerts',
     'dmAlerts',
