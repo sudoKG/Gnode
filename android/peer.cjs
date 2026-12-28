@@ -399,6 +399,8 @@ class Peer {
     community,
     card,
     reusable,
+    days = 1,
+    uses = 1,
     manual = false,
   }) {
     const c = this.clients.get(key)
@@ -866,12 +868,12 @@ class Peer {
         } else if (op === 'volunteer') await c.pool.volunteer(on === true)
         else if (op === 'invite') {
           const invite = await c.request('invite', {
-            days: 1,
-            uses: 1,
+            days,
+            uses,
             reusable,
             role: 'member',
           })
-          this.send({ invite, reusable })
+          this.send({ invite })
         } else if (op === 'cancel') {
           check(
             (!c.meta || c.status === 'Denied') && !c.route.local,

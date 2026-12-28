@@ -11,6 +11,7 @@ const {
   check,
 } = require('./crypto.cjs')
 const { field } = require('./rules.cjs')
+const { activeInvite } = require('./invites.cjs')
 const lease = 7 * 86400000
 function digest(value) {
   const out = Buffer.alloc(32)
@@ -25,9 +26,14 @@ function policy(h) {
   if (!p.hosts.length || p.offlineJoins === false || h.opts.secondary) return
   const grants = {}
   if (p.inviteJoins !== false) {
+    const now = Date.now()
     for (const [code, v] of Object.entries(invites)) {
-      if (v.reusable && v.expires > Date.now())
-        grants[id(secret(h.key, code))] = { role: v.role, expires: v.expires }
+      if (v.reusable && activeInvite(v, now))
+        grants[id(secret(h.key, code))] = {
+          role: v.role,
+          // Permanent links still require periodically renewed volunteer authority.
+          expires: v.expires ?? now + lease,
+        }
     }
   }
   const listed = !!(p.publicJoins !== false && h.m.listed && h.opts.internet)
@@ -120,7 +126,7 @@ function inviteRoutes(h, code, expires) {
     kind: 'gnode-invite-routes-v1',
     network: h.key,
     invite: id(secret(h.key, code)),
-    expires: Math.min(expires, Date.now() + lease),
+    expires: Math.min(expires ?? Infinity, Date.now() + lease),
     hosts,
   }
   return { data, sig: sign(h.opts.seed, data) }

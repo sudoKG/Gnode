@@ -369,13 +369,16 @@ async function run() {
         )
         console.log('PASS independent browser account created')
         await click(web, 'Join with an invite')
-        await web.getByLabel('Invite link').fill(invite)
+        await web
+          .getByLabel('Invite link')
+          .fill('https://gnode.chat/join/#join/' + invite.slice(13))
         await click(web, 'Join Network')
         await input.waitFor({ timeout: 35000 })
         assert(
           packets.size > 0 &&
             !JSON.stringify([...packets.values()]).includes(me),
         )
+        console.log('PASS web account joins through pasted HTTPS invite')
         const log = web.locator('.history')
         await web.getByText('Message while reading').waitFor()
         await web.waitForTimeout(300)

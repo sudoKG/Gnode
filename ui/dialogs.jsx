@@ -9,7 +9,9 @@ import { Directory } from './directory'
 import { NetworkSettings } from './network-settings'
 import { MemberRoles, roleColor } from './roles'
 import { HostingGuide, NewConversation } from './direct'
-import { inviteInfo } from './invite-info'
+import { inviteInfo, nativeInvite } from './invite-info'
+import { InviteLimits, InviteSummary, inviteLimits } from './invite-limits'
+import { activeInvite } from '../core/invites.cjs'
 import { useState, useEffect } from 'react'
 import {
   Plus,
@@ -359,7 +361,8 @@ export function Dialogs({
     return form(
       'Join a Network',
       'Join Network',
-      async () => choose(await api('join', v)),
+      async () =>
+        choose(await api('join', { ...v, link: nativeInvite(v.link) })),
       <>
         <p>
           Use an invitation from someone you trust. Standard connections reveal
@@ -368,7 +371,8 @@ export function Dialogs({
         {input('link', 'Invite link', {
           autoFocus: true,
           required: true,
-          placeholder: 'gnode://join/…',
+          maxLength: 8192,
+          placeholder: 'https://…/#join/… or gnode://join/…',
         })}
         {!window.gnode.member &&
           prefs.mode === 'standard' &&
@@ -754,9 +758,7 @@ export function Dialogs({
         update(
           'link',
           await ask('invite', {
-            days: +(v.days || 7),
-            uses: v.uses === 'reusable' ? 1 : +(v.uses || 10),
-            reusable: v.uses === 'reusable',
+            ...inviteLimits(v),
             role: v.role,
           }),
         )
@@ -774,6 +776,7 @@ export function Dialogs({
             />
             <CopyButton text={v.link} />
           </div>
+          <InviteSummary value={v} offline={info?.offline} />
           <p>
             Send privately. The link contains host addresses and an access code.
           </p>
@@ -804,39 +807,22 @@ export function Dialogs({
                 : 'Direct invite · the primary can enable Internet access.'}
             </p>
           )}
-          <div className="cols">
-            {select('days', 'Expires after', {
-              7: '7 days',
-              1: '1 day',
-              30: '30 days',
-            })}
-            {select('uses', 'Maximum uses', {
-              10: '10',
-              1: '1',
-              50: '50',
-              ...(m.sharing?.admissionSupported &&
-                m.sharing.offlineJoins !== false &&
-                m.sharing?.inviteJoins !== false &&
-                m.sharing?.hosts?.length && {
-                  reusable: 'Reusable · offline joins',
-                }),
-            })}
-          </div>
-          {v.uses === 'reusable' && (
-            <p>
-              Anyone with this link can join until it expires. Volunteer
-              addresses are included for up to seven days. Disconnected hosts
-              may miss revocations until they sync.
-            </p>
-          )}
+          <InviteLimits
+            value={v}
+            update={(field, value) => !busy && update(field, value)}
+            sharing={m.sharing}
+          />
           {select('role', 'Join as', { member: 'Member', reader: 'Read only' })}
           {Object.entries(m.invites || {})
-            .filter(([, x]) => x.uses && x.expires > Date.now())
+            .filter(([, x]) => activeInvite(x))
             .map(([code, x]) => (
               <div className="line between" key={code}>
                 <p>
                   {code.slice(0, 6)}… ·{' '}
-                  {x.reusable ? 'Reusable' : x.uses + ' uses left'}
+                  {x.reusable
+                    ? 'Unlimited uses'
+                    : x.uses + (x.uses === 1 ? ' use left' : ' uses left')}
+                  {x.expires === null && ' · Never expires'}
                 </p>
                 {action('Revoke', () => ask('revoke', { code }))}
               </div>

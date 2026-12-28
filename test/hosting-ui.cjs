@@ -9,7 +9,7 @@ const executablePath =
   process.env.GNODE_PACKAGE && path.resolve(process.env.GNODE_PACKAGE)
 const click = (p, name) =>
   p.getByRole('button', { name, exact: true }).last().click()
-async function launch(name, fresh = true) {
+async function launch(name, fresh = true, invite) {
   const dir = path.join(folder, name)
   fs.mkdirSync(dir, { recursive: true })
   const app = await electron.launch({
@@ -25,6 +25,7 @@ async function launch(name, fresh = true) {
         : []),
       '--mute-audio',
       '--disable-backgrounding-occluded-windows',
+      ...(invite ? ['--', invite] : []),
     ],
     env: { ...process.env, GNODE_TEST_DIR: dir },
     timeout: 20000,
@@ -86,7 +87,10 @@ async function test() {
   await click(a, 'Generate invite')
   const link = await a.getByLabel('Invite link', { exact: true }).inputValue()
   await click(a, 'Close')
-  const b = await join('Sky', link)
+  const b = await join(
+    'Sky',
+    'https://example.org/custom/#join/' + link.slice(13),
+  )
   const c = await join('Quinn', link)
   await click(a, 'Network hosting')
   await a.getByText('Trusted members', { exact: true }).click()
@@ -107,8 +111,10 @@ async function test() {
   await click(b, 'Close')
   await click(a, 'Close')
   await click(a, 'Invite people')
+  await a.getByLabel('Expires after').selectOption('never')
   await a.getByLabel('Maximum uses').selectOption('reusable')
   await click(a, 'Generate invite')
+  await a.getByText(/Never expires · Unlimited uses/).waitFor()
   const reusable = await a
     .getByLabel('Invite link', { exact: true })
     .inputValue()
@@ -134,7 +140,13 @@ async function test() {
   await b.screenshot({ path: 'test-output/hosting-member.png' })
   await click(b, 'Close')
   console.log('PASS abrupt primary termination and member-hosted chat')
-  const newcomer = await join('Morgan', reusable)
+  const newcomer = await launch('Morgan', true, reusable)
+  assert.equal(
+    await newcomer.getByLabel('Invite link', { exact: true }).inputValue(),
+    reusable,
+  )
+  await click(newcomer, 'Join Network')
+  console.log('PASS self-hosted HTTPS paste and Windows invite launch argument')
   await newcomer.getByText(/Provisional · Member host/).waitFor()
   await click(newcomer, 'Network hosting')
   await newcomer.getByText(/pending confirmation/).waitFor()

@@ -2,6 +2,7 @@ const dgram = require('node:dgram')
 const { once } = require('node:events')
 const { verify, sign, token } = require('./crypto.cjs')
 const { parse, invite } = require('./transport.cjs')
+const { activeInvite } = require('./invites.cjs')
 const PORT = 45823
 async function advertise(host, port = PORT, bind = '0.0.0.0') {
   const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
@@ -20,7 +21,7 @@ async function advertise(host, port = PORT, bind = '0.0.0.0') {
     last = Date.now()
     try {
       const current = host.m.invites[code]
-      if (!current || !current.uses || current.expires <= last)
+      if (!activeInvite(current, last))
         code = parse(host.makeInvite(1, 50)).code
       const data = {
         nonce: buf.subarray(8).toString(),

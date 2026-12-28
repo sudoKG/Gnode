@@ -11,6 +11,7 @@ The Windows test runner uses VMware Workstation, PowerShell 7, Node.js, desktop 
 | `npm run test:vm -- -Suite web` | Temporary pairing, standalone account creation, sealed WebRTC join, chat, JSON exports, desktop and Android backup imports, fresh browser recovery by file and phrase, failover to desktop and Android volunteers, opt-out and primary return |
 | `npm run test:vm -- -Suite unit` | Node integration and unit tests inside the guest |
 | `npm run test:vm -- -Suite mobile` | Phone-sized Android UI with a temporary vault |
+| `npm run test:vm -- -Suite invites` | Standalone invite generator and recipient page from the sibling `../gnodeSite/join/index.html` on a guest-only loopback server |
 | `npm run test:hosting` | Primary and volunteer handoff |
 | `npm run test:vm -- -Packaged` | Install the current NSIS build and test the packaged desktop |
 | `npm run test:vm -- -Suite update -UpgradeFrom 0.4.10` | Install the specified previous release, click Update now in an isolated renderer, verify and install the current signed release, check for relaunch and compare app.asar |

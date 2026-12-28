@@ -256,7 +256,38 @@ async function test() {
     console.log(
       'PASS Android long press and context menu mute without switching or dragging',
     )
+    const mobileHost = [...peer.hosts.values()][0]
+    const inviteCount = Object.keys(mobileHost.m.invites).length
+    await click('Invite a member')
+    assert.equal(await page.getByLabel('Expires after').inputValue(), '1')
+    assert.equal(await page.getByLabel('Maximum uses').inputValue(), '1')
+    assert.equal(Object.keys(mobileHost.m.invites).length, inviteCount)
+    await page.getByLabel('Expires after').selectOption('never')
+    await click('Generate invite')
+    await page.getByText('Never expires · 1 use', { exact: true }).waitFor()
+    const nativeLink = await page.getByLabel('Invite link').inputValue()
+    const code = parse(nativeLink).code
+    assert.equal(mobileHost.m.invites[code].expires, null)
+    assert.equal(mobileHost.m.invites[code].uses, 1)
+    await click('Close')
+    await send({ link: nativeLink })
+    const joinInput = page.getByLabel('Invite link')
+    assert.equal(await joinInput.inputValue(), nativeLink)
+    await joinInput.fill(
+      'https://example.org/custom/#join/' + nativeLink.slice(13),
+    )
+    await page.getByText(/This link needs the primary host/).waitFor()
+    await click('Close')
+    console.log('PASS Android native handoff and HTTPS paste preview')
+    await click('Networks')
     await click('Network settings')
+    await click('Invites')
+    await page
+      .locator('.nsLine')
+      .filter({ hasText: code.slice(0, 7) })
+      .getByText(/Never expires/)
+      .waitFor()
+    console.log('PASS Android no-expiry invite creation and management')
     await click('Audit log')
     await page.screenshot({ path: 'test-output/mobile-audit.png' })
     await click('Close')

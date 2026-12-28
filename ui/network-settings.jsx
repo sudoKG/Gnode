@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { activeInvite } from '../core/invites.cjs'
 import {
   SlidersHorizontal,
   Users,
@@ -100,8 +101,8 @@ export function NetworkSettings({
   const roles = Object.entries(m.roles || {}),
     bans = Object.entries(m.bans || {}),
     audit = m.audit || []
-  const invites = Object.entries(m.invites || {}).filter(
-    ([, i]) => i.uses && i.expires > Date.now(),
+  const invites = Object.entries(m.invites || {}).filter(([, i]) =>
+    activeInvite(i),
   )
   const welcomeChannels = m.channels.filter(
     (c) => c.type === 'text' && !c.private && !c.allow,
@@ -806,10 +807,13 @@ export function NetworkSettings({
                         <div>
                           <b>
                             {code.slice(0, 7)}… ·{' '}
-                            {i.reusable ? 'Reusable' : i.uses + ' left'}
+                            {i.reusable ? 'Unlimited uses' : i.uses + ' left'}
                           </b>
                           <small>
-                            {builtIn[i.role]} · Expires {stamp(i.expires)}
+                            {builtIn[i.role]} ·{' '}
+                            {i.expires === null
+                              ? 'Never expires'
+                              : 'Expires ' + stamp(i.expires)}
                           </small>
                         </div>
                         {destructive(

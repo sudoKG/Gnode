@@ -1,7 +1,7 @@
 # Use a clean, isolated clone. No guest credentials or VMware Tools required.
 [CmdletBinding()]
 param(
- [ValidateSet('all','desktop','web','mobile','hosting','unit','update')][string]$Suite='all',
+ [ValidateSet('all','desktop','web','mobile','hosting','unit','update','invites')][string]$Suite='all',
  [switch]$Packaged,
  [string]$UpgradeFrom,
  [switch]$LocalSignatures,
@@ -71,6 +71,11 @@ function New-GnodeDisc {
     if($Suite -in @('all','unit')){
         $files+=@('test/vm-network.cjs','web/pool.cjs','examples/bot.cjs','ui/mention-draft.cjs','assets/community.webp','host/relay.cjs','host/replica.cjs','android/AndroidManifest.xml','android/node_modules/jsqr')
         $files+=@(Get-ChildItem test -File -Filter '*.test.cjs'|ForEach-Object {'test/'+$_.Name})
+    }
+    if($Suite -eq 'invites'){
+        # This standalone page lives in the sibling website repo. Never copy the site or its deployment config.
+        Copy-Item -LiteralPath "$repo\..\gnodeSite\join\index.html" -Destination "$disc\invite.html"
+        $files+='test/invites-ui.cjs'
     }
     if(!$meta.packaged){$files+='node_modules/electron'}
     & tar.exe -cf "$disc\tests.tar" @files @deps

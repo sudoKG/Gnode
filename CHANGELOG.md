@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.18 | Shareable links and permanent invites
+
+- **Create a clickable invitation.** Paste a Network invite at [gnode.chat/join](https://gnode.chat/join/), then copy or share the URL. On Windows and Android, select **Open in Gnode** and confirm. Desktop, Android and Web also accept the full HTTPS URL in **Join a Network**.
+- **Host the generator yourself.** Serve [one HTML file](https://github.com/sudoKG/gnodeSite/blob/main/join/index.html) from a trusted HTTPS site. It builds the URL locally. The invite stays in the URL fragment and carries the original access code and routing information. Share it privately.
+- **Choose when invites expire.** Update the primary host, then choose **Never expires** independently of the use limit. Where supported, choose **Unlimited** as well for a standing invite. Revoke links in **Network settings → Invites**. Android now lets you choose limits before generating a link.
+- **Offline joins.** Limited-use links still need the primary. Volunteer routes in reusable links last up to seven days. Generate a fresh link for offline joins after that. A permanent invite still works through the primary until revoked or used up.
+
 ## 0.4.17 | Join through community hosts
 
 - **Join during an outage.** New members on desktop, Android and Web can join a public Network or use a reusable invite through a reachable, synchronized volunteer. Look for the **Provisional** status. Members can chat and call as their role allows. The primary confirms membership and syncs messages when it returns.

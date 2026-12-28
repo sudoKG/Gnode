@@ -41,15 +41,66 @@ async function setup(t) {
   const room = h.m.channels[0].id
   return { a, b, c, d, h, hostdb, client, room, start }
 }
+test('no-expiry links survive cleanup and restart but still respect limits and revocation', async (t) => {
+  const { activeInvite } = require('../core/invites.cjs')
+  const { h, a, start } = await setup(t)
+  const issue = async (days, reusable = false) =>
+    parse(await a.request('invite', { days, uses: 1, reusable })).code
+  const single = await issue('never')
+  const unlimited = await issue('never', true)
+  const timed = await issue(30)
+  const later = Date.now() + 400 * 86400000
+  assert.equal(h.m.invites[single].expires, null)
+  assert(activeInvite(h.m.invites[single], later))
+  assert(!activeInvite(h.m.invites[timed], later))
+  assert(!activeInvite({ uses: 1 }))
+  for (const days of [null, 0, -1, 366, 'forever'])
+    assert.throws(() => h.makeInvite(days), /Invalid invitation limits/)
+  h.m.invites[timed].expires = Date.now() - 1
+  await issue(1)
+  assert(!h.m.invites[timed])
+  await a.stop()
+  await h.stop()
+  const restarted = await start()
+  const route = parse(restarted.makeInvite())
+  const connect = async (code, status, seed = newSeed()) => {
+    const c = new Client(
+      db(),
+      seed,
+      { name: 'Visitor' },
+      {
+        ...route,
+        hosts: route.hosts.slice(-1),
+        code,
+      },
+    ).start()
+    t.after(() => c.stop())
+    await wait(() => c.status === status)
+    return c
+  }
+  const owner = await connect(route.code, 'Connected', a.seed)
+  await connect(single, 'Connected')
+  await connect(single, 'Denied')
+  await connect(unlimited, 'Connected')
+  await connect(unlimited, 'Connected')
+  await owner.request('revoke', { code: unlimited })
+  await connect(unlimited, 'Denied')
+})
 test('offline reusable admission, encrypted two-way chat, then primary imports a disconnected newcomer before merging posts', async (t) => {
   const { a, b, d, h, start, room } = await setup(t)
   await a.request('hosting', { mode: 'community', allowed: [] })
   await wait(() => b.meta.sharing.mode === 'community')
   await b.pool.volunteer(true)
-  const link = await a.request('invite', { days: 1, uses: 1, reusable: true })
+  const link = await a.request('invite', {
+    days: 'never',
+    uses: 1,
+    reusable: true,
+  })
   const route = parse(link)
   route.hosts = route.hosts.slice(-1)
   assert(route.fallback)
+  assert(route.fallback.data.expires > Date.now())
+  assert(route.fallback.data.expires <= Date.now() + 7 * 86400000)
   await wait(() => b.pool.proof?.data.admission)
   assert(!JSON.stringify(b.pool.proof).includes(route.code))
   await a.stop()

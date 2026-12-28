@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-Setup-0.4.17.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-Android-0.4.17.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-0.4.17-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.17/gnode-desktop-0.4.17-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.17](https://github.com/sudoKG/Gnode/releases/tag/v0.4.17) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.18/gnode-Setup-0.4.18.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.18/gnode-Android-0.4.18.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.18/gnode-0.4.18-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.18/gnode-desktop-0.4.18-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.18](https://github.com/sudoKG/Gnode/releases/tag/v0.4.18) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.17 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.18 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -19,8 +19,10 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 1. **Create an identity.** Choose a display name and an optional photo. On desktop or Android, save your words and an encrypted file under **Settings → Account & recovery**. There’s no central password reset. Already have an account? [Link your second device](#one-account-on-two-devices).
 2. **Pick a Network.** Join Gnode Community at signup, open a friend’s invite or choose **Create Network** to host your own. Each Network has its own members, rules and primary host.
-3. **Invite someone.** On the primary, open **Invite people → Generate invite**. For a friend on another Wi-Fi network or mobile data, enable **Internet invites** first and wait for **Discovery active**. Share the fresh link or QR code privately. The primary must be online for the first join.
+3. **Invite someone.** On the primary, open **Invite people → Generate invite**. For a friend on another Wi-Fi network or mobile data, enable **Internet invites** first and wait for **Discovery active**. Share the fresh link or QR code privately. Limited-use links require the primary. [Reusable invites can work through volunteers](MEMBER_HOSTING.md#joining-while-the-primary-is-offline).
 4. **Say hello in #general.** Post a message, share a file or start a poll. Choose **Lounge** to talk, turn on your camera or share a screen from desktop. Use different identities to test a call between two people.
+
+**Want a clickable HTTPS link?** Paste your `gnode://join/…` invite into [**Invite links** on gnode.chat](https://gnode.chat/join/) or [host the standalone page](https://github.com/sudoKG/gnodeSite/blob/main/join/index.html) on a trusted HTTPS site. Send the entire URL including the part after `#`. On Windows and Android, choose **Open in Gnode** and confirm in the app. You can also paste the HTTPS URL directly into **Join a Network**. The link carries the original access code and host addresses, so share it as carefully as the original invite.
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
@@ -119,7 +121,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.17 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.18 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.

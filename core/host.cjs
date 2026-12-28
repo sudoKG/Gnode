@@ -1,4 +1,5 @@
 const net = require('node:net')
+const { activeInvite } = require('./invites.cjs')
 const { once } = require('node:events')
 const {
   keys,
@@ -285,9 +286,8 @@ class Host {
       'Reusable invites unavailable',
     )
     check(
-      Number.isInteger(days) &&
-        days >= 1 &&
-        days <= 365 &&
+      (days === 'never' ||
+        (Number.isInteger(days) && days >= 1 && days <= 365)) &&
         Number.isInteger(uses) &&
         uses > 0 &&
         uses <= 500,
@@ -296,7 +296,7 @@ class Host {
     const code = token()
     const now = Date.now()
     for (const [k, v] of Object.entries(this.m.invites))
-      if (v.expires <= now || !v.uses) delete this.m.invites[k]
+      if (!activeInvite(v, now)) delete this.m.invites[k]
     check(
       Object.keys(this.m.invites).length < 100,
       'Too many active invitations',
@@ -304,7 +304,7 @@ class Host {
     this.m.invites[code] = {
       uses,
       ...(reusable && { reusable: true }),
-      expires: now + days * 86400000,
+      expires: days === 'never' ? null : now + days * 86400000,
       role: role === 'reader' ? 'reader' : 'member',
     }
     if (reusable) this.rotate()
@@ -475,10 +475,7 @@ class Host {
           typeof r.code === 'string' &&
           /^[\w-]{24}$/.test(r.code) &&
           m.invites[r.code]
-        check(
-          entry && entry.uses && entry.expires > Date.now(),
-          'Invalid, expired or revoked invitation',
-        )
+        check(activeInvite(entry), 'Invalid, expired or revoked invitation')
         if (!entry.reusable) entry.uses--
         role = entry.role
         if (!m.owner) m.owner = user
@@ -543,6 +540,7 @@ class Host {
         ...this.m.sharing,
         dedicated: !!this.opts.dedicated,
         admissionSupported: !this.opts.secondary,
+        permanentInvites: true,
         paired: !!this.opts.secondary,
         ready: [...this.clients]
           .filter(

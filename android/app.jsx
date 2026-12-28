@@ -61,7 +61,8 @@ import { Scan } from './scan'
 import { Recovery } from '../ui/recovery'
 import { Devices } from '../ui/devices'
 import { UnreadDMs } from '../ui/direct'
-import { inviteInfo } from '../ui/invite-info'
+import { inviteInfo, nativeInvite } from '../ui/invite-info'
+import { InviteLimits, InviteSummary, inviteLimits } from '../ui/invite-limits'
 import './style.css'
 import './navigation.css'
 import { InlineEdit } from '../ui/inline-edit'
@@ -206,7 +207,7 @@ function App() {
     [storage, setStorage] = useState(),
     [member, setMember] = useState(''),
     [invite, I] = useState(''),
-    [reusableInvite, setReusableInvite] = useState(false),
+    [limits, setLimits] = useState({ days: '1', uses: '1' }),
     [drafts, D] = useState({}),
     [messageId, setMessageId] = useState(''),
     [editing, setEditing] = useState(null),
@@ -283,7 +284,6 @@ function App() {
         P('join')
       }
       if (d.invite) {
-        setReusableInvite(!!d.reusable)
         I(d.invite)
         P('invite')
       }
@@ -523,6 +523,11 @@ function App() {
     } finally {
       B(false)
     }
+  }
+  const openInvite = () => {
+    I('')
+    setLimits({ days: '1', uses: '1' })
+    P('invite')
   }
   const select = (room, k = key) => doIt('select', { room, key: k }, close)
   const openInbox = () => {
@@ -851,7 +856,7 @@ function App() {
               This phone is the primary. Members can volunteer once they join.{' '}
               {s.ready} ready to host.
             </p>
-            {primary('Generate invite', () => doIt('invite'), !connected)}
+            {primary('Invite a member', openInvite, !connected)}
             <button
               className="secondary"
               onClick={() => {
@@ -979,7 +984,7 @@ function App() {
           }}
           request={(action, args) => ask('manage', { key, action, args })}
           hosting={() => P('hosting')}
-          invite={() => doIt('invite')}
+          invite={openInvite}
           copy={() => Phone.copy(key)}
           leave={() => ask('leaveNetwork', { key })}
           calling={!!call}
@@ -1344,8 +1349,8 @@ function App() {
             rows={3}
             value={link}
             onChange={(e) => L(e.target.value)}
-            placeholder="gnode://join/…"
-            maxLength={4096}
+            placeholder="https://…/#join/… or gnode://join/…"
+            maxLength={8192}
           />
         </label>
         {info && (
@@ -1381,7 +1386,7 @@ function App() {
         {primary(
           'Join Network',
           () =>
-            doIt('join', { link, internet: allow }, () => {
+            doIt('join', { link: nativeInvite(link), internet: allow }, () => {
               L('')
               close()
             }),
@@ -1428,41 +1433,43 @@ function App() {
     ],
     invite: [
       'Invite a member',
-      <>
-        <p>
-          {reusableInvite
-            ? 'Reusable for 24 hours. Disconnected volunteers may miss revocations until they sync.'
-            : 'One use, valid for 24 hours.'}{' '}
-          Share privately.{' '}
-          {s.internet
-            ? 'Internet discovery enabled.'
-            : 'Direct invite. Enable Internet invites under Hosting for remote members.'}
-        </p>
-        <textarea rows={4} value={invite} readOnly />
-        {!reusableInvite &&
-          s.sharing?.admissionSupported &&
-          s.sharing.hosts?.length > 0 &&
-          s.sharing.offlineJoins !== false &&
-          s.sharing.inviteJoins !== false && (
-            <button
-              className="row"
-              disabled={busy}
-              onClick={() => doIt('invite', { reusable: true })}
-            >
-              Create a reusable invite for offline joins
-            </button>
+      invite ? (
+        <>
+          <InviteSummary value={limits} offline={inviteInfo(invite)?.offline} />
+          <p>
+            Share privately.{' '}
+            {s.internet
+              ? 'Internet discovery enabled.'
+              : 'Direct invite. Enable Internet invites under Hosting for remote members.'}
+          </p>
+          <textarea aria-label="Invite link" rows={4} value={invite} readOnly />
+          <button
+            className="primary"
+            onClick={() => {
+              Phone.copy(invite)
+              notify('Invitation copied')
+            }}
+          >
+            <Copy />
+            Copy invite
+          </button>
+        </>
+      ) : (
+        <>
+          <InviteLimits
+            value={limits}
+            update={(field, value) =>
+              !busy && setLimits((old) => ({ ...old, [field]: value }))
+            }
+            sharing={s.sharing}
+          />
+          {primary(
+            'Generate invite',
+            () => doIt('invite', inviteLimits(limits)),
+            !connected,
           )}
-        <button
-          className="primary"
-          onClick={() => {
-            Phone.copy(invite)
-            notify('Invitation copied')
-          }}
-        >
-          <Copy />
-          Copy invite
-        </button>
-      </>,
+        </>
+      ),
     ],
     hosting: ['Network hosting', hosting],
     consent: [
@@ -1580,7 +1587,7 @@ function App() {
           Network hosting
         </button>
         {s.owner && connected && !s.standby && (
-          <button className="row" onClick={() => doIt('invite')}>
+          <button className="row" onClick={openInvite}>
             <Link2 />
             Invite a member
           </button>

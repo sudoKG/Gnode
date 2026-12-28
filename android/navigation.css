@@ -524,6 +524,7 @@ article .dmStatus time {
   width: 17px;
   color: var(--muted);
 }
+.inviteLimits select,
 .settingsScreen select {
   display: block;
   width: 100%;
