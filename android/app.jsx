@@ -50,7 +50,8 @@ import {
   InboxList,
   MessageStatus,
   Connections,
-  HostingGuide,
+  StayConnected,
+  directSetup,
   NewConversation,
   sharedPaths,
   resumeDM,
@@ -353,6 +354,18 @@ function App() {
   const current = dm ? room : key + '-' + room
   const paths = dm ? sharedPaths(s.inbox, room, me) : []
   const dmRoute = paths.find((p) => p.key === key)
+  const setup =
+    dm &&
+    directSetup({
+      room,
+      me,
+      paths,
+      current: dmRoute,
+      social: s.social,
+      standby: s.standby,
+      prefs,
+      ask: (op, args) => ask(op, { key, ...args }),
+    })
   const dmCount = Object.entries(s.unread || {}).reduce(
     (a, [k, b]) => a + (k.startsWith('dm:') ? b : 0),
     0,
@@ -1056,15 +1069,20 @@ function App() {
     ],
     dmGuide: [
       'Stay connected',
-      <HostingGuide
-        create={() => {
-          T('Private chat')
-          changePhoto('')
-          setRemote(false)
-          setBridge('')
-          P('create')
-        }}
-      />,
+      dm && (
+        <StayConnected
+          name={title}
+          setup={setup}
+          useDirect={(k) => select(room, k)}
+          create={() => {
+            T('Private chat')
+            changePhoto('')
+            setRemote(false)
+            setBridge('')
+            P('create')
+          }}
+        />
+      ),
     ],
     message: [
       selected ? who(selected.author) : 'Message unavailable',
@@ -1744,11 +1762,7 @@ function App() {
               active={key}
               change={(k) => select(room, k)}
               learn={() => P('dmGuide')}
-              room={room}
-              me={me}
-              social={s.social}
-              allowed={prefs.directFriends && connected}
-              ask={(op, args) => ask(op, { key, ...args })}
+              setup={setup}
             />
           ) : (
             <button

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.21 | Stay connected
+
+- **Set up direct DMs from the conversation.** Open **Stay connected** to send or accept a friend request. Already friends? Choose **Enable direct DMs** and have your friend choose **Accept direct DMs**.
+- **Track requests in real time.** The dialog updates as requests are accepted. Choose **Use Direct** to switch routes. Keep your shared Network until both devices show **Direct**. Direct connections can reveal your IP address to friends and discovery peers.
+- **Keep the right connection for each chat.** Standalone web users can send friend requests and see how to set up direct DMs on desktop or Android. Standalone web sessions, group DMs and calls still need a shared Network. Private Network setup remains available in the guide.
+
 ## 0.4.20 | Direct friends and community tools
 
 - **Stay connected after leaving a Network.** Add a friend on an updated primary host or choose **Enable direct DMs** in an existing conversation. Confirm that **Direct** appears on both devices before leaving. Desktop and Android can then exchange encrypted messages without a shared Network. The sender keeps queued messages until both devices can connect. Direct connections can reveal IP addresses. Turn off **Allow independent friend DMs** to pause discovery.

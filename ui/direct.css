@@ -283,6 +283,36 @@ article button.dmStatus {
 .dmGuide p {
   font-size: 13px;
   margin: 0;
+  line-height: 1.55;
+}
+.dmGuideTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.dmGuideTitle svg {
+  flex-shrink: 0;
+  color: var(--accent, #52dbff);
+}
+.dmSetup {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent, #52dbff) 6%, transparent);
+  overflow-wrap: anywhere;
+}
+.dmSetup small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.dmGuide summary {
+  color: var(--accent, #52dbff);
+  cursor: pointer;
+  padding: 10px 0;
+  font-size: 14px;
 }
 .dmGuide button,
 .dmNew .primary {

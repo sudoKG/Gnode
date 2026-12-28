@@ -42,6 +42,7 @@ import { roleColor } from './roles'
 import {
   InboxList,
   Connections,
+  directSetup,
   sharedPaths,
   resumeDM,
   dmName,
@@ -144,6 +145,19 @@ function App() {
   const owner = m && m.owner === me,
     staff = !m?.standby && (owner || m?.members[me]?.role === 'admin')
   const ask = (op, args) => api('request', { key: net.key, op, args })
+  const setup =
+    dm &&
+    directSetup({
+      room,
+      me,
+      paths,
+      current: route,
+      social: m?.social,
+      standby: m?.standby,
+      prefs,
+      web: window.gnode.member,
+      ask,
+    })
   const pref = safe((a) => api('prefs', a))
   const name = dm ? dmName(s.inbox, room, me) : channel?.name
   const rings = Object.entries(m?.members || {}).filter(
@@ -599,16 +613,7 @@ function App() {
                 active={net.key}
                 change={(k) => selectDM(room, k)}
                 learn={() => open('dmGuide')}
-                {...{
-                  room,
-                  me,
-                  ask,
-                  social: m?.social,
-                  allowed:
-                    !window.gnode.member &&
-                    prefs.directFriends !== false &&
-                    net.status === 'Connected',
-                }}
+                setup={setup}
               />
             )}
             {rings.length > 0 && (
@@ -764,6 +769,7 @@ function App() {
       {modal && (
         <Dialogs
           key={modal.type}
+          dmGuide={dm && { setup, name, room }}
           calling={!!call}
           {...{
             modal,

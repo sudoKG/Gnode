@@ -9,7 +9,7 @@ import { Directory } from './directory'
 import { Banner } from './community'
 import { NetworkSettings } from './network-settings'
 import { MemberRoles, roleColor } from './roles'
-import { HostingGuide, NewConversation } from './direct'
+import { StayConnected, NewConversation } from './direct'
 import { inviteInfo, nativeInvite } from './invite-info'
 import { InviteLimits, InviteSummary, inviteLimits } from './invite-limits'
 import { activeInvite } from '../core/invites.cjs'
@@ -45,6 +45,7 @@ import {
 export const toggle = (list = [], id) =>
   list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
 export function Dialogs({
+  dmGuide,
   calling,
   modal,
   close,
@@ -969,7 +970,16 @@ export function Dialogs({
   if (type === 'dmGuide')
     return (
       <Modal title="Stay connected" close={close}>
-        <HostingGuide create={() => open('create', { privateDM: true })} />
+        {dmGuide && (
+          <StayConnected
+            {...dmGuide}
+            useDirect={(key) => {
+              selectDM(dmGuide.room, key)
+              close()
+            }}
+            create={() => open('create', { privateDM: true })}
+          />
+        )}
       </Modal>
     )
   if (type === 'dm')

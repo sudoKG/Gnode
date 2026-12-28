@@ -117,6 +117,7 @@ async function run() {
         await consolePage
           .getByRole('button', { name: 'Claim ownership' })
           .click()
+        await consolePage.getByLabel('Ownership invite').waitFor()
         assert.match(
           await consolePage.getByLabel('Ownership invite').inputValue(),
           /^gnode:\/\/join\//,
@@ -470,6 +471,24 @@ async function run() {
         console.log(
           'PASS independent WebRTC member, private ID, emoji and two-way encrypted chat',
         )
+        await click(web, 'Direct messages')
+        await click(web, 'New conversation')
+        await web
+          .locator('.dmChoices .dmItem')
+          .filter({ hasText: 'Orbit' })
+          .click()
+        await click(web, 'Open conversation')
+        await click(web, 'Stay connected')
+        const dmGuide = web.getByRole('dialog', { name: 'Stay connected' })
+        await dmGuide
+          .getByText(/Standalone Gnode Web needs a shared Network/)
+          .waitFor()
+        await click(dmGuide, 'Send friend request')
+        await dmGuide.getByText(/Friend request sent/).waitFor()
+        assert.equal(await dmGuide.locator('.dmSetup button').count(), 0)
+        await click(dmGuide, 'Close')
+        await web.locator('button.network[title="Local Web Test"]').click()
+        console.log('PASS standalone Web explains direct DM requirements')
         await click(web, 'Settings')
         await click(web, 'Account & recovery')
         await card('Export my data')

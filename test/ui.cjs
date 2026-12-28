@@ -253,17 +253,43 @@ async function test() {
   await memberAction(a, 'Kick').waitFor()
   await memberAction(a, 'Ban').click()
   await memberAction(a, 'Cancel').click()
-  await memberAction(a, 'Send friend request').click()
+  await memberAction(a, 'Send friend request').waitFor()
+  await memberAction(a, 'Message').click()
+  await click(a, 'Stay connected')
+  const guide = (p) => p.getByRole('dialog', { name: 'Stay connected' })
+  await guide(a).getByText('Direct DMs with Sky').waitFor()
+  await click(guide(a), 'Send friend request')
+  await guide(a)
+    .getByText(/Friend request sent/)
+    .waitFor()
+  assert.equal(await btn(guide(a), 'Send friend request').count(), 0)
   await waitForIPC(b, async () =>
     (await gnode.call('state')).networks.some((n) => n.meta?.social?.length),
   )
   await rightClickMember(b, 'River')
   assert.equal(await memberAction(b, 'Ban').count(), 0)
-  await memberAction(b, 'Accept friend request').click()
+  await memberAction(b, 'Accept friend request').waitFor()
+  await memberAction(b, 'Message').click()
+  await click(b, 'Stay connected')
+  await click(guide(b), 'Accept friend request')
   await waitForIPC(a, async () =>
     (await gnode.call('state')).networks.some((n) =>
       n.meta?.social?.some((f) => f.accepted),
     ),
+  )
+  for (const p of [a, b]) {
+    await btn(guide(p), 'Use Direct').waitFor()
+    assert.equal(await p.locator('.dmWarning').count(), 0)
+    await click(guide(p), 'Use Direct')
+    await p
+      .locator('.dmPaths button[aria-pressed="true"]')
+      .filter({ hasText: /^Direct/ })
+      .waitFor()
+    await p.locator('.dmPaths').getByText('Night Shift').click()
+    await p.locator('button.network[title="Night Shift"]').click()
+  }
+  console.log(
+    'PASS Stay connected sends and accepts friend requests and updates both dialogs',
   )
   await rightClickMember(a, 'Sky')
   await memberAction(a, 'Remove friend').waitFor()
@@ -818,6 +844,7 @@ async function test() {
     'Through Night Shift',
   )
   await click(a, 'Stay connected')
+  await guide(a).locator('summary').click()
   await click(a, 'Create a Network')
   assert.equal(
     await a.getByRole('combobox', { name: 'Hosting' }).inputValue(),

@@ -289,40 +289,130 @@ export function NewConversation({ inbox, me, open }) {
   )
 }
 
-export function Connections({
-  paths,
-  active,
-  change,
-  learn,
-  me,
+// Derive the banner and the open dialog from the same live Network state.
+// Android sends only the offer author and confirmation flag to the renderer.
+export function directSetup({
   room,
+  me,
+  paths,
+  current,
   social,
-  allowed,
+  standby,
+  prefs,
+  web,
   ask,
 }) {
+  const ids = peers(room, me)
+  if (ids.length !== 1) return
+  const user = ids[0]
+  const peer = paths.find((p) => p.independent)
+  const state = { peer, current, web }
+  const info = (message) => ({ ...state, message })
+  if (prefs.blocked?.includes(user))
+    return info('Unblock this person before connecting.')
+  if (
+    !web &&
+    (prefs.directFriends === false ||
+      prefs.discovery === false ||
+      prefs.internet === false ||
+      (prefs.mode && prefs.mode !== 'standard'))
+  )
+    return {
+      ...info(
+        'Direct messaging is paused. In Settings → Connections, enable Internet discovery and “Allow independent friend DMs”. On desktop, use Standard mode.',
+      ),
+      paused: true,
+    }
+  if (peer)
+    return info(
+      peer.online
+        ? 'Direct DMs are ready.'
+        : 'Direct DMs are set up. New direct messages will wait until you both connect.',
+    )
+  if (!current?.online)
+    return info('Connect to a shared Network to manage this friendship.')
+  if (standby)
+    return info(
+      'A community host is keeping this Network online. Set up direct DMs when the primary host returns.',
+    )
+  const action = (op, button, message) => ({
+    ...state,
+    button,
+    message,
+    run: () => ask('friend', { user, action: op }),
+  })
+  const friend = social?.find(
+    (f) => (f.from === me && f.to === user) || (f.to === me && f.from === user),
+  )
+  if (!friend)
+    return action(
+      'add',
+      'Send friend request',
+      web
+        ? 'You can become friends on this Network.'
+        : 'Start by becoming friends. Direct DMs require updated apps and an updated Network host.',
+    )
+  if (!friend.accepted)
+    return friend.from === me
+      ? info('Friend request sent. Waiting for your friend to accept.')
+      : action(
+          'accept',
+          'Accept friend request',
+          'You have an incoming friend request.',
+        )
+  if (web) return info('You’re already friends on this Network.')
+  const offered =
+    !friend.linked &&
+    !friend.answer &&
+    (friend.offerBy || friend.offer?.data.author)
+  if (offered === me)
+    return {
+      ...info('Waiting for your friend to enable direct messaging.'),
+      invite: true,
+    }
+  return {
+    ...action(
+      'link',
+      offered === user ? 'Accept direct DMs' : 'Enable direct DMs',
+      offered === user
+        ? 'Your friend invited you to connect directly.'
+        : 'You’re already friends. Invite them to connect directly.',
+    ),
+    invite: true,
+  }
+}
+
+function FriendAction({ setup, primary }) {
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
-  const ids = peers(room, me)
-  const user = ids[0]
-  const friend =
-    ids.length === 1 &&
-    social?.find((f) => f.accepted && (f.from === user || f.to === user))
-  const offered =
-    !friend?.linked &&
-    !friend?.answer &&
-    (friend?.offerBy || friend?.offer?.data.author)
-  const peer = paths.find((p) => p.independent)
-  const link = async () => {
+  const submit = async () => {
     setBusy(true)
     fail('')
     try {
-      await ask('friend', { user, action: 'link' })
+      await setup.run()
     } catch (e) {
       fail(e.message)
     } finally {
       setBusy(false)
     }
   }
+  return (
+    <>
+      {error && <span role="alert">{error}</span>}
+      <button
+        type="button"
+        className={primary ? 'primary' : undefined}
+        disabled={busy}
+        onClick={submit}
+      >
+        {busy ? 'Sending…' : setup.button}
+      </button>
+    </>
+  )
+}
+
+export function Connections({ paths, active, change, learn, setup }) {
+  const peer = setup?.peer
   const current = paths.find((p) => p.key === active)
   return (
     <div className="dmConnections">
@@ -348,18 +438,14 @@ export function Connections({
           ))}
         </div>
       </div>
-      {!peer && friend && allowed && (
+      {setup?.invite && (
         <div className="dmRoute dmInvite">
           <span>
-            {error ||
-              (offered === me
-                ? 'Waiting for your friend to enable direct messaging.'
-                : 'Stay connected after leaving this Network. Direct connections can reveal your IP to friends.')}
+            {setup.message}{' '}
+            {setup.run && 'Direct connections can reveal your IP to friends.'}
           </span>
-          {offered !== me && (
-            <button disabled={busy} onClick={link}>
-              {offered ? 'Accept direct DMs' : 'Enable direct DMs'}
-            </button>
+          {setup.run && (
+            <FriendAction key={active + setup.button} setup={setup} />
           )}
         </div>
       )}
@@ -392,19 +478,73 @@ export function Connections({
             <button onClick={learn}>Stay connected</button>
           </div>
         ) : (
-          <div className="dmRoute">
-            {current
-              ? current.online && current.writable
-                ? 'Sending via ' + current.name
-                : 'Select an available Network above to send now.'
-              : 'Choose a shared Network above to continue.'}
+          <div className="dmRoute dmInvite">
+            <span>
+              {current
+                ? current.online && current.writable
+                  ? 'Sending via ' + current.name
+                  : 'Select an available Network above to send now.'
+                : 'Choose a shared Network above to continue.'}
+            </span>
+            {setup && <button onClick={learn}>Stay connected</button>}
           </div>
         ))}
     </div>
   )
 }
 
-export function HostingGuide({ create }) {
+export function StayConnected({ setup, name, create, useDirect }) {
+  if (!setup) return <HostingGuide create={create} />
+  const { peer, current, message, button, web } = setup
+  return (
+    <div className="dmGuide">
+      <strong className="dmGuideTitle">
+        <ShieldCheck /> Direct DMs with {name}
+      </strong>
+      <p>
+        Send encrypted messages straight between your devices, even if you leave
+        your last shared Network. Your device keeps queued messages until you’re
+        both online.
+      </p>
+      <div className="dmSetup">
+        <p role="status">{message}</p>
+        {web && (
+          <p>
+            Standalone Gnode Web needs a shared Network. Set up direct DMs on
+            desktop or Android. A paired browser can use its desktop’s
+            connection.
+          </p>
+        )}
+        {!web && !peer && current && (
+          <p>
+            Keep this Network until <b>Direct</b> appears for both of you.
+          </p>
+        )}
+        {!web && (
+          <small>
+            Direct connections can reveal your IP address to friends and
+            discovery peers.
+          </small>
+        )}
+        {setup.run && <FriendAction primary key={button} setup={setup} />}
+        {peer && !current?.independent && !setup.paused && !web && (
+          <button className="primary" onClick={() => useDirect(peer.key)}>
+            Use Direct
+          </button>
+        )}
+      </div>
+      <p>Calls and group DMs still need a shared Network.</p>
+      {!web && (
+        <details>
+          <summary>Set up a private Network instead</summary>
+          <HostingGuide create={create} />
+        </details>
+      )}
+    </div>
+  )
+}
+
+function HostingGuide({ create }) {
   return (
     <div className="dmGuide">
       <p>

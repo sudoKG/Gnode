@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-Setup-0.4.20.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-Android-0.4.20.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-0.4.20-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.20/gnode-desktop-0.4.20-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.20](https://github.com/sudoKG/Gnode/releases/tag/v0.4.20) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-Setup-0.4.21.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-Android-0.4.21.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-0.4.21-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-desktop-0.4.21-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.21](https://github.com/sudoKG/Gnode/releases/tag/v0.4.21) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.20 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.21 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -104,7 +104,9 @@ The inbox groups messages by participant keys. If you share several Networks, ch
 
 ### Stay connected after leaving a Network
 
-Jun and Maya only share Orbit Studio. While they are both members, Jun can send a friend request and Maya can accept it. With updated desktop or Android apps and an updated primary host, they can now select **Direct** in their conversation. Existing friends can choose **Enable direct DMs** and have the other person choose **Accept direct DMs**. Check that **Direct** appears on both devices before leaving the last shared Network.
+Jun and Maya only share Orbit Studio. While both are members, Jun can open **Stay connected** in their conversation and choose **Send friend request**. Maya can accept in the same dialog. If they’re already friends, Jun can choose **Enable direct DMs** and Maya can choose **Accept direct DMs**.
+
+Setup requires updated desktop or Android apps and an updated primary host. Choose **Use Direct** to send new messages directly. Check that **Direct** appears on both devices before leaving the last shared Network.
 
 Direct messages travel between devices. If a friend is offline, the sending device keeps the message in its encrypted outbox. Open Gnode on both sides to deliver it. The conversation still includes earlier messages stored on this device. Group DMs, calls and standalone browser sessions use shared Networks. A paired browser can use its desktop's connection.
 
@@ -148,7 +150,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.20 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.21 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
