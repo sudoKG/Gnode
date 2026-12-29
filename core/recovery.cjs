@@ -32,8 +32,15 @@ function snapshot(db, mobile, { history, hosting }) {
   const records = []
   let budget = maxBytes
   function events(scope) {
-    const list = []
+    const list = [],
+      timed = new Set()
     for (const row of db.rows(scope)) {
+      const data = (row.item?.event || row.event)?.data
+      if (data?.expires) {
+        timed.add(data.uid)
+        continue
+      }
+      if (timed.has(data?.ref)) continue
       budget -= Buffer.byteLength(JSON.stringify(row))
       check(budget > 0, tooBig)
       list.push(row)
@@ -417,7 +424,9 @@ class Recovery {
         const automatic = action === 'tick'
         if (
           automatic &&
-          (!cfg.auto || this.busy() || Date.now() - cfg.lastAuto < day)
+          (!cfg.auto ||
+            this.busy() ||
+            Date.now() - cfg.lastAuto < day * (cfg.auto.interval || 1))
         )
           return
         if (!automatic)
@@ -428,6 +437,9 @@ class Recovery {
         const options = automatic
           ? cfg.auto
           : {
+              interval: [1, 3, 7].includes(Number(a.interval))
+                ? Number(a.interval)
+                : 1,
               history: !!a.history,
               hosting: !!a.hosting,
               secret: backupKey(password),

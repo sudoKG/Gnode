@@ -49,6 +49,7 @@ export function member(info, emit) {
     accounts: [],
     linking: {},
     unread: unread.counts(clients, prefs.blocked),
+    activity: require('../core/activity.cjs').collect(clients, prefs),
     inbox: direct.inbox(clients, prefs.blocked),
     networks: routes.map((r) => {
       const c = clients.get(r.key)
@@ -126,7 +127,7 @@ export function member(info, emit) {
       save()
     })
     c.on('left', () => remove(r.key))
-    for (const type of ['signal', 'typing', 'warning'])
+    for (const type of ['signal', 'activity', 'typing', 'warning'])
       c.on(type, (data) => emit(type, { key: r.key, data }))
     c.on('message', (m) => {
       if (
@@ -219,6 +220,9 @@ export function member(info, emit) {
           'reduced',
           'alerts',
           'folders',
+          'missed',
+          'mutedUntil',
+          'streamer',
           'networkAlerts',
           'channelAlerts',
           'dmAlerts',
@@ -257,6 +261,8 @@ export function member(info, emit) {
         c?.history(a.room, true)
         update()
         return
+      case 'searchNetwork':
+        return require('../core/chat-tools.cjs').results(c, a.q, prefs)
       case 'messages': {
         if (!c) return { items: [], total: 0 }
         const rows = a.room.startsWith('dm:')
@@ -269,11 +275,7 @@ export function member(info, emit) {
             !prefs.blocked?.includes(x.author) &&
             (!a.pins || x.pin) &&
             (!a.saved || prefs.saved?.includes(x.id)) &&
-            (!a.q ||
-              [x.text, x.file?.name, c.meta?.members?.[x.author]?.name]
-                .join(' ')
-                .toLowerCase()
-                .includes(a.q.toLowerCase())),
+            (!a.q || require('../core/chat-tools.cjs').search(x, a.q, c.meta)),
         )
         const earlier =
           !a.q && !a.thread && !a.pins && !a.saved && items.length <= a.limit

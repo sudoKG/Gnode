@@ -149,6 +149,7 @@ function state() {
     version,
     lastDM,
     unread: require('../core/unread.cjs').counts(allChats(), prefs.blocked),
+    activity: require('../core/activity.cjs').collect(allChats(), prefs),
     inbox: direct.inbox(allChats(), prefs.blocked),
     networks: networks.map((n) => {
       const c = clients.get(n.route.key),
@@ -195,6 +196,7 @@ function load() {
   }
   // Existing profiles without a preference inherit the default. Preserve explicit opt-outs.
   prefs.webMembers ??= true
+  access.endpoint = testEndpoint || WebAccess.gateway(prefs.gateway)
   networks = db.get('networks') || []
   applyWindowTheme()
 }
@@ -236,6 +238,14 @@ function connect(n) {
       update()
     }
   })
+  c.on('syncPrefs', (data) => {
+    if (clients.get(key) !== c) return
+    prefs = { ...prefs, ...data, drafts: { ...prefs.drafts, ...data.drafts } }
+    db.set('prefs', prefs)
+    applyWindowTheme()
+    emit('syncedDrafts', data.drafts)
+    update()
+  })
   watch(c)
   c.start()
 }
@@ -245,7 +255,7 @@ function watch(c) {
     version++
     update()
   })
-  for (const type of ['signal', 'typing', 'warning'])
+  for (const type of ['signal', 'typing', 'warning', 'activity'])
     c.on(type, (data) => emit(type, { key, data }))
   c.on('message', (m) => {
     if (m.author === c.me || prefs.blocked?.includes(m.author)) return
@@ -343,9 +353,17 @@ async function init() {
 function portableDevice(snapshot) {
   snapshot.items = snapshot.items.filter(
     ([k]) =>
-      typeof k === 'string' && k !== 'recovery' && !k.endsWith(':recovery'),
+      typeof k === 'string' &&
+      !/(^|:)deviceSeed:/.test(k) &&
+      k !== 'recovery' &&
+      !k.endsWith(':recovery'),
   )
   return snapshot
+}
+let hotkey = ''
+function releaseTalkKey() {
+  if (hotkey) require('electron').globalShortcut.unregister(hotkey)
+  hotkey = ''
 }
 async function command(_event, op, a = {}) {
   if (quitting) {
@@ -374,6 +392,22 @@ async function command(_event, op, a = {}) {
     check(!friends.blocked(c.contact), 'Member blocked')
   }
   switch (op) {
+    case 'talkKey': {
+      releaseTalkKey()
+      if (!a.keyName) return
+      check(
+        prefs.ptt && a.keyName === prefs.talkKey && /^F[6-9]$/.test(a.keyName),
+        'Choose a talk key in Voice settings',
+      )
+      check(
+        require('electron').globalShortcut.register(a.keyName, () =>
+          emit('talkPulse', true),
+        ),
+        'Shortcut is already in use. Use right Ctrl while focused.',
+      )
+      hotkey = a.keyName
+      return true
+    }
     case 'courier':
       return friends.mail.configure(a)
     case 'trustPeer':
@@ -703,6 +737,7 @@ async function command(_event, op, a = {}) {
     }
     case 'prefs': {
       const next = { ...prefs, ...a }
+      const endpoint = testEndpoint || WebAccess.gateway(next.gateway)
       check(['standard', 'relay', 'tor'].includes(next.mode))
       if (next.mode === 'relay') address(next.relay)
       if (next.mode === 'tor')
@@ -726,6 +761,10 @@ async function command(_event, op, a = {}) {
       if (next.internet !== prefs.internet)
         for (const n of networks) if (!n.options) delete n.internet
       const themeChanged = prefs.theme !== next.theme
+      if (endpoint !== access.endpoint) {
+        access.clear()
+        access.endpoint = endpoint
+      }
       prefs = next
       friends?.configure(friendPrefs())
       if (reset || !prefs.webMembers) access.clear()
@@ -735,6 +774,8 @@ async function command(_event, op, a = {}) {
       if (prefs.mode !== 'standard')
         for (const client of clients.values()) client.media.prune(true)
       db.set('prefs', prefs)
+      for (const client of clients.values())
+        require('../core/sync.cjs').queue(client, prefs)
       if (reset)
         for (const n of networks)
           if (!n.options) {
@@ -756,6 +797,9 @@ async function command(_event, op, a = {}) {
           : a.text,
       }
       db.set('prefs', prefs)
+      for (const client of clients.values())
+        if (a.scope.startsWith(client.key))
+          require('../core/sync.cjs').queue(client, prefs)
       update()
       return
     case 'markRead':
@@ -774,6 +818,8 @@ async function command(_event, op, a = {}) {
       c?.history(a.room, true)
       update()
       return
+    case 'searchNetwork':
+      return require('../core/chat-tools.cjs').results(c, a.q, prefs)
     case 'messages': {
       if (!c) return { items: [], total: 0 }
       const rows = a.room?.startsWith('dm:')
@@ -787,18 +833,11 @@ async function command(_event, op, a = {}) {
           (!a.pins || m.pin) &&
           (!a.saved || prefs.saved?.includes(m.id)) &&
           (!a.q ||
-            (
-              m.text +
-              ' ' +
-              (m.file?.name || '') +
-              ' ' +
-              ((m.source
-                ? clients.get(m.source) || friends?.channels.get(m.source)
-                : c
-              )?.meta?.members[m.author]?.name || '')
-            )
-              .toLowerCase()
-              .includes(a.q.toLowerCase())),
+            require('../core/chat-tools.cjs').search(
+              m,
+              a.q,
+              (m.source ? allChats().get(m.source) : c)?.meta,
+            )),
       )
       const { anchor, count } =
         a.pins || a.q || a.saved || a.thread
@@ -1175,7 +1214,12 @@ async function launch() {
     },
   })
   Menu.setApplicationMenu(null)
-  win.webContents.on('render-process-gone', () => access.clear())
+  win.webContents.on('render-process-gone', () => {
+    releaseTalkKey()
+    access.clear()
+  })
+  win.webContents.on('did-start-loading', releaseTalkKey)
+  win.on('closed', releaseTalkKey)
   win.webContents.on('did-start-loading', () => access.clear())
   win.webContents.on('render-process-gone', recoverView)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

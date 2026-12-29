@@ -369,9 +369,9 @@ function Start() {
           )}
         </div>
         <small className="joinPrivacy">
-          gnode.chat sees your IP and the Network ID when you connect. Google
-          STUN helps find a direct route. Hosts and call participants may see
-          your IP.
+          {location.host} sees your IP and the Network ID when you connect.
+          Google STUN helps find a direct route. Hosts and call participants may
+          see your IP.
         </small>
       </form>
     </main>

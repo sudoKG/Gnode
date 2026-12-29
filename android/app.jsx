@@ -2,9 +2,10 @@ import { playTone } from '../ui/tones'
 import { useWebAccess } from '../ui/web-access'
 import { JoinNotice } from '../ui/join-notice'
 import { useHistory } from '../ui/use-history'
-import { mentioned } from '../core/roles.cjs'
+import { mentioned, roleIds } from '../core/roles.cjs'
 import { EmojiPicker, insertEmoji } from '../ui/emoji'
-import { MentionInput, MentionText } from '../ui/mentions'
+import { Rich } from '../ui/rich'
+import { MentionInput } from '../ui/mentions'
 import { messageBody } from '../ui/mention-draft.cjs'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -81,6 +82,13 @@ import {
   ReportButton,
 } from '../ui/community-tools'
 import { Privacy } from '../ui/insights'
+import {
+  ComposeTools,
+  MessageExtras,
+  useExtras,
+  SearchMessages,
+} from '../ui/chat-extras'
+import { Activity } from '../ui/activity'
 import { NetworkSettings } from '../ui/network-settings'
 import { MemberMenu, useMemberMenu } from '../ui/member-menu'
 import { useNetworkAlerts } from '../ui/notifications'
@@ -91,7 +99,11 @@ function ask(op, data = {}) {
   const rid = ++seq
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify({ ...data, op, rid })
-    if (payload.length > 65536) return reject(Error('Request too large'))
+    if (
+      payload.length >
+      (op === 'transferPart' || op === 'syncDevice' ? 400000 : 65536)
+    )
+      return reject(Error('Request too large'))
     waiting.set(rid, { resolve, reject })
     Phone.send(payload)
   })
@@ -150,6 +162,8 @@ function VoiceMessage({ network, room, id }) {
 const mobile = {
   calling: (active) => Phone.calling(active),
   api(op, data) {
+    if (op === 'request' && ['watch', 'studio'].includes(data.op))
+      return ask(data.op, { key: data.key, args: data.args })
     if (op === 'request' && data.op === 'voice')
       return ask('voice', { key: data.key, room: data.args.room })
     if (op === 'signal' || op === 'media') return ask(op, data)
@@ -276,6 +290,11 @@ function App() {
           )
       if (d.switched) return restartView()
       if (d.endCall || d.fatal) setCall(null)
+      if (d.syncedDrafts) D((old) => ({ ...old, ...d.syncedDrafts }))
+      if (d.activity)
+        window.dispatchEvent(
+          new CustomEvent('activity', { detail: d.activity }),
+        )
       if (d.signal)
         window.dispatchEvent(new CustomEvent('signal', { detail: d.signal }))
       if (d.state) {
@@ -363,7 +382,11 @@ function App() {
     pool = {},
   } = s
   const dm = room?.startsWith('dm:')
-  const current = dm ? room : key + '-' + room
+  useEffect(() => {
+    document.body.classList.toggle('gnStreaming', !!prefs?.streamer)
+  }, [prefs?.streamer])
+  const current = dm ? room : key + room
+  const extra = useExtras(current, room, (op, args) => ask(op, { key, args }))
   const paths = dm ? sharedPaths(s.inbox, room, me) : []
   const dmRoute = paths.find((p) => p.key === key)
   const setup =
@@ -407,9 +430,39 @@ function App() {
     P('member')
   }
   const draft = drafts[current] || { text: '' }
-  const who = (id) => people.find((x) => x.id === id)?.name || 'Former member'
+  useEffect(() => {
+    let active = true
+    D({})
+    if (me)
+      ask('mobileDrafts')
+        .then((d) => {
+          if (active) D((old) => ({ ...d, ...old }))
+        })
+        .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [me])
+  useEffect(() => {
+    if (!room || dm || !me || !drafts[current]) return
+    const handle = setTimeout(
+      () => ask('mobileDraft', { key, room, text: draft.text }).catch(() => {}),
+      600,
+    )
+    return () => clearTimeout(handle)
+  }, [me, current, draft.text])
+  const who = (id) =>
+    people.find((x) => x.id === id)?.nickname ||
+    people.find((x) => x.id === id)?.name ||
+    'Former member'
   const dmTitle = (id) => dmName(s.inbox, id, me)
   const selectedChannel = channels.find((x) => x.id === room)
+  const primaryRole = (p) =>
+    roleIds(p)
+      .map((k) => roles[k])
+      .filter((r) => r?.rank)
+      .sort((a, b) => a.rank - b.rank)[0]
+  const memberRank = (p) => primaryRole(p)?.rank || 100
   const members = Object.fromEntries(people.map((p) => [p.id, p]))
   const authorActions = (id) =>
     members[id]
@@ -418,6 +471,7 @@ function App() {
   const mentionContext = {
     channels: s.allChannels,
     community: s.guide,
+    studio: s.studio,
     groupMentions: s.groupMentions,
     members,
     roles,
@@ -584,19 +638,23 @@ function App() {
     if (last) select(last.room, last.key)
     else P('inbox')
   }
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
-    if ((!draft.text.trim() && !gif) || busy) return
+    if ((!draft.text.trim() && !gif && !extra.files.length) || busy) return
+    const additions = await extra.prepare()
+    if (!additions) return
     bottom()
     doIt(
       'post',
       {
         room,
         ...messageBody(draft, mentionContext),
+        ...additions,
         reply: replying?.id,
         value: gif?.token,
       },
       () => {
+        extra.clear()
         setGif(null)
         setReply(null)
         D((old) =>
@@ -615,8 +673,8 @@ function App() {
   const groups = channelGroups(s.allChannels || [])
   const alertsMenu = useNetworkAlerts(
     prefs,
-    (networkAlerts) =>
-      doIt('settings', { settings: { ...prefs, networkAlerts } }),
+    (networkAlerts, mutedUntil) =>
+      doIt('settings', { settings: { ...prefs, networkAlerts, mutedUntil } }),
     panel,
   )
   const saveFolders = (folders) =>
@@ -1012,6 +1070,11 @@ function App() {
           </button>
         </div>
         <NetworkSettings
+          prefs={{ ...prefs, drafts }}
+          savePrefs={async (next) => {
+            D(next.drafts)
+            await ask('settings', { settings: next })
+          }}
           phone
           tools={(op, args) => ask(op, { key, args })}
           roleBack={roleBack}
@@ -1028,6 +1091,7 @@ function App() {
           m={{
             name: s.network,
             community: s.guide,
+            studio: s.studio,
             sharing: s.sharing,
             photo: selectedNetwork?.photo,
             owner: s.ownerId,
@@ -1042,7 +1106,16 @@ function App() {
             ...s.adminData,
           }}
           request={(action, args) =>
-            ['flair', 'reports', 'resolveReport', 'automod'].includes(action)
+            [
+              'flair',
+              'studio',
+              'syncDevice',
+              'devices',
+              'transferPart',
+              'reports',
+              'resolveReport',
+              'automod',
+            ].includes(action)
               ? ask(action, { key, args })
               : ask('manage', { key, action, args })
           }
@@ -1493,6 +1566,13 @@ function App() {
                 : 'This link needs the primary host for a first-time join.'}
           </p>
         )}
+        {info?.preview && (
+          <div className="gnCover" style={{ borderColor: info.preview.accent }}>
+            <small>Invite preview · supplied by sender</small>
+            <b>{info.preview.name}</b>
+            <p>{info.preview.description}</p>
+          </div>
+        )}
         {info?.internet ? (
           <>
             <label className="switch">
@@ -1638,35 +1718,46 @@ function App() {
     people: [
       'Members · ' + people.length,
       <>
-        {people.map((p) => (
-          <div key={p.id} className="memberRow">
-            <button
-              className="row"
-              {...memberMenu.trigger(p.id, () => showProfile(p.id))}
-            >
-              <Avatar person={person(p.id)} online={p.online} />
-              <span className="grow">
-                <span style={{ color: roleColor(roles, p) }}>
-                  {p.name}
-                  {p.id === me ? ' (you)' : ''}
-                </span>
-                <small>
-                  {p.status ||
-                    presenceNames[p.presence] ||
-                    (p.online ? 'Online' : 'Offline')}
-                </small>
-              </span>
-            </button>
-            {p.id !== me && (
-              <button
-                aria-label={'Message ' + p.name}
-                onClick={() => select('dm:' + [me, p.id].sort().join(','))}
-              >
-                <MessageSquare />
-              </button>
-            )}
-          </div>
-        ))}
+        {[...people]
+          .sort((a, b) => memberRank(a) - memberRank(b))
+          .map((p, index, all) => (
+            <div key={p.id}>
+              {memberRank(p) < 100 &&
+                (index === 0 ||
+                  memberRank(all[index - 1]) !== memberRank(p)) && (
+                  <h3>
+                    {primaryRole(p).icon} {primaryRole(p).name}
+                  </h3>
+                )}
+              <div className="memberRow">
+                <button
+                  className="row"
+                  {...memberMenu.trigger(p.id, () => showProfile(p.id))}
+                >
+                  <Avatar person={person(p.id)} online={p.online} />
+                  <span className="grow">
+                    <span style={{ color: roleColor(roles, p) }}>
+                      {p.nickname || p.name}
+                      {p.id === me ? ' (you)' : ''}
+                    </span>
+                    <small>
+                      {p.status ||
+                        presenceNames[p.presence] ||
+                        (p.online ? 'Online' : 'Offline')}
+                    </small>
+                  </span>
+                </button>
+                {p.id !== me && (
+                  <button
+                    aria-label={'Message ' + p.name}
+                    onClick={() => select('dm:' + [me, p.id].sort().join(','))}
+                  >
+                    <MessageSquare />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
       </>,
     ],
     menu: [
@@ -1707,6 +1798,12 @@ function App() {
         )}
         {!s.independent && (
           <>
+            {s.network && (
+              <SearchMessages
+                label="Search this Network"
+                run={(text) => ask('searchNetwork', { key, text })}
+              />
+            )}
             {s.network && (
               <button className="row" onClick={() => P('networkSettings')}>
                 <Settings />
@@ -1782,6 +1879,26 @@ function App() {
             <button aria-label="Networks" onClick={() => P('menu')}>
               <Menu />
             </button>
+            <Activity
+              state={s}
+              call={call}
+              room={room}
+              save={(p) => doIt('settings', { settings: { ...prefs, ...p } })}
+              visit={(r) =>
+                doIt(
+                  'select',
+                  { key: r.key, room: r.kind === 'Event' ? null : r.room },
+                  () => {
+                    if (r.kind === 'Friend request') showProfile(r.user)
+                  },
+                )
+              }
+              accept={(r) =>
+                doIt('select', { key: r.key, room: r.room }, () =>
+                  setCall({ key: r.key, room: r.room, name: r.name }),
+                )
+              }
+            />
             <button
               className="dmBubble"
               aria-label="Direct messages"
@@ -1894,6 +2011,14 @@ function App() {
           )}
           {call && (
             <Call
+              move={(room) =>
+                setCall(
+                  room
+                    ? { room, key: call.key, name: callName(room), moved: true }
+                    : null,
+                )
+              }
+              key={call.key + call.room}
               call={call}
               exit={() => setCall(null)}
               me={me}
@@ -1908,7 +2033,9 @@ function App() {
                       status: s.status,
                       meta: {
                         independent: s.independent,
+                        owner: s.ownerId,
                         community: s.guide,
+                        studio: s.studio,
                         channels: voiceChannels,
                         members: Object.fromEntries(
                           people.map((p) => [
@@ -2096,7 +2223,8 @@ function App() {
                           />
                         ) : (
                           <div className="copy">
-                            <MentionText
+                            <Rich
+                              mobile
                               channels={!dm ? s.allChannels : undefined}
                               community={!dm ? s.guide : undefined}
                               go={select}
@@ -2109,6 +2237,12 @@ function App() {
                             {m.edited && <time>edited</time>}
                           </div>
                         )}
+                        <MessageExtras
+                          msg={{ ...m, room }}
+                          request={(op, args) =>
+                            ask(op, { key: m.source || key, args })
+                          }
+                        />
                         {m.recording ? (
                           <VoiceMessage
                             network={m.source || key}
@@ -2197,51 +2331,67 @@ function App() {
                 </p>
               )}
               {room && !readOnly && (!dm || dmRoute?.writable) && (
-                <form onSubmit={submit}>
-                  <MentionInput
-                    key={current}
-                    as="input"
-                    inputRef={composer}
-                    context={mentionContext}
-                    aria-label="Message"
+                <>
+                  <ComposeTools
+                    extra={extra}
+                    input={composer}
                     draft={draft}
-                    onDraft={(next) =>
-                      D((old) => ({ ...old, [current]: next }))
-                    }
-                    maxLength={8000}
-                    placeholder={
-                      connected ? 'Message ' + title : 'Queue a message'
-                    }
-                    enterKeyHint="send"
+                    room={room}
+                    members={members}
+                    change={(v) => D((old) => ({ ...old, [current]: v }))}
                   />
-                  <button
-                    type="button"
-                    className="pollButton"
-                    aria-label="Emoji"
-                    disabled={busy}
-                    onClick={() => P('emoji')}
-                  >
-                    <Smile size={20} />
-                  </button>
-                  <button
-                    className="pollButton"
-                    type="button"
-                    aria-label="Poll"
-                    disabled={busy}
-                    onClick={() => P('poll')}
-                  >
-                    <BarChart3 size={19} />
-                  </button>
-                  {prefs.discovery && (
-                    <GifButton open={() => P('gif')} disabled={busy || !!gif} />
-                  )}
-                  <button
-                    aria-label="Send"
-                    disabled={busy || (!draft.text.trim() && !gif)}
-                  >
-                    <ArrowUp />
-                  </button>
-                </form>
+                  <form onSubmit={submit}>
+                    <MentionInput
+                      key={current}
+                      as="input"
+                      inputRef={composer}
+                      context={mentionContext}
+                      aria-label="Message"
+                      draft={draft}
+                      onDraft={(next) =>
+                        D((old) => ({ ...old, [current]: next }))
+                      }
+                      maxLength={8000}
+                      placeholder={
+                        connected ? 'Message ' + title : 'Queue a message'
+                      }
+                      enterKeyHint="send"
+                    />
+                    <button
+                      type="button"
+                      className="pollButton"
+                      aria-label="Emoji"
+                      disabled={busy}
+                      onClick={() => P('emoji')}
+                    >
+                      <Smile size={20} />
+                    </button>
+                    <button
+                      className="pollButton"
+                      type="button"
+                      aria-label="Poll"
+                      disabled={busy}
+                      onClick={() => P('poll')}
+                    >
+                      <BarChart3 size={19} />
+                    </button>
+                    {prefs.discovery && (
+                      <GifButton
+                        open={() => P('gif')}
+                        disabled={busy || !!gif}
+                      />
+                    )}
+                    <button
+                      aria-label="Send"
+                      disabled={
+                        busy ||
+                        (!draft.text.trim() && !gif && !extra.files.length)
+                      }
+                    >
+                      <ArrowUp />
+                    </button>
+                  </form>
+                </>
               )}
             </>
           )}

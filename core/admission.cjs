@@ -23,6 +23,7 @@ function secret(network, code) {
 }
 function policy(h) {
   const { sharing: p, invites, bans, departed } = h.m
+  if (h.m.studio?.lockedUntil > Date.now() || h.m.studio?.raid) return
   if (!p.hosts.length || p.offlineJoins === false || h.opts.secondary) return
   const grants = {}
   if (p.inviteJoins !== false) {

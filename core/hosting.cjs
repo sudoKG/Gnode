@@ -15,6 +15,7 @@ function eligible(m, user) {
   return !!(
     p &&
     m.members[user] &&
+    !m.members[user].bot &&
     user !== m.owner &&
     (p.mode === 'community' ||
       (p.mode === 'trusted' && p.allowed.includes(user)))
@@ -66,6 +67,8 @@ function snapshot(h) {
     webMembers: h.m.sharing.webMembers === true && !!h.opts.internet,
     owner,
     name,
+    locks: h.m.locks,
+    studio: h.m.studio ? { ...h.m.studio, events: [] } : undefined,
     photo: h.m.photo || '',
     roles,
     ...(h.m.community && { community: h.m.community }),
@@ -79,6 +82,8 @@ function snapshot(h) {
         user,
         {
           name: p.name,
+          ...(p.nickname && { nickname: p.nickname }),
+          ...(p.bot && { bot: p.bot }),
           ...(p.flair && { flair: p.flair }),
           ...(p.acceptedGuide && { acceptedGuide: p.acceptedGuide }),
           role: p.role,

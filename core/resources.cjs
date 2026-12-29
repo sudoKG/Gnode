@@ -92,7 +92,14 @@ class Budget {
     p.c.s?.destroy()
   }
   get storage() {
-    return (this.size ??= this.pool.db.size?.(this.pool.copy) || 0)
+    return (this.size ??=
+      (this.pool.db.size?.(this.pool.copy) || 0) +
+      (this.pool.options?.cacheFiles
+        ? Object.values(require('./parts.cjs').prune(this.pool.c)).reduce(
+            (sum, x) => sum + (x.size || 0),
+            0,
+          )
+        : 0))
   }
   allow(amount, replica = 0) {
     if (this.held) return false

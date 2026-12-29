@@ -94,6 +94,10 @@ function cleanBody(body, item, delivery) {
   const text = typeof body.text === 'string' ? body.text.slice(0, 8000) : ''
   const { file, poll } = body
   const value = { text }
+  const files = require('./chat-tools.cjs').attachments(body)
+  if (files.length) value.files = files
+  if (Number.isSafeInteger(item.event.data.expires))
+    value.expires = item.event.data.expires
   const mentions = cleanMentions(
     text,
     body.mentions,
@@ -124,6 +128,14 @@ class Client extends EventEmitter {
     this.prefs = prefs
     this.me = id(seed)
     this.key = route.key
+    if (db.size && !route.independent && !route.archiveRoom) {
+      const slot = 'deviceSeed:' + this.key
+      this.deviceSeed = db.get(slot)
+      if (!this.deviceSeed) {
+        this.deviceSeed = require('./crypto.cjs').newSeed()
+        db.set(slot, this.deviceSeed)
+      }
+    }
     this.scope = 'client:' + this.key
     this.home = this.meta = db.get(this.scope)
     this.pool = new Pool(this)
@@ -143,6 +155,8 @@ class Client extends EventEmitter {
       if (!route.archiveRoom || item.event.data.room === route.archiveRoom)
         this.apply(item, via, delivery)
     if (!route.archiveRoom) this.reads.restored()
+    if (this.pending.some((p) => p.event.data.expires))
+      require('./chat-tools.cjs').expire(this)
     this.after = Math.max(this.after, db.get('primaryCursor:' + this.key) || 0)
   }
   update(status, error = '') {
@@ -227,6 +241,7 @@ class Client extends EventEmitter {
       authenticated = true
       send(s, {
         op: 'hello',
+        device: this.deviceSeed ? id(this.deviceSeed) : undefined,
         history: !host,
         rid: token(),
         ...(host
@@ -258,6 +273,23 @@ class Client extends EventEmitter {
       try {
         if (!authenticated || this.s !== s || this.closed) return s.destroy()
         const r = read(buf)
+        if (r.deviceChallenge && this.deviceSeed && !verified) {
+          const p = r.deviceChallenge
+          check(
+            p.type === 'gnode-device-v1' &&
+              p.network === this.key &&
+              p.user === this.me &&
+              p.device === id(this.deviceSeed) &&
+              /^[\w-]{24}$/.test(p.nonce) &&
+              Object.keys(p).length === 5,
+          )
+          send(s, {
+            op: 'deviceProof',
+            rid: token(),
+            signature: require('./crypto.cjs').sign(this.deviceSeed, p),
+          })
+          return
+        }
         if (r.reject) {
           if (host) return s.destroy()
           if (this.pool.options) this.pool.withdraw().catch(() => {})
@@ -265,7 +297,13 @@ class Client extends EventEmitter {
           this.pool.denied?.()
           this.db.del('proof:' + this.key)
           this.closed = true
-          this.update('Denied', String(r.reject))
+          this.update(
+            'Denied',
+            String(r.reject) +
+              (this.deviceSeed && String(r.reject).includes('approved device')
+                ? ' Device ID · ' + id(this.deviceSeed)
+                : ''),
+          )
           if (
             r.left === true ||
             (this.route.publicJoin === 'auto' &&
@@ -302,8 +340,12 @@ class Client extends EventEmitter {
           this.emit('change')
         } else if (!verified) return s.destroy()
         else if (!host && r.shareHistory) recent.share(this, r.shareHistory)
+        else if (r.activity && !host) this.emit('activity', r.activity)
         else if (r.browse) this.emit('browse', r.browse)
         else if (r.media) this.media.receive(r)
+        else if (!host && r.syncAvailable) require('./sync.cjs').receive(this)
+        else if (!host && r.partMirror)
+          require('./parts.cjs').receive(this, r.partMirror)
         else if (r.copy) this.pool.receive(r.copy, host)
         else if (r.copied) this.pool.copied(host)
         else if (r.ready) {
@@ -332,6 +374,7 @@ class Client extends EventEmitter {
           }
           this.reads.connected(host ? undefined : r.reads)
           this.pool.connected(host, target)
+          if (!host) require('./sync.cjs').receive(this)
           this.flush()
         } else if (!host && r.unfriend) {
           this.friends?.revokeTag(r.unfriend, this.key)
@@ -432,8 +475,13 @@ class Client extends EventEmitter {
           reactions: {},
           votes: {},
         }
+        if (m.expires && m.expires <= Date.now()) {
+          this.db.remove?.(this.scope, m.id)
+          return
+        }
         recent.remember(m, item, body)
         this.messages.set(d.uid, m)
+        if (m.expires) require('./chat-tools.cjs').expire(this)
         this.reads.add(m, via ? 0 : item.seq)
         if (d.room.startsWith('dm:')) {
           let thread = this.directRooms.get(d.room)
@@ -454,6 +502,12 @@ class Client extends EventEmitter {
           this.emit('message', m)
       } else if (msg && msg.room === d.room) {
         if (d.kind === 'edit' && msg.author === d.author) {
+          if (msg.expires) {
+            this.expiringEdits ??= new Map()
+            let refs = this.expiringEdits.get(msg.id)
+            if (!refs) this.expiringEdits.set(msg.id, (refs = []))
+            refs.push(d.uid)
+          }
           const edited = cleanBody(body, item, delivery)
           msg.text = edited.text
           msg.mentions = edited.mentions
@@ -531,6 +585,8 @@ class Client extends EventEmitter {
     return recent.page(this, room, older)
   }
   request(op, args = {}) {
+    if (op === 'transferPart') return require('./parts.cjs').client(this, args)
+    if (op === 'syncDevice') return require('./sync.cjs').run(this, args)
     if (op === 'report') args = require('./moderation.cjs').report(this, args)
     if (op === 'friend' && this.friends) args = this.friends.prepare(this, args)
     if (op === 'voice' && !args.room) this.media.prune(true)
@@ -611,7 +667,17 @@ class Client extends EventEmitter {
       })
       body = { ...body, mentions }
     }
+    if (body?.expires)
+      check(
+        kind === 'message' &&
+          Number.isSafeInteger(body.expires) &&
+          body.expires > Date.now() &&
+          body.expires <= Date.now() + 7 * 86400000,
+        'Invalid expiry',
+      )
     const shareText =
+      !body?.expires &&
+      !this.messages.get(ref)?.expires &&
       (kind === 'message' || kind === 'edit') &&
       recent.publicChat(this.meta, room) &&
       typeof body?.text === 'string' &&
@@ -630,6 +696,7 @@ class Client extends EventEmitter {
     check(event.data.body.length < 8200000, 'Attachment too large')
     this.pending.push({ event })
     this.savePending()
+    if (event.data.expires) require('./chat-tools.cjs').expire(this)
     this.flush()
     return event.data.uid
   }
@@ -679,6 +746,8 @@ class Client extends EventEmitter {
   async stop() {
     this.media.prune(true)
     this.closed = true
+    clearTimeout(this.expiryTimer)
+    clearTimeout(this.syncTimer)
     clearTimeout(this.reads.timer)
     clearTimeout(this.timer)
     this.s?.destroy()

@@ -1,3 +1,4 @@
+const studio = require('./studio.cjs')
 const community = require('./community.cjs')
 const net = require('node:net')
 const { activeInvite } = require('./invites.cjs')
@@ -186,6 +187,23 @@ class Host {
     send(this.secondary, { commit: uid })
   }
   async start() {
+    if (!this.delegated) {
+      const clean = () => {
+        require('./parts.cjs').prune(this)
+        const pending = this.db.get('expiry:' + this.key) || {}
+        let changed = false
+        for (const [uid, t] of Object.entries(pending))
+          if (t <= Date.now()) {
+            this.db.remove(this.scope, uid)
+            delete pending[uid]
+            changed = true
+          }
+        if (changed) this.db.set('expiry:' + this.key, pending)
+      }
+      clean()
+      this.cleaner = setInterval(clean, 60000)
+      this.cleaner.unref?.()
+    }
     this.server = net.createServer((raw) => {
       raw.on('error', () => {})
       raw.setNoDelay(true)
@@ -335,6 +353,18 @@ class Host {
       admission.inviteRoutes(this, code, this.m.invites[code].expires)
     const route = this.route()
     if (short) route.short = 1
+    if (this.m.studio?.accent) {
+      const preview = {
+        name: this.m.name,
+        description: this.m.studio.description,
+        accent: this.m.studio.accent,
+      }
+      if (
+        invite({ ...route, preview, ...(fallback ? { fallback } : {}) }, code)
+          .length < 4096
+      )
+        route.preview = preview
+    }
     if (fallback) {
       const link = invite({ ...route, fallback }, code)
       if (link.length < 4096) return link
@@ -368,7 +398,8 @@ class Host {
           return forward(this, s, req, buf.length)
         budget = Math.min(60, budget + (Date.now() - time) / 200)
         time = Date.now()
-        if (s !== this.secondary) budget -= 1 + buf.length / 1048576
+        if (s !== this.secondary)
+          budget -= req.op === 'parts' ? 0.14 : 1 + buf.length / 1048576
         check(budget >= 0, 'Too many requests')
         if (s === this.secondary) return this.replicaAck(req)
         check(typeof req.rid === 'string' && req.rid.length <= 32)
@@ -405,12 +436,14 @@ class Host {
           this.batch = []
         }
         if (!s.user) {
-          check(req.op === 'hello')
-          this.login(s, req)
+          const hello = studio.challenge(this, s, req)
+          if (!hello) return
+          studio.authorize(this.m, s, encode(s.remotePublicKey))
+          this.login(s, hello)
           clearTimeout(login)
           return
         }
-        const result = this.handle(s, req)
+        const result = studio.record(this, s, req)
         if (s.user && result !== history.deferred)
           this.send(s, { rid, result: result ?? true })
       } catch (e) {
@@ -430,6 +463,7 @@ class Host {
   addMember(user, role) {
     const m = this.m
     if (m.departed) delete m.departed[user]
+    if (m.studio?.raid) (this.arrivals ??= []).push(Date.now())
     m.members[user] = { role, historyBefore: Date.now() }
     this.log(user, 'joined')
     const room = m.welcomeRoom
@@ -465,6 +499,7 @@ class Host {
       user !== m.owner && Object.keys(m.members).length < 96,
       'Network is full',
     )
+    studio.admit(this)
     this.addMember(user, p.role)
     setProfile(m.members[user], profile(p))
     this.save()
@@ -492,6 +527,7 @@ class Host {
           m.owner && r.network === this.key && directory.isListed(this),
           'Network is no longer public',
         )
+        studio.admit(this)
         check(
           r.publicJoin === 'join' ||
             (r.publicJoin === 'auto' && !m.departed?.[user]),
@@ -503,6 +539,7 @@ class Host {
           /^[\w-]{24}$/.test(r.code) &&
           m.invites[r.code]
         check(activeInvite(entry), 'Invalid, expired or revoked invitation')
+        if (m.owner) studio.admit(this)
         if (!entry.reusable) entry.uses--
         role = entry.role
         if (!m.owner) m.owner = user
@@ -562,6 +599,7 @@ class Host {
     }
     return {
       key: this.key,
+      studio: studio.view(this.m, user),
       name,
       listed: directory.isListed(this),
       internet: !!this.opts.internet,
@@ -648,6 +686,21 @@ class Host {
         op.length <= 16 &&
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
+    studio.authorize(m, s, u)
+    if (op === 'devices') return studio.devices(this, s, r)
+    if (op === 'watch') return studio.live(this, s, { ...r, action: 'watch' })
+    if (op === 'studio') return studio.handle(this, s, r)
+    if (op === 'cacheFiles') {
+      check(
+        !this.delegated &&
+          s.mirror &&
+          m.sharing.hosts.some((v) => v.user === u),
+        'Volunteer before enabling file caching',
+      )
+      s.cacheFiles = !!r.enable
+      return
+    }
+    if (op === 'parts') return require('./parts.cjs').host(this, s, r)
     if (['report', 'reports', 'resolveReport'].includes(op))
       return require('./moderation.cjs').handle(this, u, r)
     if (op === 'readState')
@@ -786,6 +839,7 @@ class Host {
       const oldRole = m.roles[result]
       m.roles[result] = {
         name,
+        ...(oldRole?.rank && { rank: oldRole.rank, icon: oldRole.icon }),
         color: r.color,
         post: !!r.post,
         voice: !!r.voice,
@@ -1010,6 +1064,13 @@ class Host {
         ),
       'Recipient list changed',
     )
+    if (p.bot)
+      check(
+        !p.bot.paused &&
+          !d.room.startsWith('dm:') &&
+          p.bot.rooms.includes(d.room),
+        'Bot access paused or unavailable',
+      )
     if (d.kind === 'signal') {
       check(
         s.voice === d.room && recipients.length === 1 && d.body.length < 200000,
@@ -1025,6 +1086,16 @@ class Host {
         (channel?.type !== 'announcement' || admin(m, u)),
       'Read-only channel',
     )
+    let purgeAt = d.expires
+    if (d.expires !== undefined)
+      check(
+        d.kind === 'message' &&
+          Number.isSafeInteger(d.expires) &&
+          d.expires > Date.now() &&
+          d.expires <= Date.now() + 7 * 86400000 + 60000 &&
+          !d.shareText,
+        'Message expired',
+      )
     if (this.db.event(this.scope, d.uid)) return
     if (d.kind === 'message') {
       const k = u + ':' + d.room
@@ -1058,6 +1129,13 @@ class Host {
               ))),
         'Original message unavailable',
       )
+      if (original.expires) {
+        check(
+          original.expires > Date.now() && !d.shareText,
+          'Original message expired or private',
+        )
+        purgeAt = original.expires
+      }
       if (d.kind === 'edit' || d.kind === 'delete')
         check(
           original.author === u ||
@@ -1090,6 +1168,19 @@ class Host {
       !this.traffic.budget.allow(0, bytes(item).length + 64)
     )
       throw Error('Hosting limit reached')
+    if (purgeAt && !this.delegated) {
+      const slot = 'expiry:' + this.key
+      const list = this.db.get(slot) || {}
+      check(Object.keys(list).length < 4000, 'Timed message limit reached')
+      list[d.uid] = purgeAt
+      this.db.set(slot, list)
+    }
+    if (p.bot && d.kind === 'message') {
+      p.bot.lastPost = Date.now()
+      p.bot.posts = (p.bot.posts || 0) + 1
+      this.save()
+      this.broadcast()
+    }
     this.db.append(this.scope, d.uid, item)
     if (this.traffic.budget) this.traffic.budget.size = null
     item.seq = this.db.event(this.scope, d.uid).seq
@@ -1102,6 +1193,7 @@ class Host {
     }
   }
   async stop() {
+    clearInterval(this.cleaner)
     this.stopping = true
     shortLinks.stop(this)
     clearTimeout(this.reannounce)

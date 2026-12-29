@@ -1,17 +1,18 @@
 import { JoinNotice } from './join-notice'
 import { useHistory } from './use-history'
 import { useState, useEffect, useRef } from 'react'
+import { ComposeTools, MessageExtras, useExtras } from './chat-extras'
 import { MessageStatus } from './direct'
 import { InlineEdit } from './inline-edit'
 import { ImageAttachment } from './image-viewer'
 import { PollCreator, PollResults } from './polls'
 import { GifPicker, GifButton } from './gifs'
 import { mentioned } from '../core/roles.cjs'
-import { Mention, MentionInput } from './mentions'
+import { MentionInput } from './mentions'
 import { messageBody } from './mention-draft.cjs'
-import Markdown from 'react-markdown'
+import { Rich } from './rich'
 import { ChannelWelcome } from './channel-welcome'
-import gfm from 'remark-gfm'
+
 import {
   Hash,
   Plus,
@@ -92,75 +93,6 @@ function File({ file, allowBrowser }) {
     </div>
   )
 }
-// Resolve only the inline nodes we inserted at known offsets. A member's
-// display name never becomes Markdown syntax or a link destination.
-function Rich({ message, ...profile }) {
-  const { text, mentions } = message
-  let offset = 0
-  function render(part, i) {
-    const start = offset
-    offset += part.length
-    if (i % 2)
-      return (
-        <button
-          key={i}
-          className="spoiler"
-          onClick={(e) => e.currentTarget.classList.toggle('revealed')}
-        >
-          {part.slice(2, -2)}
-        </button>
-      )
-    let source = '',
-      cursor = start
-    const tagged = new Map()
-    for (const tag of mentions || []) {
-      if (tag.start < start || tag.end > offset) continue
-      // Editing can put backticks around a tag that was already chosen.
-      if ((text.slice(0, tag.start).match(/\x60/g)?.length || 0) % 2) continue
-      source += text.slice(cursor, tag.start)
-      tagged.set(source.length, tag)
-      source += '![mention]()'
-      cursor = tag.end
-    }
-    source += text.slice(cursor, offset)
-    return (
-      <Markdown
-        key={i}
-        skipHtml
-        remarkPlugins={[gfm]}
-        components={{
-          img: ({ alt, node }) => {
-            const tag = tagged.get(node.position?.start.offset)
-            return tag ? (
-              <Mention tag={tag} text={text} {...profile} />
-            ) : (
-              <span>{alt}</span>
-            )
-          },
-          a: ({ href, children, node }) =>
-            node.children.some(
-              (child) =>
-                child.tagName === 'img' &&
-                tagged.has(child.position?.start.offset),
-            ) ? (
-              <span>{children}</span>
-            ) : (
-              <button
-                className="link"
-                title={href}
-                onClick={safe(() => api('open', { url: href }))}
-              >
-                {children}
-              </button>
-            ),
-        }}
-      >
-        {source}
-      </Markdown>
-    )
-  }
-  return <div className="md">{text.split(/(\|\|[^|]+\|\|)/g).map(render)}</div>
-}
 import { ReportButton } from './community-tools'
 export function Chat({
   s,
@@ -204,6 +136,15 @@ export function Chat({
   useEffect(() => {
     if (memberMenu.at) P(null)
   }, [memberMenu.at])
+  const extra = useExtras(scope, room, ask)
+  useEffect(
+    () =>
+      on('syncedDrafts', (data) => {
+        if (data?.[scope] && document.activeElement !== input.current)
+          T(data[scope])
+      }),
+    [scope],
+  )
   const { text } = draft
   const channel = m.channels.find((c) => c.id === room)
   const mentionContext = { ...m, room, channel, me, blocked: prefs.blocked }
@@ -294,18 +235,23 @@ export function Chat({
     })
   }
   const attach = safe(async (f) => {
-    if (f) F(await readFile(f))
+    if (f?.size > 4 * 1048576) extra.add([f])
+    else if (f) F(await readFile(f))
   })
   const submit = safe(async () => {
-    if (!text.trim() && !file) return
+    if (!text.trim() && !file && !extra.files.length) return
+    const additions = await extra.prepare()
+    if (!additions) return
     await send(
       {
         ...messageBody(draft, mentionContext),
+        ...additions,
         file,
         reply: thread || reply?.id,
       },
       'message',
     )
+    extra.clear()
     T({ text: '' })
     F(null)
     R(null)
@@ -360,6 +306,8 @@ export function Chat({
         )?.meta
       : m
   const author = (x) =>
+    sourceMeta(x)?.members[x.author]?.nickname ||
+    m.members[x.author]?.nickname ||
     sourceMeta(x)?.members[x.author]?.name ||
     m.members[x.author]?.name ||
     x.author.slice(0, 9)
@@ -369,7 +317,10 @@ export function Chat({
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault()
-        if (writable) attach(e.dataTransfer.files[0])
+        if (writable)
+          e.dataTransfer.files.length > 1
+            ? extra.add(e.dataTransfer.files)
+            : attach(e.dataTransfer.files[0])
       }}
     >
       {thread && (
@@ -566,6 +517,12 @@ export function Chat({
                       showProfile={(id) => open('person', id)}
                     />
                   )}
+                  <MessageExtras
+                    msg={x}
+                    request={(op, args) =>
+                      api('request', { key: x.source || key, op, args })
+                    }
+                  />
                   {x.file && (
                     <File
                       file={x.file}
@@ -806,13 +763,21 @@ export function Chat({
               />
             </div>
           )}
+          <ComposeTools
+            {...{ extra, draft, input, room }}
+            members={m.members}
+            change={T}
+          />
           <div className="composeLine">
             <input
               ref={files}
               hidden
               type="file"
+              multiple
               onChange={(e) => {
-                attach(e.target.files[0])
+                e.target.files.length > 1
+                  ? extra.add(e.target.files)
+                  : attach(e.target.files[0])
                 e.target.value = ''
               }}
             />
@@ -873,7 +838,9 @@ export function Chat({
             <Icon
               icon={SendHorizontal}
               label="Send"
-              disabled={!text.trim() && !file}
+              disabled={
+                extra.busy || (!text.trim() && !file && !extra.files.length)
+              }
               active
               onClick={submit}
             />

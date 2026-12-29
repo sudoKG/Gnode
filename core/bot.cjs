@@ -64,6 +64,14 @@ class Bot extends EventEmitter {
     )
       return
     const [name, ...args] = m.text.slice(1).trim().split(/\s+/)
+    const access = c.meta.members[this.me]?.bot
+    if (
+      access &&
+      (access.paused ||
+        !access.rooms.includes(m.room) ||
+        !access.commands.includes(name))
+    )
+      return
     const entry = this.handlers.get(name),
       person = c.meta.members[m.author]
     if (

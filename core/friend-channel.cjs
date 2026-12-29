@@ -146,6 +146,19 @@ class FriendChannel extends Client {
       this.emit('change')
       return
     }
+    if (op === 'watch') {
+      check(
+        this.activeVoice === this.room && args.room === this.room,
+        'Join the call first',
+      )
+      const watch = require('./watch.cjs')(args.command, args.time)
+      const targets = [...this.peers].filter(
+        (s) => s.watch && s.voice && !s.same,
+      )
+      check(targets.length, 'Ask a friend with an updated app to join the call')
+      for (const peer of targets) send(peer, { watch })
+      return
+    }
     if (op === 'typing') return
     if (
       !this.group &&
@@ -191,6 +204,16 @@ class FriendChannel extends Client {
     if (typeof r.voice === 'boolean' && !s.same && s.directCalls) {
       s.voice = r.voice
       this.refresh()
+      return
+    }
+    if (r.watch) {
+      if (!s.same && s.voice && s.watch && this.activeVoice === this.room)
+        this.emit('activity', {
+          type: 'watch',
+          room: this.room,
+          from: s.account,
+          ...require('./watch.cjs')(r.watch.command, r.watch.time),
+        })
       return
     }
     if (r.signal || r.media) {
@@ -285,6 +308,7 @@ class FriendChannel extends Client {
         profile: this.identity.profile,
         room: this.room,
         directCalls: true,
+        watch: true,
         mailCap: !this.group,
       }
       s.write(lock(this.auth, bytes({ proof, sig: sign(this.seed, proof) })))
@@ -314,6 +338,7 @@ class FriendChannel extends Client {
         s.same = proof.account === this.me
         s.mailCap = proof.mailCap === true && !this.group
         s.mediaReady = s.directCalls = proof.directCalls === true && !s.same
+        s.watch = proof.watch === true && s.directCalls
         s.log = this.group ? proof.account + '.' + proof.log : proof.log
         if (!s.same) {
           const p = profile(proof.profile)

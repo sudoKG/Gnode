@@ -42,6 +42,11 @@ export function NotificationSettings({ value, change, networks, desktop }) {
           ))}
         </select>
       </label>
+      {toggle(
+        'streamer',
+        'Streamer mode · hide invite links and silence alerts',
+        false,
+      )}
       {desktop &&
         toggle('discreet', 'Hide Network and sender in alerts', false)}
       {networks.length > 0 && (
@@ -102,10 +107,10 @@ export function useNetworkAlerts(prefs, save, scope) {
   const key = menu.n.key,
     current = prefs.networkAlerts?.[key] || ''
   const choose = (v) => {
-    save(replace(prefs, key, v))
+    save(replace(prefs, key, v), { ...prefs.mutedUntil, [key]: 0 })
     set(null)
   }
-  const muted = current === 'off'
+  const muted = current === 'off' || prefs.mutedUntil?.[key] > Date.now()
   const popup = (
     <dialog
       ref={ref}
@@ -124,6 +129,25 @@ export function useNetworkAlerts(prefs, save, scope) {
           {muted ? <Bell /> : <BellOff />}
           {muted ? 'Unmute notifications' : 'Mute notifications'}
         </button>
+        {!muted &&
+          [
+            [15, '15 minutes'],
+            [60, '1 hour'],
+            [480, '8 hours'],
+          ].map(([n, label]) => (
+            <button
+              key={n}
+              onClick={() => {
+                save(prefs.networkAlerts || {}, {
+                  ...prefs.mutedUntil,
+                  [key]: Date.now() + n * 60000,
+                })
+                set(null)
+              }}
+            >
+              Pause for {label}
+            </button>
+          ))}
         <hr />
         {['', 'mentions', 'all'].map((k) => (
           <button key={k} onClick={() => choose(k)}>

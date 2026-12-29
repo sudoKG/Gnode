@@ -1,0 +1,140 @@
+.gnRinging {
+  position: fixed;
+  z-index: 1500;
+  top: max(42px, env(safe-area-inset-top));
+  right: 14px;
+  width: min(310px, 90vw);
+  display: grid;
+  gap: 10px;
+  background: #16212e;
+  color: #eefaff;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid #439dbb;
+  box-shadow: 0 16px 60px #0006;
+}
+.gnRinging button {
+  border-radius: 9px;
+  padding: 8px 14px;
+  margin-right: 8px;
+  min-width: 90px;
+}
+.gnStreaming
+  :is(
+    .qr,
+    .rcWords,
+    [aria-label='Invite link'],
+    .gnTools code,
+    .rc code,
+    .gnTools input[placeholder='Verified public device ID']
+  ) {
+  visibility: hidden;
+}
+.gnStreaming .gnCover small::after {
+  content: ' · Streamer mode';
+}
+.chat header .gnInbox {
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+}
+.chat header .gnInbox svg {
+  width: 21px;
+}
+@media (max-width: 405px) {
+  .chat header {
+    padding-inline: 4px;
+    gap: 1px;
+  }
+  .chat header > button:not(.network) {
+    min-width: 33px;
+    width: 33px;
+    padding: 0;
+  }
+  .chat header .network b,
+  .chat header .network span {
+    font-size: 14px;
+  }
+}
+.gnInbox {
+  position: relative;
+  flex-shrink: 0;
+}
+.gnInbox b {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: #cf405b;
+  color: white;
+  border-radius: 15px;
+  font-size: 10px;
+  padding: 2px 4px;
+}
+.gnTools button.gnEntry {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 12px;
+  border-bottom: 1px solid #8296ae30;
+  justify-content: start;
+}
+.gnEntry small {
+  opacity: 0.75;
+}
+.gnTools,
+.gnTools details,
+.gnCover {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gnTools details,
+.gnCover {
+  padding: 14px 16px;
+  margin: 10px 0;
+  border: 1px solid #8296ae38;
+  background: #7287a30a;
+  border-radius: 13px;
+}
+.gnTools summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 24px;
+}
+.gnTools details[open] summary {
+  margin-bottom: 12px;
+}
+.gnTools :is(button, select, input, textarea) {
+  margin: 4px 5px 4px 0;
+  max-width: 100%;
+  min-height: 34px;
+}
+.gnTools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gnTools input[type='checkbox'] {
+  width: 16px;
+  min-height: 16px;
+}
+.gnTools code,
+.gnTools p {
+  font-size: 13px;
+  line-height: 1.55;
+  opacity: 0.85;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.gnCover img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.gnCover p {
+  white-space: pre-wrap;
+}

@@ -138,6 +138,9 @@ function seal(
     network,
     room,
     kind,
+    ...(kind === 'message' && Number.isSafeInteger(content?.expires)
+      ? { expires: content.expires }
+      : {}),
     ref: ref || '',
     author: id(seed),
     uid,

@@ -1,0 +1,98 @@
+.chat .copy .md {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.chat .copy .md p {
+  margin: 0;
+}
+.chat .copy .md pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  padding: 8px;
+  background: #7386a61a;
+}
+.chat .copy .md blockquote {
+  margin: 5px 0;
+  border-left: 3px solid #8296ae;
+  padding-left: 10px;
+}
+.chat .copy .md .spoiler {
+  background: #71849b;
+  color: transparent;
+  min-height: 0;
+  font: inherit;
+  display: inline;
+  padding: 0 4px;
+}
+.chat .copy .md .spoiler.revealed {
+  color: inherit;
+  background: #71849b22;
+}
+.gnExtras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  max-height: min(240px, 30vh);
+  overflow: auto;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.gnExtras button,
+.gnFormat label,
+.gnExtras select,
+.gnPart {
+  padding: 5px 9px;
+  min-height: 28px;
+  border-radius: 8px;
+  color: inherit;
+  font-size: 13px;
+  background: #7287a320;
+  cursor: pointer;
+  width: auto;
+}
+.gnExtras button:hover,
+.gnPart:hover {
+  background: #54cefc30;
+}
+.gnExtras small {
+  display: block;
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.gnFormat,
+.gnPart {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.gnPart {
+  margin: 4px 0;
+}
+.gnPart img {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.gnFormat input {
+  display: none;
+}
+.gnPreview {
+  border-left: 3px solid #53c4e3;
+  border-radius: 4px;
+  background: #708bae14;
+  display: grid;
+  gap: 3px;
+  padding: 9px 12px;
+  margin: 6px 0;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.gnPreview small {
+  opacity: 0.75;
+}

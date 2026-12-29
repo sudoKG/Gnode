@@ -31,6 +31,9 @@ function snapshot(s) {
     'blocked',
     'muted',
     'folders',
+    'streamer',
+    'mutedUntil',
+    'missed',
     'networkAlerts',
     'channelAlerts',
     'dmAlerts',
@@ -44,6 +47,7 @@ function snapshot(s) {
     publicPrefs[key] = prefs[key]
   return {
     unread: s.unread,
+    activity: s.activity,
     me,
     profile,
     networks,
@@ -98,6 +102,7 @@ function approve() {
   }
   const allowed = [
     'messages',
+    'searchNetwork',
     'markRead',
     'earlier',
     'send',
@@ -139,6 +144,9 @@ function approve() {
             'blocked',
             'muted',
             'folders',
+            'streamer',
+            'mutedUntil',
+            'missed',
             'networkAlerts',
             'channelAlerts',
             'dmAlerts',
@@ -161,6 +169,17 @@ function approve() {
           args.args?.action === 'link'
         )
           throw Error('Approve direct access on the desktop.')
+        if (
+          op === 'request' &&
+          args.op === 'transferPart' &&
+          args.args?.action === 'cache'
+        )
+          throw Error('Manage hosting on desktop.')
+        if (
+          op === 'request' &&
+          ['devices', 'syncDevice', 'deviceProof'].includes(args.op)
+        )
+          throw Error('Manage devices on desktop.')
         if (op === 'request' && args.op === 'voice')
           voice = args.args.room ? args.key : null
         const result = await api(op, args)
@@ -171,18 +190,24 @@ function approve() {
     },
     close,
   )
-  const offs = ['state', 'signal', 'incoming', 'typing', 'warning'].map(
-    (type) =>
-      on(type, (data) => {
-        if (
-          type === 'state' &&
-          (data.me !== link.account ||
-            data.prefs.mode !== 'standard' ||
-            (link.internet && data.prefs.internet === false))
-        )
-          return close()
-        send({ type, data: type === 'state' ? snapshot(data) : data })
-      }),
+  const offs = [
+    'state',
+    'activity',
+    'signal',
+    'incoming',
+    'typing',
+    'warning',
+  ].map((type) =>
+    on(type, (data) => {
+      if (
+        type === 'state' &&
+        (data.me !== link.account ||
+          data.prefs.mode !== 'standard' ||
+          (link.internet && data.prefs.internet === false))
+      )
+        return close()
+      send({ type, data: type === 'state' ? snapshot(data) : data })
+    }),
   )
   link.cleanup = () => {
     offs.forEach((f) => f())

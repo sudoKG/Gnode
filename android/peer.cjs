@@ -36,6 +36,7 @@ class Peer {
       { get: (key) => WebAccess.standby(this.clients.get(key)) },
       (type, value) => this.send({ [type]: value }),
       () => this.prefs.webMembers === true && this.prefs.discovery !== false,
+      WebAccess.gateway(this.prefs.gateway),
     )
     this.recovery = new (require('../core/recovery.cjs').Recovery)(
       db,
@@ -184,6 +185,16 @@ class Peer {
       }
     })
     c.on('change', () => this.update())
+    c.on('syncPrefs', (data) => {
+      if (this.clients.get(c.key) !== c) return
+      const { drafts, ...settings } = data
+      this.prefs = { ...this.prefs, ...settings }
+      this.db.set('mobilePrefs', this.prefs)
+      this.db.set('mobileDrafts', { ...this.db.get('mobileDrafts'), ...drafts })
+      this.send({ syncedDrafts: drafts })
+      this.emit()
+    })
+    c.on('activity', (data) => this.send({ activity: { key: c.key, data } }))
     c.on('signal', (data) => this.send({ signal: { key: c.key, data } }))
     c.on('warning', (message) => this.send({ notice: String(message) }))
   }
@@ -226,6 +237,7 @@ class Peer {
       friendCode: this.friends?.code.state,
       groupInvites: this.friends?.groups.list(),
       lastDM: this.lastDM,
+      activity: require('../core/activity.cjs').collect(chats, this.prefs),
       inbox: direct.inbox(chats, this.prefs.blocked),
       unread: require('../core/unread.cjs').counts(chats, this.prefs.blocked),
       networks: [...this.clients.values()].map((x) => ({
@@ -307,6 +319,8 @@ class Peer {
         pronouns: u.pronouns,
         bio: u.bio,
         flair: u.flair,
+        nickname: u.nickname,
+        bot: u.bot,
         acceptedGuide: u.acceptedGuide,
         status: u.status,
         presence: u.presence,
@@ -326,6 +340,7 @@ class Peer {
         community: c.key === directory.COMMUNITY,
         roles: m?.roles || {},
         guide: m?.community,
+        studio: m?.studio,
         groupMentions: m?.groupMentions,
         allChannels: m?.channels || [],
         welcomeRoom: m?.welcomeRoom,
@@ -390,6 +405,8 @@ class Peer {
           text: x.text,
           mentions: x.mentions,
           file: x.file?.name,
+          files: x.files,
+          expires: x.expires,
           recording: x.file?.url.startsWith('data:audio/webm;'),
           image: /^data:image\/(gif|webp|png|jpe?g);base64,/.test(x.file?.url),
           edited: x.edited,
@@ -404,6 +421,8 @@ class Peer {
   }
   async run({
     op,
+    files,
+    expires,
     trusted,
     action,
     code,
@@ -564,6 +583,23 @@ class Peer {
         this.gifDraft = { token, file: result }
         return { ...result, token }
       }
+      if (op === 'mobileDraft' && c) {
+        check(
+          c.meta?.channels.some((ch) => ch.id === room) &&
+            typeof text === 'string' &&
+            text.length <= 8000,
+        )
+        const drafts = {
+          ...this.db.get('mobileDrafts'),
+          [c.key + room]: { text },
+        }
+        this.db.set('mobileDrafts', drafts)
+        require('../core/sync.cjs').queue(c, { ...this.prefs, drafts })
+        return
+      }
+      if (op === 'mobileDrafts') return this.db.get('mobileDrafts') || {}
+      if (op === 'searchNetwork')
+        return require('../core/chat-tools.cjs').results(c, text, this.prefs)
       if (op === 'markRead') {
         if (
           require('../core/unread.cjs').mark(
@@ -650,6 +686,9 @@ class Peer {
           'Check the STUN or TURN URL',
         )
         const prefs = {
+          missed: settings.missed?.slice(0, 30),
+          streamer: !!settings.streamer,
+          mutedUntil: settings.mutedUntil || {},
           folders: settings.folders ?? this.prefs.folders,
           alerts: settings.alerts !== false,
           dmAlerts: settings.dmAlerts !== false,
@@ -693,9 +732,20 @@ class Peer {
           discovery: settings.discovery !== false,
           directFriends: settings.directFriends !== false,
           webMembers: settings.webMembers === true,
+          gateway: field(settings.gateway || '', 320),
+        }
+        const endpoint = WebAccess.gateway(prefs.gateway)
+        if ((prefs.gateway || '') !== (this.prefs.gateway || '')) {
+          this.web.clear()
+          this.web.endpoint = endpoint
         }
         this.db.set('mobilePrefs', prefs)
         this.prefs = prefs
+        for (const client of this.clients.values())
+          require('../core/sync.cjs').queue(client, {
+            ...prefs,
+            drafts: this.db.get('mobileDrafts'),
+          })
         this.friends?.configure({ ...prefs, isolated: !this.autoCommunity })
         const route = this.addCommunity()
         if (route) await this.connect(route)
@@ -783,8 +833,21 @@ class Peer {
           await c.request('friend', { user, action, trusted })
           return this.emit()
         }
-        if (['reports', 'resolveReport', 'report', 'automod'].includes(op)) {
+        if (
+          [
+            'reports',
+            'studio',
+            'watch',
+            'devices',
+            'syncDevice',
+            'transferPart',
+            'resolveReport',
+            'report',
+            'automod',
+          ].includes(op)
+        ) {
           const result = await c.request(op, args)
+          if (op === 'transferPart') return result
           this.emit()
           return result
         }
@@ -936,7 +999,7 @@ class Peer {
               : undefined
           check(
             typeof text === 'string' &&
-              (text.trim() || file) &&
+              (text.trim() || file || files?.length) &&
               text.length <= 8000,
             'Write up to 8000 characters',
           )
@@ -966,7 +1029,15 @@ class Peer {
                   .size === poll.length,
               'Choose 2 to 10 different answers',
             )
-          c.post(room, { text: text.trim(), mentions, reply, file, poll })
+          c.post(room, {
+            text: text.trim(),
+            mentions,
+            reply,
+            file,
+            poll,
+            files,
+            expires,
+          })
           if (file && !welcome) this.gifDraft = null
         } else if (['edit', 'delete', 'reaction', 'vote'].includes(op)) {
           const item = c.messages.get(uid)

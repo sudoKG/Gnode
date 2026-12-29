@@ -286,7 +286,7 @@ export function Recovery({ s, run, close }) {
                 className="secondary"
                 onClick={() => perform('stop')}
               >
-                Stop daily backups
+                Stop scheduled backups
               </button>
             </>
           )}
@@ -398,10 +398,21 @@ export function Recovery({ s, run, close }) {
                 'hosting',
                 'Include primary hosting keys and hosted history',
               )}
-              {toggle('daily', 'Save daily to a folder')}
+              {toggle('daily', 'Schedule encrypted backups to a folder')}
+              {form.daily && (
+                <select
+                  aria-label="Backup interval"
+                  value={form.interval || 1}
+                  onChange={(e) => change('interval', Number(e.target.value))}
+                >
+                  <option value={1}>Daily</option>
+                  <option value={3}>Every three days</option>
+                  <option value={7}>Weekly</option>
+                </select>
+              )}
               <p>
                 {form.daily
-                  ? 'Saves now and once daily while this account is active. The backup key stays on this device. Remove old files yourself.'
+                  ? 'Choose a local or mounted network folder. Saves now and on schedule while this account is active. The backup key stays on this device. Remove old files yourself.'
                   : 'One encrypted file, up to 32 MiB.'}
               </p>
             </>

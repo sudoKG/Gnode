@@ -46,7 +46,12 @@ class Standby extends Host {
       Math.max(0, d.expires - Date.now()),
     ).unref()
     for (const c of this.clients)
-      if (c.user && !this.m.members[c.user]) c.destroy()
+      if (
+        c.user &&
+        (!this.m.members[c.user] ||
+          (this.m.locks?.[c.user] && !this.m.locks[c.user].includes(c.device)))
+      )
+        c.destroy()
     this.broadcast()
   }
   savePending() {
@@ -171,6 +176,7 @@ class Standby extends Host {
     check(
       [
         'voice',
+        'parts',
         'typing',
         'post',
         'merge',

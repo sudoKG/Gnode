@@ -467,6 +467,47 @@ async function test() {
   await a.getByText('No open reports').waitFor()
   await click(a, 'Close')
   console.log('PASS encrypted report from member to owner and resolution')
+  await click(a, 'Activity inbox')
+  const activity = a.getByRole('dialog', { name: 'Activity inbox' })
+  await activity.getByText('Mute this conversation').click()
+  await click(activity, '15 min')
+  await activity.getByText(/Muted until/).waitFor()
+  await click(activity, 'Resume')
+  await activity.getByText('No timer').waitFor()
+  await click(activity, 'Close')
+  await a
+    .locator('.gnExtras [title="Formatting, attachments & expiration"]')
+    .click()
+  await a.locator('.gnExtras input[type=file]').setInputFiles([
+    {
+      name: 'first.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('First payload'),
+    },
+    {
+      name: 'second.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Second payload'),
+    },
+  ])
+  await a
+    .locator('.gnExtras .gnPart')
+    .last()
+    .getByRole('button', { name: '↑' })
+    .click()
+  assert.match(
+    await a.locator('.gnExtras .gnPart').first().innerText(),
+    /second.txt/,
+  )
+  await a
+    .getByLabel('Message', { exact: true })
+    .fill('Two encrypted attachments')
+  await a.getByLabel('Message', { exact: true }).press('Enter')
+  await b.locator('article .gnPart').filter({ hasText: 'first.txt' }).waitFor()
+  await b.locator('article .gnPart').filter({ hasText: 'second.txt' }).waitFor()
+  console.log(
+    'PASS activity mute timer, attachment order and two encrypted transfers',
+  )
   assert.equal(
     await b
       .locator('article .by button')

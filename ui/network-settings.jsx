@@ -1,3 +1,4 @@
+import { Studio, pages, Banner } from './studio'
 import { useState } from 'react'
 import { activeInvite } from '../core/invites.cjs'
 import {
@@ -76,6 +77,8 @@ import { Transfer } from './migration'
 import { Insights } from './insights'
 import { Moderation } from './community-tools'
 export function NetworkSettings({
+  prefs,
+  savePrefs,
   tools,
   phone,
   net,
@@ -93,6 +96,8 @@ export function NetworkSettings({
 }) {
   const [tab, show] = useState('Overview'),
     [q, search] = useState(''),
+    [after, since] = useState(''),
+    [before, until] = useState(''),
     [filter, setFilter] = useState(''),
     [draft, edit] = useState(null),
     [expanded, expand] = useState(''),
@@ -126,6 +131,7 @@ export function NetworkSettings({
     ['Members', Users, members.length],
     ['Roles', Shield, roles.length + 3],
     ['Live map', Server],
+    ...pages.map((p, i) => [p, i === 1 ? Shield : Users]),
     ...(owner && net.local && tools && !phone
       ? [['Move primary', Server]]
       : []),
@@ -226,6 +232,8 @@ export function NetworkSettings({
     )
   const entries = audit.filter(
     (a) =>
+      (!after || a.time >= new Date(after + 'T00:00').getTime()) &&
+      (!before || a.time <= new Date(before + 'T23:59:59.999').getTime()) &&
       (!filter || a.op === filter) &&
       match(
         [
@@ -233,6 +241,8 @@ export function NetworkSettings({
           a.actor,
           m.members[a.user]?.name,
           a.subject,
+          a.before,
+          a.after,
           a.target,
           a.user,
         ].join(' '),
@@ -386,6 +396,25 @@ export function NetworkSettings({
         ) : (
           <>
             {!ready && <p>Connect to the primary host to make changes.</p>}
+            {pages.includes(page) && (
+              <Studio
+                {...{
+                  page,
+                  request,
+                  staff,
+                  owner,
+                  m,
+                  net,
+                  me,
+                  run,
+                  ready,
+                  busy,
+                  prefs,
+                  savePrefs,
+                }}
+              />
+            )}
+            {page === 'Overview' && <Banner m={m} />}
             {page === 'Live map' && (
               <>
                 <Health net={net} m={m} me={me} />
@@ -943,6 +972,24 @@ export function NetworkSettings({
               <>
                 <h3>Audit log</h3>
                 <p>The most recent 150 events, in your local time.</p>
+                <div className="nsActions">
+                  <label>
+                    From
+                    <input
+                      type="date"
+                      value={after}
+                      onChange={(e) => since(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Through
+                    <input
+                      type="date"
+                      value={before}
+                      onChange={(e) => until(e.target.value)}
+                    />
+                  </label>
+                </div>
                 {find(
                   'Search activity',
                   [...new Set(audit.map((a) => a.op))].map((k) => [
@@ -981,6 +1028,12 @@ export function NetworkSettings({
                         </summary>
                         <div className="nsInset">
                           <small>Account · {a.user}</small>
+                          {(a.before || a.after) && (
+                            <>
+                              <small>Before · {a.before || 'None'}</small>
+                              <small>After · {a.after || 'None'}</small>
+                            </>
+                          )}
                           {a.target && <small>Target · {a.target}</small>}
                         </div>
                       </details>

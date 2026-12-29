@@ -1,3 +1,4 @@
+import { CallTools, policyFor } from './call-tools'
 import { useState, useEffect, useRef } from 'react'
 import { capturePhone } from '../android/screen'
 import { Privacy } from './insights'
@@ -216,11 +217,13 @@ export function Call(props) {
     />
   )
 }
-function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
+function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
   const { api, on } = mobile || { api: desktopApi, on: desktopOn }
   const { key, room } = call,
     people = net?.meta?.members || {}
-  const [deaf, D] = useState(false)
+  const rule = policyFor(net?.meta, me, room)
+  const [localDeaf, D] = useState(false),
+    deaf = !!(localDeaf || rule.deaf)
   const [board, showBoard] = useState(false),
     [volume, adjust] = useState({}),
     [sounds, enable] = useState(true),
@@ -242,6 +245,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
     const now = Date.now()
     if (
       !clip ||
+      policyFor(net?.meta, from, room).muted ||
       deaf ||
       !sounds ||
       !level(from) ||
@@ -270,7 +274,8 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
   const [local, setLocal] = useState({}),
     [remotes, change] = useState([]),
     [ready, start] = useState(false),
-    [mute, M] = useState(false),
+    [localMute, M] = useState(!!call.moved),
+    mute = !!(localMute || rule.muted),
     [pick, P] = useState(null),
     [audio, A] = useState(false)
   const [cues] = useState(() => new VoiceCues(playVoiceCue))
@@ -474,6 +479,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
         },
       })
       if (!alive.current) return stop(mic)
+      mic.getAudioTracks()[0].enabled = !(mute || deaf || prefs.ptt)
       tracks.mic = mic
       mobile?.calling(true)
       mic.getAudioTracks()[0].onended = () => {
@@ -630,21 +636,49 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
     if (!mic) return
     mic.enabled = !(mute || deaf || prefs.ptt)
     if (!prefs.ptt) return
+    let timer,
+      held = false,
+      repeating = false
+    const global = !mobile && !window.gnode?.web && prefs.talkKey
+    const off = global
+      ? on('talkPulse', () => {
+          if (mute || deaf) return
+          mic.enabled = true
+          clearTimeout(timer)
+          timer = setTimeout(
+            () => {
+              if (!held) mic.enabled = false
+              repeating = false
+            },
+            repeating ? 145 : 600,
+          )
+          repeating = true
+        })
+      : null
+    if (global)
+      api('talkKey', { keyName: global }).catch((e) => notice(e.message))
     const down = (e) => {
+      if (e.code === 'ControlRight') held = true
       if (e.code === 'ControlRight' && !mute && !deaf) mic.enabled = true
     }
     const up = (e) => {
-      if (!e.code || e.code === 'ControlRight') mic.enabled = false
+      if (!e.code || e.code === 'ControlRight') {
+        held = false
+        mic.enabled = false
+      }
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', up)
     return () => {
+      clearTimeout(timer)
+      off?.()
+      if (global) api('talkKey', {}).catch(() => {})
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', up)
     }
-  }, [ready, mute, deaf, prefs.ptt])
+  }, [ready, mute, deaf, prefs.ptt, prefs.talkKey])
   const off = (key) => {
     if (key === 'screen') projection.current?.close()
     stop(tracks[key])
@@ -741,7 +775,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
             level={level(p.user)}
             changeLevel={setLevel(p.user)}
             stream={p.cam}
-            quiet={deaf}
+            quiet={deaf || policyFor(net?.meta, p.user, room).muted}
             output={prefs.output}
             user={people[p.user]}
             name={
@@ -758,7 +792,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
               changeLevel={setLevel(p.user)}
               stream={p.screen}
               video
-              quiet={deaf}
+              quiet={deaf || policyFor(net?.meta, p.user, room).muted}
               output={prefs.output}
               name="Shared screen"
             />
@@ -825,13 +859,18 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
         </div>
       )}
       <div className="line callbar">
+        <CallTools
+          {...{ pcs, tracks, ready, call, me, net, on, ask, mobile, move }}
+          muted={mute || deaf}
+          ptt={prefs.ptt}
+        />
         <Privacy net={net} route={path} call />
         <span>
           {net?.status !== 'Connected'
             ? 'Reconnecting call…'
             : ready
               ? prefs.ptt
-                ? 'Hold right Ctrl'
+                ? 'Hold ' + (prefs.talkKey || 'right Ctrl')
                 : mobile
                   ? call.name
                   : 'Voice connected'

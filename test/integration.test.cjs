@@ -46,6 +46,144 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('Network device approvals, encrypted sync and revocation', async (t) => {
+  const { client, owner, h, route } = await setup(t)
+  const a = client(owner),
+    b = client(owner)
+  await wait(() => [a, b].every((c) => c.status === 'Connected'))
+  const { online, current } = await a.request('devices', { action: 'list' })
+  assert.equal(online.length, 2)
+  const target = online.find((k) => k !== current)
+  await a.request('devices', { action: 'update', previous: [], ids: online })
+  const key = h.key + h.m.channels[0].id
+  await a.request('syncDevice', {
+    action: 'send',
+    target,
+    data: {
+      theme: 'dark',
+      turnPass: 'never',
+      drafts: { [key]: { text: 'hello' }, other: 'no' },
+    },
+  })
+  assert.deepEqual((await b.request('syncDevice', { action: 'get' })).data, {
+    theme: 'dark',
+    drafts: { [key]: { text: 'hello' } },
+  })
+  let changed
+  b.on('syncPrefs', (d) => {
+    changed = d
+  })
+  await b.request('syncDevice', { action: 'auto', enable: true, data: {} })
+  await a.request('syncDevice', {
+    action: 'send',
+    target,
+    data: { theme: 'light' },
+  })
+  await wait(() => changed?.theme === 'light')
+  await b.request('syncDevice', { action: 'auto', enable: false })
+  await a.request('devices', {
+    action: 'update',
+    previous: online,
+    ids: [current],
+  })
+  const denied = client(owner)
+  await wait(() => denied.status === 'Denied')
+  assert.equal(h.m.owner, a.me)
+})
+test('Network tools check authorization, transfer chunks, purge timers and pause joins', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client()
+  await wait(() =>
+    [a, b].every(
+      (c) =>
+        c.status === 'Connected' && Object.keys(c.meta.members).length === 2,
+    ),
+  )
+  const room = h.m.channels[0].id
+  await assert.rejects(
+    b.request('studio', { action: 'raid', limit: 3, minutes: 10 }),
+  )
+  await b.request('studio', { action: 'nickname', user: b.me, name: 'Pilot' })
+  assert.equal(h.m.members[b.me].nickname, 'Pilot')
+  await a.request('studio', {
+    action: 'event',
+    title: 'Group chat',
+    at: Date.now() + 90000,
+  })
+  const event = h.m.studio.events[0].id
+  await b.request('studio', { action: 'rsvp', event, going: true })
+  assert.deepEqual(h.m.studio.events[0].going, [a.me, b.me])
+  const args = { room, count: 1, hash: 'a'.repeat(64), action: 'progress' }
+  const { key, next } = await b.request('transferPart', args)
+  assert.equal(next, 0)
+  const content = Buffer.from('test').toString('base64')
+  await b.request('transferPart', {
+    ...args,
+    action: 'put',
+    index: 0,
+    key,
+    content,
+  })
+  assert.equal((await b.request('transferPart', args)).next, 1)
+  assert.equal(
+    (
+      await a.request('transferPart', {
+        ...args,
+        action: 'get',
+        key,
+        index: 0,
+        author: b.me,
+      })
+    ).content,
+    content,
+  )
+  const mid = b.post(room, { text: 'expires', expires: Date.now() + 1800 })
+  await wait(() => a.messages.has(mid))
+  assert.ok(!h.db.event(h.scope, mid).event.data.shareText)
+  await wait(() => !a.messages.has(mid))
+  await a.request('studio', { action: 'raid', limit: 3, minutes: 10 })
+  const other = client()
+  await wait(() => other.status === 'Denied')
+  assert.equal(b.status, 'Connected')
+})
+test('stage, playback and moderation stay in the selected voice channel', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client(),
+    c = client()
+  await wait(() =>
+    [a, b, c].every(
+      (x) =>
+        x.status === 'Connected' && Object.keys(x.meta.members).length === 3,
+    ),
+  )
+  const room = h.m.channels.find((k) => k.type === 'voice').id
+  const studio = (c, action, args = {}) =>
+    c.request('studio', { action, room, ...args })
+  await a.request('voice', { room })
+  await b.request('voice', { room })
+  await studio(a, 'stage', { on: true })
+  const muted = () =>
+    require('../core/studio.cjs').voiceRule(h.m, b.me, room).muted
+  assert.ok(muted())
+  await studio(b, 'hand', { raise: true })
+  await assert.rejects(studio(b, 'speaker', { user: b.me, on: true }))
+  await studio(a, 'speaker', { user: b.me, on: true })
+  assert.ok(!muted())
+  await studio(a, 'voiceControl', { user: b.me, control: 'muted', on: true })
+  assert.ok(muted())
+  const seen = []
+  b.on('activity', (d) => seen.push(d))
+  c.on('activity', () => assert.fail('Playback sent outside the call'))
+  await a.request('watch', { command: 'seek', time: 21, room })
+  await wait(() => seen.length)
+  assert.equal(seen[0].time, 21)
+  await assert.rejects(c.request('watch', { command: 'seek', time: 21, room }))
+  await studio(a, 'voiceControl', { user: b.me, control: 'disconnect' })
+  await wait(() => seen[1]?.type === 'move')
+  assert.equal(seen[1].room, null)
+})
 test('reports are sealed to moderators, can be resolved and AutoMod applies before sending', async (t) => {
   const { client, h, owner } = await setup(t)
   const a = client(owner),

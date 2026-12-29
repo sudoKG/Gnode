@@ -193,9 +193,9 @@ export function Dialogs({
         prefs.internet !== false &&
         prefs.webMembers && (
           <p>
-            Browser access is on. Gnode checks gnode.chat for requests, sharing
-            your IP and the Network ID. You can turn this off in Settings under
-            Connections.
+            Browser access is on. Gnode checks your connection gateway for
+            requests, sharing your IP and the Network ID. You can turn this off
+            in Settings under Connections.
           </p>
         )}
       {v.internet &&
@@ -440,6 +440,13 @@ export function Dialogs({
             {n.name} · {n.key.slice(0, 10)}
           </button>
         ))}
+        {info?.preview && (
+          <div className="gnCover" style={{ borderColor: info.preview.accent }}>
+            <small>Invite preview · supplied by sender</small>
+            <b>{info.preview.name}</b>
+            <p>{info.preview.description}</p>
+          </div>
+        )}
         {info && (
           <p>
             {info.short
@@ -679,12 +686,18 @@ export function Dialogs({
                     )}
                     <p>
                       On by default. During outages, authorized volunteers can
-                      reconnect existing web members. Active hosts check
-                      gnode.chat about every six seconds, sharing their IP and
-                      host ID. Connections use Google STUN. Turning this off
+                      reconnect existing web members. Active hosts check the
+                      selected gateway about every six seconds, sharing their IP
+                      and host ID. Connections use Google STUN. Turning this off
                       stops checks here. Offline volunteers can keep their last
                       permissions for up to seven days.
                     </p>
+                    {v.webMembers &&
+                      input('gateway', 'Community web gateway', {
+                        placeholder: 'https://gnode.chat/app/connect.php',
+                        maxLength: 320,
+                        required: false,
+                      })}
                     {check('checkUpdates', 'Check GitHub for app updates')}
                     <p>
                       GitHub sees your IP address. Downloads start only when you
@@ -746,6 +759,21 @@ export function Dialogs({
             ))}
             {check('voiceSounds', 'Voice join and leave sounds')}
             {check('ptt', 'Push to talk · right Ctrl while focused')}
+            {!window.gnode.web && v.ptt && (
+              <>
+                {select('talkKey', 'Background push to talk', {
+                  '': 'Off',
+                  F6: 'F6',
+                  F7: 'F7',
+                  F8: 'F8',
+                  F9: 'F9',
+                })}
+                <p>
+                  Reserves this key during calls. Hold to transmit using system
+                  key repeat. Without repeat, audio stops after a short pulse.
+                </p>
+              </>
+            )}
             {check('raw', 'Disable noise, echo and gain processing')}
             <div className="cols">
               {select('width', 'Share width', {
@@ -1006,6 +1034,8 @@ export function Dialogs({
       <Modal title="Network settings" close={close} wide="network">
         {m && (
           <NetworkSettings
+            prefs={prefs}
+            savePrefs={(next) => api('prefs', next)}
             tools={
               !window.gnode.web &&
               ((op, args) => api(op, { key: net.key, args }))

@@ -120,6 +120,16 @@ module.exports = async function exerciseRoleEditor(page, platform) {
   await button('Save roles').click()
   await badge.nth(1).waitFor()
   assert.deepEqual(await badge.allTextContents(), ['Designer', 'Studio'])
+  await button('Events & identity').click()
+  await settings.getByText('Upcoming events', { exact: true }).waitFor()
+  await fits()
+  await button('Safety & access').click()
+  await settings.getByText('Preview permissions', { exact: true }).click()
+  await settings.getByText(/Role grants/).waitFor()
+  await fits()
+  await button('Voice rooms').click()
+  await button('Save AFK channel').waitFor()
+  await fits()
   await button('Roles').click()
   console.log(
     'PASS',

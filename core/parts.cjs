@@ -1,0 +1,275 @@
+// Encrypted attachments live in a bounded, separate cache. The host sees
+// recipients, part counts and timing, never file names or plaintext hashes.
+const {
+  bytes,
+  check,
+  seal,
+  verify,
+  open,
+  token,
+  isKey,
+} = require('./crypto.cjs')
+const { audience, permission, admin } = require('./rules.cjs')
+const MAX = 256,
+  DAY = 86400000
+function valid(f) {
+  return (
+    f &&
+    /^[\w-]{24}$/.test(f.id) &&
+    Number.isInteger(f.count) &&
+    f.count > 0 &&
+    f.count <= MAX &&
+    typeof f.name === 'string' &&
+    f.name.length <= 160 &&
+    Number.isInteger(f.size) &&
+    f.size > 0 &&
+    f.size <= 64 * 1048576 &&
+    f.count === Math.ceil(f.size / 262144) &&
+    /^[a-f0-9]{64}$/.test(f.hash)
+  )
+}
+function namespace(h) {
+  return (h.delegated || h.pool ? 'volunteerFiles:' : 'files:') + h.key
+}
+function drop(h) {
+  const slot = namespace(h)
+  for (const id of Object.keys(h.db.get(slot) || {}))
+    h.db.clear(slot + ':' + id)
+  h.db.del(slot)
+}
+function receive(c, r) {
+  const pool = c.pool
+  if (!pool?.options?.cacheFiles || !pool.mine || !pool.listener) return
+  const { key, index, count, packet, until } = r,
+    d = packet?.data
+  if (
+    !/^[\w-]{24}$/.test(key) ||
+    !Number.isInteger(index) ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > MAX ||
+    index < 0 ||
+    index >= count ||
+    !(until > Date.now() && until <= Date.now() + 8 * DAY)
+  )
+    return
+  if (
+    !d?.boxes?.[c.me] ||
+    d.network !== c.key ||
+    d.ref !== key + '.' + index ||
+    d.kind !== 'part' ||
+    !verify(d.author, d, packet.sig)
+  )
+    return
+  const slot = namespace(c),
+    all = prune(c),
+    item = all[key],
+    length = bytes(packet).length
+  if (
+    length > 500000 ||
+    index !== (item?.next || 0) ||
+    (!item &&
+      (Object.keys(all).length >= 30 ||
+        Object.values(all).reduce((n, x) => n + x.count, 0) + count > 512))
+  )
+    return
+  if (!pool.budget.allow(length, length)) return
+  c.db.append(slot + ':' + key, d.ref, { packet })
+  all[key] = {
+    user: d.author,
+    room: d.room,
+    count,
+    next: index + 1,
+    until,
+    size: (item?.size || 0) + length,
+  }
+  c.db.set(slot, all)
+  pool.budget.size = null
+}
+function prune(h) {
+  const slot = namespace(h),
+    all = h.db.get(slot) || {}
+  let changed = false
+  for (const [id, v] of Object.entries(all)) {
+    if (v.until > Date.now()) continue
+    h.db.clear(slot + ':' + id)
+    delete all[id]
+    changed = true
+  }
+  if (changed) h.db.set(slot, all)
+  return all
+}
+function host(h, s, r) {
+  const { room, key, index, count } = r,
+    u = s.user
+  check(
+    (!h.delegated ||
+      (r.action === 'get' && h.client?.pool.options?.cacheFiles)) &&
+      /^[\w-]{24}$/.test(key) &&
+      Number.isInteger(count) &&
+      count > 0 &&
+      count <= MAX,
+    'Invalid transfer',
+  )
+  check(h.allowed(u, room), 'No access')
+  const slot = namespace(h),
+    all = prune(h),
+    entry = all[key],
+    scope = slot + ':' + key
+  check(
+    !entry || (entry.room === room && entry.count === count),
+    'Transfer mismatch',
+  )
+  if (r.action === 'progress') {
+    check(!entry || entry.user === u, 'Only the uploader can resume')
+    return { next: entry?.next || 0, complete: !!entry && entry.next === count }
+  }
+  check(Number.isInteger(index) && index >= 0 && index < count, 'Invalid part')
+  const ref = key + '.' + index
+  if (r.action === 'get') {
+    const p = entry && h.db.event(scope, ref)?.packet
+    check(p?.data.boxes[u], 'File unavailable or expired')
+    return p
+  }
+  const packet = r.packet,
+    d = packet?.data
+  const ch = h.m.channels.find((c) => c.id === room)
+  check(
+    r.action === 'put' &&
+      permission(h.m, u, 'post') &&
+      !(h.m.members[u].until > Date.now()) &&
+      (ch?.type !== 'announcement' || admin(h.m, u)),
+    'Upload not permitted',
+  )
+  require('./community.cjs').requireRules(h.m, u, room)
+  check(
+    (!entry || entry.user === u) && index === (entry?.next || 0),
+    'Resume this upload',
+  )
+  check(
+    d?.network === h.key &&
+      d.room === room &&
+      d.author === u &&
+      d.kind === 'part' &&
+      d.ref === ref &&
+      bytes(packet).length < 500000 &&
+      verify(u, d, packet.sig),
+    'Invalid encrypted part',
+  )
+  const users = audience(h.m, room, u)
+  check(
+    users.length === Object.keys(d.boxes).length &&
+      users.every((id) => d.boxes[id]),
+    'Recipients changed',
+  )
+  const group = Object.keys(d.boxes).sort().join()
+  if (entry)
+    check(group === entry.group, 'Members changed. Start a fresh upload.')
+  else {
+    const files = Object.values(all)
+    check(
+      files.length < 150 &&
+        files.reduce((n, x) => n + x.count, 0) + count <= 2048 &&
+        files.filter((x) => x.user === u).reduce((n, x) => n + x.count, 0) +
+          count <=
+          512,
+      'Seven-day file quota reached',
+    )
+    all[key] = {
+      user: u,
+      group,
+      room,
+      count,
+      next: 0,
+      until: Date.now() + 7 * DAY,
+    }
+  }
+  h.db.append(scope, ref, { packet })
+  all[key].next++
+  h.db.set(slot, all)
+  for (const peer of h.clients)
+    if (
+      peer.mirror &&
+      peer.cacheFiles &&
+      peer.user &&
+      d.boxes[peer.user] &&
+      h.m.sharing.hosts.some((v) => v.user === peer.user)
+    ) {
+      try {
+        h.send(peer, {
+          partMirror: { packet, key, count, index, until: all[key].until },
+        })
+      } catch {}
+    }
+  return { next: index + 1, until: all[key].until }
+}
+async function client(c, r) {
+  const { room, action, index, author } = r
+  if (action === 'cache') {
+    check(c.pool.options && c.pool.listener, 'Start volunteering first')
+    await c.request('cacheFiles', { enable: !!r.enable })
+    c.pool.options.cacheFiles = !!r.enable
+    if (!r.enable) {
+      drop(c)
+      c.pool.budget.size = null
+    }
+    c.pool.save()
+    return
+  }
+  check(
+    !c.route.independent && (!c.meta?.standby || action === 'get'),
+    'File transfer needs a primary Network host',
+  )
+  if (action === 'progress') {
+    check(/^[a-f0-9]{64}$/.test(r.hash), 'Invalid file')
+    const slot = 'upload:' + c.key + ':' + room + ':' + r.hash
+    const key = (!r.restart && c.db.get(slot)) || token()
+    c.db.set(slot, key)
+    const progress = await c.request('parts', {
+      room,
+      action,
+      key,
+      count: r.count,
+    })
+    if (progress.complete) c.db.del(slot)
+    return { ...progress, key }
+  }
+  const { key, count } = r,
+    ref = key + '.' + index
+  check(
+    /^[\w-]{24}$/.test(key) &&
+      Number.isInteger(index) &&
+      index >= 0 &&
+      index < count &&
+      count <= MAX,
+    'Invalid part',
+  )
+  if (action === 'put') {
+    check(
+      typeof r.content === 'string' && r.content.length <= 349528,
+      'Invalid data',
+    )
+    const packet = seal(
+      c.seed,
+      c.key,
+      room,
+      'part',
+      ref,
+      audience(c.meta, room, c.me),
+      { content: r.content },
+    )
+    return c.request('parts', { room, action, key, index, count, packet })
+  }
+  check(action === 'get' && isKey(author), 'Invalid sender')
+  const packet = await c.request('parts', { room, action, key, index, count })
+  const d = packet.data
+  check(
+    d.author === author &&
+      d.kind === 'part' &&
+      d.room === room &&
+      d.ref === ref,
+    'File does not match message',
+  )
+  return open(c.seed, c.key, packet)
+}
+module.exports = { valid, host, client, prune, drop, receive }

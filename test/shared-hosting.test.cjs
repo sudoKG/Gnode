@@ -195,6 +195,35 @@ test('only authorized applications reach the roster, including read-only invitat
   await wait(() => !b.pool.proof?.data.admission)
   await assert.rejects(b.request('acceptJoin', args))
 })
+test('opted-in volunteers serve completed encrypted uploads during primary outage', async (t) => {
+  const { a, b, c, d, h, room } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [] })
+  await wait(() => b.meta.sharing.mode === 'community')
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.proof && b.pool.report.ready)
+  await b.request('transferPart', { action: 'cache', enable: true })
+  const init = { action: 'progress', room, count: 2, hash: 'a'.repeat(64) }
+  const { key } = await a.request('transferPart', init)
+  const packet = {
+    action: 'put',
+    room,
+    key,
+    count: 2,
+    index: 0,
+    content: Buffer.alloc(262144, 9).toString('base64'),
+  }
+  await a.request('transferPart', packet)
+  assert.equal((await a.request('transferPart', init)).next, 1)
+  await a.request('transferPart', { ...packet, index: 1, content: 'dGVzdA==' })
+  await wait(() => b.db.get('volunteerFiles:' + h.key)?.[key]?.next === 2)
+  assert.equal(c.db.get('volunteerFiles:' + h.key), undefined)
+  await a.stop()
+  await h.stop()
+  await wait(() => d.status === 'Connected' && d.meta.standby === b.me)
+  const get = { action: 'get', room, key, count: 2, index: 0, author: a.me }
+  assert.equal((await d.request('transferPart', get)).content, packet.content)
+  await assert.rejects(d.request('transferPart', { ...get, author: b.me }))
+})
 test('Network photos require admin permission and survive community handoff', async (t) => {
   const { a, b, d, h, start } = await setup(t)
   // A solid 160 x 160 WebP. The host suite runs without platform image libraries.

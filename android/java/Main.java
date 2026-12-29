@@ -27,6 +27,7 @@ public final class Main extends Activity {
     private static boolean serving;
     private String invite;
     private PermissionRequest pending;
+    private volatile byte[][] exportParts;
     private ValueCallback<Uri[]> photoChoice;
     private static final String ROOT="https://gnode.invalid/";
     private static final Map<String,String> ASSETS = new HashMap<>();
@@ -90,7 +91,7 @@ public final class Main extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if(!visible || !(ROOT+"index.html").equals(web.getUrl()) || photoChoice!=null)return false;
-                boolean audio=false, gif=false;
+                boolean audio=false, gif=false, any=params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
                 for(String type:params.getAcceptTypes()){
                     if(type.startsWith("audio/"))audio=true;
                     if(type.contains("image/gif"))gif=true;
@@ -100,6 +101,7 @@ public final class Main extends Activity {
                     : new String[]{"image/jpeg","image/png","image/webp"};
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(audio ? "audio/*" : "image/*").putExtra(Intent.EXTRA_MIME_TYPES,allowed);
+                if(any)pick.setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).removeExtra(Intent.EXTRA_MIME_TYPES);
                 photoChoice=callback;
                 try { startActivityForResult(pick,12); }
                 catch(ActivityNotFoundException e){photoChoice=null;callback.onReceiveValue(null);}
@@ -142,11 +144,33 @@ public final class Main extends Activity {
             if(ready) web.evaluateJavascript("window.gnodeProjection?.("+allowed+")",null);
             return;
         }
+        if(code==82){
+            final byte[][] chunks=exportParts;
+            exportParts=null;
+            if(chunks!=null && result==RESULT_OK && data!=null && data.getData()!=null){
+                final Uri target=data.getData();
+                new Thread(()->{
+                    try(OutputStream out=getContentResolver().openOutputStream(target,"wt")){
+                        for(byte[] chunk:chunks)out.write(chunk);
+                    }catch(Exception ex){runOnUiThread(()->android.widget.Toast.makeText(this,"File save failed",android.widget.Toast.LENGTH_LONG).show());}
+                }).start();
+            }
+            return;
+        }
         if(RecoveryFiles.result(this,code,result,data)) return;
         Update.resume(this,code);
         if(code!=12 || photoChoice==null)return;
         ValueCallback<Uri[]> callback=photoChoice;
         photoChoice=null;
+        if(result==RESULT_OK && data!=null && data.getClipData()!=null){
+            ClipData clip=data.getClipData();
+            ArrayList<Uri> selected=new ArrayList<>();
+            for(int i=0;i<Math.min(10,clip.getItemCount());i++){
+                Uri u=clip.getItemAt(i).getUri();
+                if(u!=null&&"content".equals(u.getScheme()))selected.add(u);
+            }
+            callback.onReceiveValue(selected.toArray(new Uri[0]));return;
+        }
         Uri uri=result==RESULT_OK && data!=null ? data.getData() : null;
         callback.onReceiveValue(uri!=null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
     }
@@ -234,6 +258,21 @@ public final class Main extends Activity {
         stopService(new Intent(this,CallService.class));
     }
     private final class Bridge {
+        @JavascriptInterface public boolean savePart(String name,int index,int count,String text){
+            if(!visible||count<1||count>256||index<0||index>=count||text.length()>349528)return false;
+            try{
+                if(index==0)exportParts=new byte[count][];
+                byte[][] parts=exportParts;
+                if(parts==null||parts.length!=count||index>0&&parts[index-1]==null)return false;
+                parts[index]=android.util.Base64.decode(text,android.util.Base64.DEFAULT);
+                if(index==count-1)runOnUiThread(()->{
+                    try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name.replaceAll("[^a-zA-Z0-9 ._-]","_")),82);}
+                    catch(ActivityNotFoundException e){exportParts=null;}
+                });
+                return true;
+            }catch(Exception e){exportParts=null;return false;}
+        }
         @JavascriptInterface public void openImage(String url){
             if(url!=null && url.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/[a-f0-9]{48}\\.(gif|webp|png|jpeg)"))
                 openPage(Uri.parse(url));

@@ -150,7 +150,7 @@ final class Engine {
         deliver(fatal);
     }
     static void post(String payload) {
-        if(payload==null||payload.length()>65536||payload.indexOf('\n')>=0)return;
+        if(payload==null||payload.length()>400000||payload.indexOf('\n')>=0)return;
         output.execute(()->{
             if(fatal!=null){deliver(fatal);return;}
             try { pipe.write((payload+"\n").getBytes("UTF-8")); }

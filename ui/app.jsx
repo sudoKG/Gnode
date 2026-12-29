@@ -4,6 +4,9 @@ import { Privacy } from './insights'
 import { MemberMenu, useMemberMenu } from './member-menu'
 import { useWebAccess } from './web-access'
 import { WebStatus } from './web-host'
+import { SearchMessages } from './chat-extras'
+import { roleIds as assignedRoles } from '../core/roles.cjs'
+import { Activity } from './activity'
 import { playTone } from './tones'
 import { resolveChannel } from '../core/last-channel.cjs'
 import { createRoot } from 'react-dom/client'
@@ -176,6 +179,9 @@ function App() {
       ask,
     })
   const pref = safe((a) => api('prefs', a))
+  useEffect(() => {
+    document.body.classList.toggle('gnStreaming', !!prefs?.streamer)
+  }, [prefs?.streamer])
   const name = dm ? dmName(s.inbox, room, me) : channel?.name
   const rings = Object.entries(m?.members || {}).filter(
     ([u, p]) =>
@@ -265,7 +271,7 @@ function App() {
   const groups = channelGroups(m?.channels || [])
   const alertsMenu = useNetworkAlerts(
     prefs,
-    (networkAlerts) => pref({ networkAlerts }),
+    (networkAlerts, mutedUntil) => pref({ networkAlerts, mutedUntil }),
     me,
   )
   const networkDrag = useReorder(
@@ -312,7 +318,9 @@ function App() {
     >
       <Avatar user={p} size={33} />
       <div className="grow">
-        <strong style={{ color: roleColor(m.roles, p) }}>{p.name}</strong>
+        <strong style={{ color: roleColor(m.roles, p) }}>
+          {p.nickname || p.name}
+        </strong>
         {p.status && <small>{p.status}</small>}
       </div>
       {m.owner === id && <Crown size={15} />}
@@ -395,6 +403,24 @@ function App() {
               <MessageCircle />
               {!!(dmCount + invites) && <b>{dmCount + invites}</b>}
             </button>
+            <Activity
+              state={s}
+              call={call}
+              room={active}
+              save={pref}
+              visit={(r) => {
+                if (r.room?.startsWith('dm:')) selectDM(r.room, r.key)
+                else {
+                  K(r.key)
+                  R(r.kind === 'Event' ? null : r.room)
+                  if (r.kind === 'Friend request') open('friends')
+                }
+              }}
+              accept={(r) => {
+                selectDM(r.room, r.key)
+                C({ key: r.key, room: r.room })
+              }}
+            />
             {!inInbox && (
               <UnreadDMs
                 inbox={s.inbox}
@@ -631,8 +657,21 @@ function App() {
                 </span>
                 <Icon
                   label="Mute notifications"
-                  icon={prefs.muted?.includes(active) ? BellOff : Bell}
-                  onClick={() => pref({ muted: toggle(prefs.muted, active) })}
+                  icon={
+                    prefs.muted?.includes(active) ||
+                    prefs.mutedUntil?.[active] > Date.now()
+                      ? BellOff
+                      : Bell
+                  }
+                  onClick={() =>
+                    pref({
+                      muted:
+                        prefs.mutedUntil?.[active] > Date.now()
+                          ? (prefs.muted || []).filter((i) => i !== active)
+                          : toggle(prefs.muted, active),
+                      mutedUntil: { ...prefs.mutedUntil, [active]: 0 },
+                    })
+                  }
                 />
                 <Icon
                   icon={Pin}
@@ -646,6 +685,11 @@ function App() {
                     label="Members"
                     active={people}
                     onClick={() => H(!people)}
+                  />
+                )}
+                {!dm && (
+                  <SearchMessages
+                    run={(q) => api('searchNetwork', { key: net.key, q })}
                   />
                 )}
                 <div className="search">
@@ -719,6 +763,9 @@ function App() {
             )}
             {call && (
               <Call
+                move={(room) =>
+                  C(room ? { room, key: call.key, moved: true } : null)
+                }
                 key={call.key + call.room}
                 call={call}
                 net={
@@ -810,17 +857,35 @@ function App() {
                         onChange={(e) => A(e.target.value)}
                       />
                     </div>
-                    {['Online', 'Offline'].map((group) => {
+                    {[
+                      ...Object.keys(m.roles || {})
+                        .filter((k) => m.roles[k].rank)
+                        .sort((a, b) => m.roles[a].rank - m.roles[b].rank),
+                      'Online',
+                      'Offline',
+                    ].map((group) => {
                       const list = entries.filter(
                         ([, p]) =>
-                          (p.presence === 'offline') ===
-                            (group === 'Offline') &&
-                          p.name.toLowerCase().includes(person.toLowerCase()),
+                          (p.presence === 'offline'
+                            ? 'Offline'
+                            : assignedRoles(p)
+                                .filter((k) => m.roles?.[k]?.rank)
+                                .sort(
+                                  (a, b) => m.roles[a].rank - m.roles[b].rank,
+                                )[0] || 'Online') === group &&
+                          (p.name + ' ' + (p.nickname || ''))
+                            .toLowerCase()
+                            .includes(person.toLowerCase()),
                       )
                       return list.length ? (
                         <div key={group}>
                           <div className="group">
-                            {group} — {list.length}
+                            {m.roles?.[group]
+                              ? (m.roles[group].icon || '') +
+                                ' ' +
+                                m.roles[group].name
+                              : group}{' '}
+                            — {list.length}
                           </div>
                           {list.map(personRow)}
                         </div>

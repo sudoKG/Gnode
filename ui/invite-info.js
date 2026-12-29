@@ -30,8 +30,21 @@ export function inviteInfo(value) {
         .replaceAll('-', '+')
         .replaceAll('_', '/'),
     )
-    const { publicDht, bridge, fallback, short } = JSON.parse(raw)
+    const { publicDht, bridge, fallback, short, preview } = JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))),
+    )
     return {
+      ...(typeof preview?.name === 'string' &&
+      typeof preview.description === 'string' &&
+      /^#[0-9a-f]{6}$/i.test(preview.accent)
+        ? {
+            preview: {
+              name: preview.name.slice(0, 48),
+              description: preview.description.slice(0, 260),
+              accent: preview.accent,
+            },
+          }
+        : {}),
       canShorten: publicDht === true && short === 1,
       offline:
         Array.isArray(fallback?.data?.hosts) &&

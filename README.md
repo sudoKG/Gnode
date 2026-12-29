@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-Setup-0.4.24.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-Android-0.4.24.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-0.4.24-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-desktop-0.4.24-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.24](https://github.com/sudoKG/Gnode/releases/tag/v0.4.24) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.25/gnode-Setup-0.4.25.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.25/gnode-Android-0.4.25.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.25/gnode-0.4.25-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.25/gnode-desktop-0.4.25-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.25](https://github.com/sudoKG/Gnode/releases/tag/v0.4.25) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.24 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.25 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -26,9 +26,11 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-## New in 0.4.24
+## New in 0.4.25
 
-Check Network health, set volunteer limits, move a primary to another computer and review encrypted member reports. Use folders to organize Networks and personalize your profile in each one. Android can share a screen during a call. On iPhone, add [Gnode Web](https://gnode.chat/app/) to your Home Screen for member access.
+Open Activity to catch up on mentions, replies, missed calls and upcoming events. Search by person, channel or attachment type, send encrypted files up to 64 MiB each and host a Stage. In a call, check mic levels or sync playback with friends using Watch Together.
+
+Network owners can preview permissions, set join safeguards and restrict access to approved devices. Read the [Network tools guide](docs/network-tools.md) before enabling device approval. For a self-hosted web gateway, see [Community deployment](docs/community-deployment.md).
 
 [Community tools and migration guide](docs/community-tools.md) · [Bot SDK](API.md#bot-sdk)
 
@@ -170,7 +172,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.24 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.25 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.

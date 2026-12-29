@@ -5,7 +5,25 @@ services:
     ports: ["45821:45821"]
     volumes: ["data:/data"]
     environment:
-      GNODE_NAME: My Network
+      GNODE_NAME: ${GNODE_NAME:-My Network}
       GNODE_ADDRESS: ${GNODE_ADDRESS:-}
+      GNODE_INTERNET: ${GNODE_INTERNET:-0}
+      GNODE_BOOTSTRAP: ${GNODE_BOOTSTRAP:-}
+      GNODE_BIND: "0.0.0.0"
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+  web:
+    profiles: ["web"]
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
+    ports: ["127.0.0.1:${GNODE_WEB_PORT:-8080}:80"]
+    tmpfs: ["/tmp:mode=1777,size=16m"]
+    environment:
+      APACHE_SERVER_NAME: localhost
 volumes:
   data: {}

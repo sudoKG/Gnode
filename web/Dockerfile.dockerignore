@@ -1,0 +1,17 @@
+*
+!package*.json
+!core/
+!core/**
+!ui/
+!ui/**
+!web/
+!web/**
+!assets/
+!assets/**
+!android/
+!android/*.jsx
+!android/*.css
+!android/*.js
+!android/*.cjs
+!scripts/
+!scripts/build.cjs

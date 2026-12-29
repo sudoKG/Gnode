@@ -342,10 +342,14 @@ export function SettingsScreen({
               )}
               <p>
                 During an outage, keep Gnode open to connect returning members.
-                Gnode checks gnode.chat every six seconds with this phone’s IP
+                Gnode checks your gateway every six seconds with this phone’s IP
                 and volunteer ID. Direct connections use Google STUN and can use
                 extra battery and data.
               </p>
+              {v.webMembers &&
+                field('gateway', 'Community web gateway', 320, {
+                  placeholder: 'https://gnode.chat/app/connect.php',
+                })}
               {toggle('checkUpdates', 'Check GitHub for app updates')}
               <p>
                 GitHub sees your IP address. Downloads start only when you

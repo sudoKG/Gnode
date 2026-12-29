@@ -32,6 +32,7 @@ export function MemberRoles({ roles = {}, member, self, disabled, onChange }) {
           {ids.map((id) => (
             <span key={id} className="mrBadge" data-role-id={id}>
               <i style={{ backgroundColor: roles[id]?.color }} />
+              {roles[id]?.icon ? roles[id].icon + ' ' : ''}
               {roles[id]?.name || builtIn[id]}
             </span>
           ))}

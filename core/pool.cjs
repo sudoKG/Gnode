@@ -30,6 +30,7 @@ class Pool {
   get report() {
     return {
       enabled: !!this.options,
+      cacheFiles: !!this.options?.cacheFiles,
       ready: !!this.listener?.proof,
       port: this.listener?.opts.port,
       syncing: !!this.syncing,
@@ -139,6 +140,7 @@ class Pool {
     this.listener = null
     if (listener) await listener.stop()
     this.db.clear(this.copy)
+    require('./parts.cjs').drop(this.c)
     this.db.del('joins:' + this.c.key)
     this.notify()
   }
@@ -240,6 +242,8 @@ class Pool {
       if (!c.delegate) {
         if (this.options !== o || stream !== c.s || stream.destroyed) return
         await c.request('publish')
+        if (o.cacheFiles)
+          await c.request('cacheFiles', { enable: true }).catch(() => {})
         check(this.mine && h.proof, 'No signed grant returned')
       }
       this.note = ''

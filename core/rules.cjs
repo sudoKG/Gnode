@@ -140,7 +140,9 @@ function audience(meta, room, me) {
     check(
       users.length >= 2 &&
         users.length <= 16 &&
-        users.every((u) => isKey(u) && meta.members[u]) &&
+        users.every(
+          (u) => isKey(u) && meta.members[u] && !meta.members[u].bot,
+        ) &&
         users.includes(me) &&
         [...new Set(users)].sort().join(',') === room.slice(3),
       'Private conversation unavailable',

@@ -17,7 +17,9 @@ function setRoles(member, ids) {
 }
 
 function roleColor(roles, member) {
-  for (const id of roleIds(member)) {
+  for (const id of roleIds(member).sort(
+    (a, b) => (roles?.[a]?.rank || 100) - (roles?.[b]?.rank || 100),
+  )) {
     const color = roles?.[id]?.color
     if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) return color
   }
@@ -33,6 +35,8 @@ function grants(roles, member, key) {
 }
 
 function visible(meta, channel, user) {
+  const bot = meta.members[user]?.bot
+  if (bot && (bot.paused || !bot.rooms.includes(channel.id))) return false
   return (
     !channel.private ||
     meta.owner === user ||

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.25 | Activity inbox, encrypted transfers and voice tools
+
+- **Catch up in one place.** Open Activity for mentions, replies, DMs, friend requests, missed calls and upcoming events. Pause notifications temporarily or use Streamer mode.
+- **Find and format messages.** Combine search filters such as `from:"Mia K" in:general has:image`. Format selected text, preview links locally and set a timer for a single message. Backups and other copies can outlive the timer.
+- **Share files.** Send multiple attachments with a caption, retry interrupted uploads and verify downloads. Encrypted files up to 64 MiB each stay on the updated primary for up to seven days. Volunteers can opt into caching eligible files.
+- **Plan a gathering.** Set Network nicknames, customize appearance, organize events with RSVPs and run a Stage with speaker controls. Moderators can move members and configure an AFK room.
+- **Tune a call.** Check microphone levels and connection stats, try adaptive video or use picture-in-picture where supported. Watch Together synchronizes playback commands while each participant plays a local video.
+- **Manage access.** Preview permissions, review audit changes, restrict bots and configure automatic lockdown. Schedule backups and optionally sync selected preferences and channel drafts between native devices.
+- **Host independently.** See the [community deployment guide](https://github.com/sudoKG/Gnode/blob/v0.4.25/docs/community-deployment.md) for the self-hosted web gateway and container setup.
+
+Update hosts and clients together. Device approval applies to one Network and excludes browser and legacy clients. Keep another approved device available. Removing a device leaves its account key and existing copies intact. Offline volunteers may retain earlier grants. Read the [Network tools guide](https://github.com/sudoKG/Gnode/blob/v0.4.25/docs/network-tools.md) before enabling restrictions.
+
 ## 0.4.24 | Community hosting, ownership transfers and moderation
 
 - **Manage your Network.** Check connection health, traffic and storage, clear selected local media posts, and set volunteer hosting hours, disk and daily transfer limits. Android volunteers can also set a battery threshold.

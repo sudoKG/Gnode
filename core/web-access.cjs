@@ -29,6 +29,21 @@ class MemberSocket extends EventEmitter {
 // Only authenticated, sealed browser offers enter the normal Host login path.
 // The website cannot authorize a member or consume a private invitation.
 class WebAccess {
+  static gateway(value) {
+    const endpoint = value || 'https://gnode.chat/app/connect.php'
+    const parsed = new URL(endpoint)
+    check(
+      parsed.protocol === 'https:' &&
+        !parsed.username &&
+        !parsed.password &&
+        !parsed.search &&
+        !parsed.hash &&
+        parsed.pathname.endsWith('/connect.php') &&
+        endpoint.length <= 320,
+      'Use an HTTPS gateway ending in /connect.php',
+    )
+    return parsed.href
+  }
   static standby(c) {
     const h = c?.pool.listener
     // A healthy primary owns the browser sessions. Only take over after
