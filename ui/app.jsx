@@ -190,9 +190,9 @@ function App() {
     (s?.groupInvites?.length || 0) + Number(!!s?.friendCode?.request)
   const requests = m?.social?.filter((x) => x.to === me && !x.accepted).length
   const memberMenu = useMemberMenu(net?.key + '|' + me + '|' + active)
-  const startCall = (room) => {
+  const startCall = (room, approvedPeer) => {
     if (call) throw Error('Disconnect from your current call first.')
-    C({ room, key: net.key })
+    C({ room, key: net.key, approvedPeer })
   }
   view.current = { key: net?.key, room: active }
   useEffect(() => {
@@ -632,6 +632,10 @@ function App() {
             )}
             {dm && (
               <Connections
+                key={active}
+                room={active}
+                names={name}
+                trust={!window.gnode.web && ((args) => api('trustPeer', args))}
                 paths={paths}
                 active={net.key}
                 change={(k) => selectDM(room, k)}

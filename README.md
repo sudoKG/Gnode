@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-Setup-0.4.22.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-Android-0.4.22.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-0.4.22-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-desktop-0.4.22-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.22](https://github.com/sudoKG/Gnode/releases/tag/v0.4.22) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-Setup-0.4.23.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-Android-0.4.23.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-0.4.23-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-desktop-0.4.23-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.23](https://github.com/sudoKG/Gnode/releases/tag/v0.4.23) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.22 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.23 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -102,9 +102,15 @@ Open the **Direct messages** bubble at the top left to start a private or group 
 
 The inbox groups messages by participant keys. If you share several Networks, choose one in the conversation header for new messages and calls. Earlier and queued messages keep their original route.
 
+### Private conversations through a shared Network
+
+A friend request keeps your DMs on the selected Network. The active host forwards encrypted messages and can see connecting IP addresses. If the host is the person you are chatting with, that person can see your connection. To keep addresses private from each other, use a Network hosted by someone else. **Stay connected → Set up a private Network** explains how to create a second route. Community hosting can change who sees connecting addresses.
+
+Desktop and Android route Network calls through the active host by default. If the tunnel fails, the call fails closed. To call a browser, configure TURN on the native side in Voice settings. In a one-to-one Network DM with an accepted friend you can also open **Stay connected** and approve **Start one-time direct call**. This exposes your IP for that call and leaves DMs on the shared Network. Gnode Web prompts before capture. Use TURN to hide your address from other callers, or approve direct access for just this call if you trust everyone who can join. TURN does not hide your existing chat connection from the Network host.
+
 ### Chat and call without joining a Network
 
-On desktop or Android, open **Add friend** from the welcome screen or **Direct messages**. Choose **Create friend code** and share the QR or code privately. Your friend chooses **Scan friend QR** or pastes the code, then selects **Send friend request**. Check their account ID before you accept. Both devices must be online. The code expires after ten minutes and can connect one account.
+On desktop or Android, open **Add friend** from the welcome screen or **Direct messages**. Confirm that you trust the other person with your IP address. Choose **Create friend code** and share the QR or code privately. Your friend chooses **Scan friend QR** or pastes the code, then selects **Send friend request**. Check their account ID before you accept. Both devices must be online. The code expires after ten minutes and can connect one account.
 
 - **Calls.** Select **Direct** in a conversation with an online friend. Choose **Start or join call** on desktop or the phone icon on Android. Turn on the camera for video. Both sides need updated apps.
 - **Group DMs.** Choose **Direct messages → Group DM**, select two to seven direct friends and send invitations. Friends can accept in **Invites**. Invitations travel over your friendship when you connect. Once members join, the group can continue without its creator. Anyone with a copy can pass encrypted history to the other participants as they come online.
@@ -112,13 +118,13 @@ On desktop or Android, open **Add friend** from the welcome screen or **Direct m
 
 ### Stay connected after leaving a Network
 
-Jun and Maya only share Orbit Studio. While both are members, Jun can open **Stay connected** in their conversation and choose **Send friend request**. Maya can accept in the same dialog. If they’re already friends, Jun can choose **Enable direct DMs** and Maya can choose **Accept direct DMs**.
+Jun and Maya only share Orbit Studio. While both are members, Jun can open **Stay connected** in their conversation and choose **Send friend request**. Maya can accept in the same dialog. This step alone never starts peer discovery on updated apps. To opt in, each person confirms they trust the other with their IP address. Jun can choose **Enable direct DMs** and Maya can choose **Accept direct DMs**.
 
 Setup requires updated desktop or Android apps and an updated primary host. Choose **Use Direct** to send new messages directly. Check that **Direct** appears on both devices before leaving the last shared Network.
 
 Direct messages travel between devices. If a friend is offline, the sending device keeps the message in its encrypted outbox. Open Gnode on both sides to deliver it. The conversation still includes earlier messages stored on this device. Standalone browser sessions and Network-based conversations still use shared Networks. A paired browser can use its desktop's connection.
 
-Direct discovery can expose IP addresses to friends and discovery peers. Turn off **Allow independent friend DMs** in settings to pause it on this device. Keep a recent encrypted backup if you plan to switch devices.
+**Direct** can expose IP addresses to trusted contacts and discovery peers even in the background. Existing and restored links start paused until approved on this device. Use **Review trust** to enable a link or **Manage trust → Pause Direct** to pause it and any direct groups with that person. The shared Network stays available. Turn off **Allow independent friend DMs** in settings to pause it on this device. Keep a recent encrypted backup if you plan to switch devices.
 
 ### Unread messages across devices
 
@@ -158,7 +164,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.22 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.23 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -244,7 +250,7 @@ On Android, long-press a message or tap **… → Copy text**. Copying preserves
 | Identity | Each account and Network has an Ed25519 public key. Your device creates your identity locally. Display names can repeat. |
 | Connections | Clients verify the host key in an invitation. Direct connections use a Noise secret stream over TCP. Internet invites use HyperDHT for discovery and NAT traversal, with an optional relay. |
 | Messages and files | The sender encrypts each event with a fresh libsodium secretbox key, wraps that key for each recipient and signs the envelope. The host orders and stores encrypted events. Hosting alone gives no additional decryption keys. |
-| Voice and video | WebRTC connects participants directly when possible. In Standard mode, the active host can forward encrypted media if direct connections fail. Look for **Via host**. |
+| Voice and video | Native Network calls use the active host or a configured TURN relay. Independent calls use the approved friend link. Browser calls require a relay or one-call approval. |
 | Storage and recovery | Desktop stores history in SQLite and protects its vault key with Electron safeStorage. Android stores each event in a separate encrypted file. Volunteers sync encrypted events with the primary. |
 
 **Privacy boundaries.** Hosts can see membership, routing, timing and traffic sizes. The primary controls future membership. Direct calls can expose IP addresses to peers. A compromised account key can expose stored history. Gnode has no forward-secret message ratchet.

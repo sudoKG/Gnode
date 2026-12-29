@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.23 | Shared Networks and trusted connections
+
+- **DMs use a shared Network by default.** Accepting a friend request keeps your messages on that Network. Desktop and Android also route Network voice and video through the active host by default. A failed host route never silently switches to direct media.
+- **Review direct access on each device.** Existing independent connections start paused. Choose **Review trust** to reconnect, or **Manage trust** to pause access. Use **Stay connected** to enable Direct with a friend. Direct connections can reveal your IP to friends and discovery peers even outside calls.
+- **Choose how to call on the web.** Before using your microphone, Gnode Web offers TURN-only calling or direct access for one call. For calls with desktop or Android, configure TURN on both sides or have both friends approve a one-time direct call in a shared DM. On the native app, open **Stay connected** to approve it.
+
+The active Network host can see connecting IP addresses, including when one of you hosts. TURN operators can see your IP. Direct calls may reveal it to everyone who joins. Update both devices for the new controls.
+
 ## 0.4.22 | Calls, friend codes and group DMs without a shared Network
 
 - **Call a friend directly.** On updated desktop and Android apps, choose **Direct** in your conversation and start a voice or video call. You can call even if neither of you belongs to a Network.

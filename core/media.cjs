@@ -1,5 +1,5 @@
-// Fallback for Standard calls when the two WebRTC endpoints cannot reach
-// each other. Each device presents its own local UDP socket to its own ICE
+// Default tunnel for Network calls and fallback for trusted direct calls.
+// Each device presents its own local UDP socket to its own ICE
 // agent. No remote address or port is accepted as a forwarding destination.
 const dgram = require('node:dgram')
 const os = require('node:os')
@@ -149,8 +149,10 @@ class Media {
         isIP(ip) &&
         ip !== '::' &&
         ip !== '0.0.0.0' &&
-        ip !== '::1' &&
-        !ip.startsWith('127.') &&
+        // Chromium in a disconnected VM may gather only loopback. Only
+        // accept a loopback endpoint explicitly gathered by our own ICE agent.
+        (!(ip === '::1' || ip.startsWith('127.')) ||
+          localIce.some((candidate) => candidate.address === ip)) &&
         !ip.startsWith('fe80:') &&
         !ip.includes('%'),
     )
@@ -204,6 +206,7 @@ class Media {
         this.client.emit('signal', {
           room,
           from: user,
+          localTunnel: true,
           value: {
             ice: {
               candidate:

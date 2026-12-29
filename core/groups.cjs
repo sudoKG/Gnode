@@ -87,7 +87,12 @@ class Groups {
     }
     this.persist()
   }
-  run({ action, users, tag }) {
+  run({ action, users, tag, trusted }) {
+    if (action === 'create' || action === 'accept')
+      check(
+        trusted === true,
+        'Confirm IP sharing with every group member first.',
+      )
     const owner = this.owner
     if (action === 'leave') {
       const c = owner.channels.get('friend:' + tag)
@@ -102,7 +107,7 @@ class Groups {
       )
       const contacts = users.map((user) => owner.friend(user))
       check(
-        contacts.every((c) => c && !owner.blocked(c.contact)),
+        contacts.every((c) => c?.trusted && !owner.blocked(c.contact)),
         'Choose direct friends only.',
       )
       const names = Object.fromEntries(
@@ -151,6 +156,7 @@ class Groups {
       ),
       'This group already exists.',
     )
+    owner.remember(f, true)
     const c = owner.add(f)
     check(c, 'Group unavailable or connection limit reached.')
     owner.save()

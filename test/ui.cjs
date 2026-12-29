@@ -277,6 +277,23 @@ async function test() {
       n.meta?.social?.some((f) => f.accepted),
     ),
   )
+  await btn(guide(a), 'Enable direct DMs').waitFor()
+  assert(await btn(guide(a), 'Enable direct DMs').isDisabled())
+  assert.equal(
+    await a.evaluate(
+      async () => (await gnode.call('state')).inbox.peers.length,
+    ),
+    0,
+  )
+  await guide(a)
+    .getByLabel(/I trust this friend/)
+    .check()
+  await click(guide(a), 'Enable direct DMs')
+  await btn(guide(b), 'Accept direct DMs').waitFor()
+  await guide(b)
+    .getByLabel(/I trust this friend/)
+    .check()
+  await click(guide(b), 'Accept direct DMs')
   for (const p of [a, b]) {
     await btn(guide(p), 'Use Direct').waitFor()
     assert.equal(await p.locator('.dmWarning').count(), 0)
@@ -286,6 +303,12 @@ async function test() {
       .filter({ hasText: /^Direct/ })
       .waitFor()
     await p.locator('.dmPaths').getByText('Night Shift').click()
+    await click(p, 'Manage trust')
+    await click(p, 'Pause Direct')
+    await p.locator('.dmPaths').getByText('Direct · Paused').waitFor()
+    await click(p, 'Review trust')
+    await click(p, 'Trust and enable Direct')
+    await btn(p, 'Manage trust').waitFor()
     await p.locator('button.network[title="Night Shift"]').click()
   }
   console.log(
@@ -699,6 +722,32 @@ async function test() {
   for (const page of [a, b])
     await page.evaluate(() => {
       window.voiceSounds = []
+      window.callChecks = { raw: 0, tunnel: 0, local: [], state: [] }
+      gnode.on('signal', ({ data }) => {
+        if (data.localTunnel) window.callChecks.tunnel++
+        else if (
+          data.value?.ice ||
+          /^a=candidate:/im.test(data.value?.sdp?.sdp || '')
+        )
+          window.callChecks.raw++
+      })
+      const NativeRTC = window.RTCPeerConnection
+      window.RTCPeerConnection = class extends NativeRTC {
+        constructor(options) {
+          super(options)
+          this.addEventListener('icecandidate', ({ candidate }) => {
+            if (candidate)
+              window.callChecks.local.push(
+                candidate.type +
+                  ':' +
+                  (candidate.address === '127.0.0.1' ? 'loopback' : 'external'),
+              )
+          })
+          this.addEventListener('iceconnectionstatechange', () =>
+            window.callChecks.state.push(this.iceConnectionState),
+          )
+        }
+      }
       const play = HTMLAudioElement.prototype.play
       HTMLAudioElement.prototype.play = function () {
         if (this.src.startsWith('data:audio/')) {
@@ -750,7 +799,14 @@ async function test() {
       ),
     ),
   )
-  console.log('PASS remote live audio tracks')
+  for (const page of [a, b]) {
+    const checks = await page.evaluate(() => window.callChecks)
+    assert.equal(checks.raw, 0)
+    assert(checks.tunnel > 0)
+  }
+  console.log(
+    'PASS remote live audio over the host tunnel without direct candidate exchange',
+  )
   await b.evaluate(() => {
     const play = HTMLAudioElement.prototype.play
     HTMLAudioElement.prototype.play = function () {
@@ -1029,11 +1085,13 @@ async function independent() {
       b = await launchPeer('Kite')
     async function pair(remote) {
       await click(a, 'Add friend')
+      await a.getByLabel(/I trust this friend/).check()
       await click(a, 'Create friend code')
       await a.getByAltText('Friend QR code').waitFor({ timeout: 20000 })
       const code = await a.getByLabel('Your friend code').inputValue()
       await click(remote, 'Add friend')
       await remote.getByLabel('Friend code', { exact: true }).fill(code)
+      await remote.getByLabel(/I trust this friend/).check()
       await click(remote, 'Send friend request')
       await click(a, 'Accept friend request')
       for (const p of [a, remote]) {
@@ -1077,9 +1135,11 @@ async function independent() {
     await click(a, 'Group DM')
     for (const name of ['Kite', 'Sparrow'])
       await a.locator('.peerTools .dmItem').filter({ hasText: name }).click()
+    await a.getByLabel(/I trust everyone/).check()
     await click(a, 'Create group DM')
     for (const p of [b, c]) {
       await click(p, 'Invites (1)')
+      await p.getByLabel(/I trust everyone/).check()
       await click(p, 'Join group DM')
       await p
         .locator('.dmPaths')
@@ -1110,6 +1170,12 @@ test()
     process.exitCode = 1
     for (const app of apps)
       for (const win of app.windows()) {
+        console.error(
+          'Call checks',
+          await win
+            .evaluate(() => JSON.stringify(window.callChecks))
+            .catch(() => ''),
+        )
         console.log(
           await win
             .evaluate(() =>

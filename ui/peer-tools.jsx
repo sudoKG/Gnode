@@ -14,6 +14,8 @@ import './peer-tools.css'
 
 export function FriendTools({ s, run, copy, open, calling }) {
   const [input, type] = useState('')
+  const [trusted, trust] = useState(false)
+  const [approved, approve] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const [scan, scanning] = useState(false)
@@ -54,7 +56,9 @@ export function FriendTools({ s, run, copy, open, calling }) {
     }
   }
   const action = (action) =>
-    perform(() => run('friendCode', { action, code: input.trim(), request }))
+    perform(() =>
+      run('friendCode', { action, code: input.trim(), request, trusted }),
+    )
   if (scan)
     return (
       <div className="friendScan">
@@ -94,14 +98,23 @@ export function FriendTools({ s, run, copy, open, calling }) {
             Joining shares your profile and can reveal your IP address to every
             participant. Only join if you trust them.
           </small>
+          <label className="trustCheck">
+            <input
+              type="checkbox"
+              checked={approved === f.tag}
+              onChange={(e) => approve(e.target.checked ? f.tag : '')}
+            />
+            I trust everyone in this group with my IP address.
+          </label>
           <button
             className="primary"
-            disabled={busy}
+            disabled={busy || approved !== f.tag}
             onClick={() =>
               perform(async () => {
                 const result = await run('directGroup', {
                   action: 'accept',
                   tag: f.tag,
+                  trusted: approved === f.tag,
                 })
                 open(result.room, result.key)
               })
@@ -123,6 +136,17 @@ export function FriendTools({ s, run, copy, open, calling }) {
         </div>
       ))}
       <div className="peerCard">
+        {!ready && (
+          <label className="trustCheck">
+            <input
+              type="checkbox"
+              checked={trusted}
+              onChange={(e) => trust(e.target.checked)}
+              disabled={!!code || !!status}
+            />
+            I trust this friend with my IP address.
+          </label>
+        )}
         {ready ? (
           <>
             <strong>
@@ -146,11 +170,14 @@ export function FriendTools({ s, run, copy, open, calling }) {
             <strong>
               <UserPlus /> {name} wants to connect
             </strong>
-            <p>Check their account ID before accepting.</p>
+            <p>
+              Check their account ID. Accepting allows direct connections and IP
+              sharing on this device.
+            </p>
             <code>{user}</code>
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || !trusted}
               onClick={() => action('accept')}
             >
               Accept friend request
@@ -193,12 +220,13 @@ export function FriendTools({ s, run, copy, open, calling }) {
               <UserPlus /> Connect without a Network
             </strong>
             <p>
-              One person creates a code. The other scans or pastes it here. Both
-              devices need to be online.
+              Use a shared Network to keep your IP private from ordinary
+              members. Friend codes connect directly and can expose your IP
+              before approval. Only share or scan codes with people you trust.
             </p>
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || !trusted}
               onClick={() => action('generate')}
             >
               <QrCode /> Create friend code
@@ -225,7 +253,7 @@ export function FriendTools({ s, run, copy, open, calling }) {
             {input.trim() && (
               <button
                 className="primary"
-                disabled={busy}
+                disabled={busy || !trusted}
                 onClick={() => action('redeem')}
               >
                 Send friend request
@@ -256,14 +284,20 @@ export function GroupTools({ inbox, run, open, me }) {
   const [users, select] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
-  const contacts = inbox.peers.filter((p) => p.user)
+  const [approved, approve] = useState(false)
+  const contacts = inbox.peers.filter((p) => p.user && p.trusted)
   const room = 'dm:' + [me, ...users].sort().join(',')
   const existing = inbox.peers.find((p) => p.room === room)
   async function create() {
     setBusy(true)
     try {
       const group =
-        existing || (await run('directGroup', { action: 'create', users }))
+        existing ||
+        (await run('directGroup', {
+          action: 'create',
+          users,
+          trusted: approved,
+        }))
       open(group.room, group.key)
     } catch (e) {
       fail(e.message)
@@ -286,11 +320,12 @@ export function GroupTools({ inbox, run, open, me }) {
               className="dmItem"
               aria-pressed={chosen}
               disabled={busy || (!chosen && users.length >= 7)}
-              onClick={() =>
+              onClick={() => {
+                approve(false)
                 select(
                   chosen ? users.filter((u) => u !== user) : [...users, user],
                 )
-              }
+              }}
             >
               <span>
                 <strong>{inbox.contacts[user]?.name}</strong>
@@ -312,10 +347,20 @@ export function GroupTools({ inbox, run, open, me }) {
         Everyone can see the invited members and may see each other’s IP
         addresses. Membership is fixed. To change it, start a new group.
       </small>
+      {!existing && (
+        <label className="trustCheck">
+          <input
+            type="checkbox"
+            checked={approved}
+            onChange={(e) => approve(e.target.checked)}
+          />
+          I trust everyone in this group with my IP address.
+        </label>
+      )}
       {error && <p role="alert">{error}</p>}
       <button
         className="primary"
-        disabled={busy || users.length < 2}
+        disabled={busy || users.length < 2 || (!existing && !approved)}
         onClick={create}
       >
         <Users />

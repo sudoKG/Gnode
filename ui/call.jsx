@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import policy from '../core/call-policy.cjs'
 import VoiceCues from '../core/voice-cues.cjs'
 import { clips, playVoiceCue } from './tones'
 import {
@@ -108,7 +109,112 @@ function Tile({
   )
 }
 const stop = (s) => s?.getTracks().forEach((t) => t.stop())
-export function Call({ call, exit, net, me, prefs, mobile }) {
+export function Call(props) {
+  const { prefs, net, exit } = props
+  const [path, choose] = useState(() =>
+    policy.route({
+      web: !!window.gnode?.web,
+      independent: net?.meta?.independent,
+      approvedPeer: props.call.approvedPeer,
+      me: props.me,
+      room: props.call.room,
+      prefs,
+    }),
+  )
+  const [server, setServer] = useState(() => ({
+    ice: /^turns?:/i.test(prefs.ice) ? prefs.ice : '',
+    turnUser: prefs.turnUser || '',
+    turnPass: prefs.turnPass || '',
+  }))
+  if (path === 'ask')
+    return (
+      <Modal title="Call privacy" close={exit}>
+        <div className="peerTools">
+          <div className="peerCard">
+            <strong>Use a TURN relay</strong>
+            <p>
+              Your browser can’t use the native Network call tunnel. A TURN
+              relay sees your IP and hides it from call participants. If the
+              relay fails the call stops.
+            </p>
+            <label>
+              TURN server
+              <input
+                placeholder="turns:relay.example.org:5349"
+                value={server.ice}
+                onChange={(e) =>
+                  setServer({ ...server, ice: e.target.value.trim() })
+                }
+              />
+            </label>
+            <label>
+              Username
+              <input
+                autoComplete="off"
+                value={server.turnUser}
+                onChange={(e) =>
+                  setServer({ ...server, turnUser: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Credential
+              <input
+                type="password"
+                autoComplete="off"
+                value={server.turnPass}
+                onChange={(e) =>
+                  setServer({ ...server, turnPass: e.target.value })
+                }
+              />
+            </label>
+            <button
+              className="primary"
+              disabled={!/^turns?:[^\s/]+$/i.test(server.ice)}
+              onClick={() => choose('turn')}
+            >
+              Join using TURN only
+            </button>
+          </div>
+          <div className="peerCard">
+            <strong>Direct call · trusted participants only</strong>
+            <p>
+              Everyone in this call, including people who join later, may see
+              your IP address. This permission ends when you leave. The active
+              Network host can already see your connection. For a one-to-one
+              call without TURN, your friend on desktop or Android can use Stay
+              connected → Start one-time direct call.
+            </p>
+            <button className="secondary" onClick={() => choose('approved')}>
+              Allow direct access for this call
+            </button>
+          </div>
+          <button className="secondary" onClick={exit}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
+    )
+  return (
+    <ConnectedCall
+      {...props}
+      path={path}
+      prefs={
+        path === 'turn'
+          ? { ...prefs, ...server }
+          : path === 'approved'
+            ? {
+                ...prefs,
+                ice: 'stun:stun.l.google.com:19302',
+                turnUser: '',
+                turnPass: '',
+              }
+            : prefs
+      }
+    />
+  )
+}
+function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
   const { api, on } = mobile || { api: desktopApi, on: desktopOn }
   const { key, room } = call,
     people = net?.meta?.members || {}
@@ -169,12 +275,26 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
   const alive = useRef(false)
   const [opening, setOpening] = useState(false)
   const independent = net?.meta?.independent
-  const relay = prefs.mode !== 'standard'
+  const relay = path === 'turn'
+  const tunnel = path === 'host'
   const ask = (op, args) => api('request', { key, op, args })
   const signal = (to, value) =>
-    api('signal', { key, room, to, value, turnOnly: relay })
+    api('signal', {
+      key,
+      room,
+      to,
+      value:
+        tunnel && value.sdp
+          ? { ...value, sdp: policy.description(value.sdp) }
+          : value,
+      turnOnly: relay,
+    })
   const peers = Object.keys(people).filter(
-    (u) => people[u].voice === room && u !== me && !prefs.blocked?.includes(u),
+    (u) =>
+      (!room.startsWith('dm:') || room.slice(3).split(',').includes(u)) &&
+      people[u].voice === room &&
+      u !== me &&
+      !prefs.blocked?.includes(u),
   )
   function refresh() {
     change(
@@ -227,21 +347,24 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
       p.connectionState === 'connected'
     )
       return
-    p.fallback = setTimeout(async () => {
-      if (pcs.get(user) !== p || p.connectionState === 'connected') return
-      p.route = independent ? 'Trying peer link' : 'Trying host'
-      refresh()
-      try {
-        await api('media', { key, room, to: user, localIce: p.localIce })
-      } catch {
-        if (pcs.get(user) === p)
-          notice(
-            independent
-              ? 'Could not use the peer connection.'
-              : 'Could not start the host connection.',
-          )
-      }
-    }, 3500)
+    p.fallback = setTimeout(
+      async () => {
+        if (pcs.get(user) !== p || p.connectionState === 'connected') return
+        p.route = independent ? 'Trying peer link' : 'Trying host'
+        refresh()
+        try {
+          await api('media', { key, room, to: user, localIce: p.localIce })
+        } catch {
+          if (pcs.get(user) === p)
+            notice(
+              independent
+                ? 'Could not use the peer connection.'
+                : 'Could not start the host connection.',
+            )
+        }
+      },
+      tunnel ? 500 : 3500,
+    )
   }
   async function showRoute(p) {
     const stats = await p.getStats()
@@ -252,25 +375,19 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
     const remote = stats.get(pair?.remoteCandidateId)
     if (remote && p.hostPorts.has(remote.port))
       p.route = independent ? 'Via peer link' : 'Via host'
-    else p.route = ''
+    else
+      p.route = relay
+        ? 'Via TURN'
+        : tunnel
+          ? 'Via host'
+          : path === 'approved'
+            ? 'Direct · this call'
+            : ''
     refresh()
   }
   function make(u) {
     if (pcs.has(u)) return pcs.get(u)
-    const iceServers = prefs.ice
-      ? [
-          {
-            urls: prefs.ice,
-            username: prefs.turnUser || '',
-            credential: prefs.turnPass || '',
-          },
-        ]
-      : []
-    const p = new RTCPeerConnection({
-      iceServers,
-      bundlePolicy: 'max-bundle',
-      iceTransportPolicy: relay ? 'relay' : 'all',
-    })
+    const p = new RTCPeerConnection(policy.config(path, prefs))
     pcs.set(u, p)
     p.state = {}
     p.cam = new MediaStream()
@@ -295,6 +412,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
           address: e.candidate.address,
           port: e.candidate.port,
         })
+      if (tunnel || (relay && e.candidate?.type !== 'relay')) return
       if (e.candidate) signal(u, { ice: e.candidate.toJSON() }).catch(() => {})
     }
     p.onconnectionstatechange = () => {
@@ -315,7 +433,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
               ? 'Check your TURN settings.'
               : independent
                 ? 'Direct call failed. Check your connection and try again.'
-                : 'Call failed. Update both apps and the Network host, or try TURN.',
+                : 'Host tunnel unavailable. For browser calls, configure TURN in Voice settings.',
           )
           return
         }
@@ -337,10 +455,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
   useEffect(() => {
     alive.current = true
     ;(async () => {
-      if (relay && (prefs.mode === 'tor' || !/^turns?:/.test(prefs.ice)))
-        throw Error(
-          'Calls are disabled in this mode without an allowed TURN relay.',
-        )
+      policy.config(path, prefs)
       if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection)
         throw Error(
           mobile
@@ -396,7 +511,11 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
   useEffect(() => {
     if (!ready) return
     const session = recovery.current
-    if (!net || net.status === 'Denied') {
+    if (
+      !net ||
+      net.status === 'Denied' ||
+      (independent && net.status !== 'Connected')
+    ) {
       exit()
       return
     }
@@ -444,53 +563,61 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
   }, [peers.join(), people[me]?.voice, net?.status, ready])
   useEffect(
     () =>
-      on('signal', ({ key: k, data: { from, room: r, value: v } }) => {
-        if (
-          net?.status !== 'Connected' ||
-          k !== key ||
-          r !== room ||
-          !tracks.mic ||
-          prefs.blocked?.includes(from) ||
-          !people[from]
-        )
-          return
-        safe(async () => {
-          if (v?.board) {
-            if (people[from].voice === room && typeof v.board === 'string')
-              play(from, v.board)
+      on(
+        'signal',
+        ({ key: k, data: { from, room: r, value: v, localTunnel } }) => {
+          if (
+            net?.status !== 'Connected' ||
+            k !== key ||
+            r !== room ||
+            (room.startsWith('dm:') &&
+              !room.slice(3).split(',').includes(from)) ||
+            !tracks.mic ||
+            prefs.blocked?.includes(from) ||
+            !people[from]
+          )
             return
-          }
-          const p = make(from)
-          if (v.state) {
-            p.state = v.state
-            refresh()
-          }
-          if (v.ice) {
-            if (v.ice.candidate?.startsWith('candidate:731105 '))
-              p.hostPorts.add(Number(v.ice.candidate.split(' ')[5]))
-            if (p.remoteDescription) await p.addIceCandidate(v.ice)
-            else p.queue.push(v.ice)
-          }
-          if (v.sdp) {
-            await p.setRemoteDescription(v.sdp)
-            for (const ice of p.queue.splice(0)) await p.addIceCandidate(ice)
-            if (v.sdp.type === 'offer') {
-              await Promise.all(
-                p.getTransceivers().map((t, i) => {
-                  t.direction = 'sendrecv'
-                  return t.sender.replaceTrack(streams()[i] || null)
-                }),
-              )
-              await p.setLocalDescription(await p.createAnswer())
-              await signal(from, {
-                sdp: p.localDescription.toJSON(),
-                state: state(),
-              })
+          safe(async () => {
+            if (v?.board) {
+              if (people[from].voice === room && typeof v.board === 'string')
+                play(from, v.board)
+              return
             }
-            armFallback(p, from)
-          }
-        })()
-      }),
+            const p = make(from)
+            if (v.state) {
+              p.state = v.state
+              refresh()
+            }
+            if (v.ice) {
+              if (tunnel && localTunnel !== true) return
+              if (v.ice.candidate?.startsWith('candidate:731105 '))
+                p.hostPorts.add(Number(v.ice.candidate.split(' ')[5]))
+              if (p.remoteDescription) await p.addIceCandidate(v.ice)
+              else p.queue.push(v.ice)
+            }
+            if (v.sdp) {
+              await p.setRemoteDescription(
+                tunnel ? policy.description(v.sdp) : v.sdp,
+              )
+              for (const ice of p.queue.splice(0)) await p.addIceCandidate(ice)
+              if (v.sdp.type === 'offer') {
+                await Promise.all(
+                  p.getTransceivers().map((t, i) => {
+                    t.direction = 'sendrecv'
+                    return t.sender.replaceTrack(streams()[i] || null)
+                  }),
+                )
+                await p.setLocalDescription(await p.createAnswer())
+                await signal(from, {
+                  sdp: p.localDescription.toJSON(),
+                  state: state(),
+                })
+              }
+              armFallback(p, from)
+            }
+          })()
+        },
+      ),
     [net, ready, sounds, deaf, volume],
   )
   useEffect(() => {

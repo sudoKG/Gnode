@@ -357,6 +357,7 @@ async function command(_event, op, a = {}) {
     check(
       [
         'messages',
+        'trustPeer',
         'markRead',
         'signal',
         'media',
@@ -372,6 +373,8 @@ async function command(_event, op, a = {}) {
     check(!friends.blocked(c.contact), 'Member blocked')
   }
   switch (op) {
+    case 'trustPeer':
+      return friends.authorize(a)
     case 'friendCode':
       return friends.code.run(a)
     case 'directGroup':

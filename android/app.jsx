@@ -460,7 +460,7 @@ function App() {
     if (!connected || !callName(target)) return
     if (media.ice && !/^(stun|turn|turns):[^\s/]+$/.test(media.ice))
       return notify(
-        'Enter a STUN or TURN URL, or leave it empty for direct calls.',
+        'Enter a STUN or TURN URL, or leave it empty to use the default route.',
       )
     try {
       if (media.ice)
@@ -1115,6 +1115,15 @@ function App() {
         <StayConnected
           name={title}
           setup={setup}
+          browserCall={
+            !call &&
+            connected &&
+            ((user) => {
+              Phone.notifications()
+              close()
+              setCall({ key, room, name: title, approvedPeer: user })
+            })
+          }
           useDirect={(k) => select(room, k)}
           create={() => {
             T('Private chat')
@@ -1341,7 +1350,7 @@ function App() {
             <p>
               {s.independent
                 ? 'Direct calls can use your encrypted friend connection if WebRTC cannot connect.'
-                : 'Gnode tries the Network host automatically when a direct call fails.'}{' '}
+                : 'Calls use the Network host by default. Enter a TURN server for browser calls. No direct fallback.'}{' '}
               Save defaults in Settings under Voice &amp; video. Changes here
               last until the app closes.
             </p>
@@ -1804,6 +1813,10 @@ function App() {
           )}
           {dm ? (
             <Connections
+              key={room}
+              room={room}
+              names={dmTitle(room)}
+              trust={(args) => runPeer('trustPeer', args)}
               paths={paths}
               active={key}
               change={(k) => select(room, k)}

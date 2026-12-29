@@ -74,6 +74,7 @@ class FriendChannel extends Client {
     this.flush(this.pending)
   }
   post(room, ...args) {
+    check(this.trusted, 'Trust this connection on this device first.')
     check(!this.closed && room === this.room, 'Friend connection unavailable')
     return super.post(room, ...args)
   }
@@ -352,7 +353,7 @@ class FriendChannel extends Client {
     )
   }
   async listen(node, interval) {
-    if (this.pair || this.closed) return
+    if (!this.trusted || this.pair || this.closed) return
     const pair = (this.pair = keys(newSeed()))
     const tick = async () => {
       if (this.pair !== pair) return

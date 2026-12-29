@@ -122,10 +122,23 @@ test('mutually approved friends message through a private DHT after the last Net
   await wait(() => b.meta.social?.length)
   assert.equal(first.channels.size, 0)
   await b.request('friend', { user: a.me, action: 'accept' })
+  await wait(() => a.meta.social?.some((f) => f.accepted))
+  assert(!h.m.social[0].offer)
+  assert.equal(first.channels.size, 0)
+  assert.throws(
+    () => a.request('friend', { user: b.me, action: 'link' }),
+    /trust/,
+  )
+  await a.request('friend', { user: b.me, action: 'link', trusted: true })
+  await wait(() => b.meta.social?.some((f) => f.offer))
+  await b.request('friend', { user: a.me, action: 'link', trusted: true })
   await wait(() => [first, second, third].every((m) => m.channels.size))
   const [x, y, z] = [first, second, third].map(
     (m) => [...m.channels.values()][0],
   )
+  assert(!z.pair && !z.trusted)
+  assert.throws(() => z.post(z.room, { text: 'paused' }))
+  third.authorize({ key: z.key, room: z.room, allow: true })
   assert(!JSON.stringify(h.m.social).includes(x.contact.secret))
   await b.request('leave')
   await a.stop()

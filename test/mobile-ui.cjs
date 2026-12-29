@@ -134,6 +134,7 @@ async function test() {
       try {
         peer.friends.configure(config)
         await click('Add friend')
+        await page.getByLabel(/I trust this friend/).check()
         await click('Create friend code')
         const image = page.getByAltText('Friend QR code')
         await image.waitFor({ timeout: 20000 })
@@ -156,7 +157,7 @@ async function test() {
         )
         await click('Copy friend code')
         assert.equal(await page.evaluate(() => window.copied), code)
-        await other.code.run({ action: 'redeem', code })
+        await other.code.run({ action: 'redeem', code, trusted: true })
         await click('Accept friend request')
         await click('Open direct messages')
         await click('Voice and video')
@@ -717,6 +718,7 @@ async function test() {
     await click('Stay connected')
     const dmGuide = page.getByRole('dialog', { name: 'Stay connected' })
     await dmGuide.getByRole('button', { name: 'Accept friend request' }).tap()
+    await dmGuide.getByLabel(/I trust this friend/).check()
     await dmGuide.getByRole('button', { name: 'Enable direct DMs' }).tap()
     await dmGuide.getByText(/Waiting for your friend to enable/).waitFor()
     await dmGuide.locator('summary').tap()
@@ -1048,9 +1050,9 @@ async function test() {
       sky.db,
       { seed: sky.seed, profile: sky.profile },
       () => {},
-      { internet: false },
+      { isolated: true },
     )
-    await sky.request('friend', { action: 'link', user: c.me })
+    await sky.request('friend', { action: 'link', user: c.me, trusted: true })
     for (let i = 0; i < 100 && !peer.friends.channels.size; i++)
       await page.waitForTimeout(40)
     const direct = [...peer.friends.channels.values()][0]

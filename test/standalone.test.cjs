@@ -38,19 +38,30 @@ test(
     const a = device('A'),
       b = device('B'),
       c = device('C')
+    await assert.rejects(a.code.run({ action: 'generate' }), /IP sharing/)
     async function pair(remote) {
-      await a.code.run({ action: 'generate' })
+      await a.code.run({ trusted: true, action: 'generate' })
       const { code } = a.code.state
       assert(code?.startsWith('gnode://friend/'))
       await assert.rejects(
-        remote.code.run({ action: 'redeem', code: code + 'extra' }),
+        remote.code.run({
+          trusted: true,
+          action: 'redeem',
+          code: code + 'extra',
+        }),
       )
-      await remote.code.run({ action: 'redeem', code })
+      await remote.code.run({ trusted: true, action: 'redeem', code })
       await wait(() => a.code.state.request)
       assert.equal(a.code.state.user, remote.me)
       assert(!a.friend(remote.me))
-      await assert.rejects(a.code.run({ action: 'accept', request: 'stale' }))
-      await a.code.run({ action: 'accept', request: a.code.state.request })
+      await assert.rejects(
+        a.code.run({ trusted: true, action: 'accept', request: 'stale' }),
+      )
+      await a.code.run({
+        trusted: true,
+        action: 'accept',
+        request: a.code.state.request,
+      })
       await wait(
         () =>
           remote.friend(a.me)?.status === 'Connected' &&
@@ -58,7 +69,9 @@ test(
       )
       assert.equal(remote.friend(a.me).key, a.friend(remote.me).key)
       assert(!a.code.state.code)
-      await assert.rejects(remote.code.run({ action: 'redeem', code }))
+      await assert.rejects(
+        remote.code.run({ trusted: true, action: 'redeem', code }),
+      )
     }
     await pair(b)
     const x = a.friend(b.me),
@@ -82,6 +95,7 @@ test(
     assert.throws(() => a.groups.run({ action: 'create', users: [b.me, b.me] }))
     const { key, room } = a.groups.run({
       action: 'create',
+      trusted: true,
       users: [b.me, c.me],
     })
     await wait(() => b.groups.list().length && c.groups.list().length)
@@ -92,7 +106,11 @@ test(
       ),
     )
     for (const m of [b, c])
-      m.groups.run({ action: 'accept', tag: m.groups.list()[0].tag })
+      m.groups.run({
+        trusted: true,
+        action: 'accept',
+        tag: m.groups.list()[0].tag,
+      })
     const u = b.channels.get(key),
       v = c.channels.get(key)
     await wait(
@@ -122,7 +140,10 @@ test(
       restored.channels.get(key).messages.get(msg).text,
       'still here',
     )
+    assert.equal(restored.channels.get(key).trusted, false)
     await restored.stop()
+    b.authorize({ key: y.key, room: y.room, allow: false })
+    assert(!y.pair && !y.trusted && !u.pair && !u.trusted)
     b.groups.run({ action: 'leave', tag: u.contact.tag })
     assert(!b.channels.has(key) && b.friend(a.me))
   },

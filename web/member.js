@@ -231,6 +231,9 @@ export function member(info, emit) {
           'voiceSounds',
           'width',
           'fps',
+          'ice',
+          'turnUser',
+          'turnPass',
         ])
           if (Object.hasOwn(a, k)) prefs[k] = a[k]
         info.prefs = prefs

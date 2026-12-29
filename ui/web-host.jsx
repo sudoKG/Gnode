@@ -153,6 +153,12 @@ function approve() {
         }
         if (op === 'messages')
           args.limit = Math.min(500, Math.max(1, Number(args.limit) || 80))
+        if (
+          op === 'request' &&
+          args.op === 'friend' &&
+          args.args?.action === 'link'
+        )
+          throw Error('Approve direct access on the desktop.')
         if (op === 'request' && args.op === 'voice')
           voice = args.args.room ? args.key : null
         const result = await api(op, args)

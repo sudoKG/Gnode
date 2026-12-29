@@ -395,6 +395,7 @@ class Peer {
   }
   async run({
     op,
+    trusted,
     action,
     code,
     key,
@@ -446,6 +447,10 @@ class Peer {
       )
     )
       throw Error('Choose a Network first.')
+    if (op === 'trustPeer') {
+      this.friends.authorize(args)
+      return this.emit()
+    }
     if (op === 'friendCode') return this.friends.code.run(args)
     if (op === 'directGroup') {
       const result = this.friends.groups.run(args)
@@ -748,7 +753,7 @@ class Peer {
               ['add', 'accept', 'remove', 'link'].includes(action),
             'Friend requests unavailable',
           )
-          await c.request('friend', { user, action })
+          await c.request('friend', { user, action, trusted })
           return this.emit()
         }
         if (op === 'guide' || op === 'flair') {

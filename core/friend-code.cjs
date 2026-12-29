@@ -76,8 +76,12 @@ class FriendCode {
     this.owner.canAdd(data.account)
     return { user: data.account, profile: profile({ name: data.name }) }
   }
-  async run({ action, code, request }) {
+  async run({ action, code, request, trusted }) {
     if (action === 'cancel') return this.clear()
+    check(
+      trusted === true,
+      'Confirm IP sharing with this trusted friend first.',
+    )
     const owner = this.owner
     check(
       owner.enabled,
@@ -217,6 +221,7 @@ class FriendCode {
     }, session.expires - Date.now())
   }
   finish(contact) {
+    this.owner.remember(contact, true)
     const c = this.owner.add(contact)
     check(c, 'Could not save this friend.')
     this.owner.save()

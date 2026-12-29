@@ -46,7 +46,7 @@ function openChat(send, info) {
     prefs: {
       ...s.prefs,
       drafts,
-      ice: info || link?.internet ? 'stun:stun.l.google.com:19302' : '',
+      ice: info ? s.prefs.ice || '' : '',
     },
   })
   window.gnode = {

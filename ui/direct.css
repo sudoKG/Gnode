@@ -356,6 +356,27 @@ article button.dmStatus {
   }
 }
 
+.trustCheck,
+.trustReview {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  line-height: 1.5;
+  flex-wrap: wrap;
+}
+.trustReview {
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.trustReview span {
+  flex-basis: 100%;
+}
+.trustCheck input[type='checkbox'],
+.peerCard input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent, var(--cyan));
+}
 .dmRoute.dmFriend,
 .dmRoute.dmInvite {
   display: flex;

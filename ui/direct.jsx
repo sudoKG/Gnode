@@ -33,9 +33,11 @@ export function sharedPaths(inbox, room, me) {
   )
 }
 export function preferredPath(paths, last) {
+  // Losing a Network must never silently move a conversation onto a peer link.
+  const networks = paths.filter((p) => !p.independent)
+  if (networks.length) paths = networks
   return (
     paths.find((p) => p.key === last && p.online && p.writable) ||
-    paths.find((p) => p.independent && p.online) ||
     paths.find((p) => p.online && p.writable) ||
     paths.find((p) => p.writable) ||
     paths.find((p) => p.online) ||
@@ -333,7 +335,20 @@ export function directSetup({
   if (ids.length !== 1) return
   const user = ids[0]
   const peer = paths.find((p) => p.independent)
-  const state = { peer, current, web }
+  const state = {
+    peer,
+    current,
+    web,
+    browserPeer:
+      !web &&
+      current?.online &&
+      !current.independent &&
+      (!prefs.mode || prefs.mode === 'standard') &&
+      !prefs.blocked?.includes(user) &&
+      social?.some((f) => f.accepted && (f.from === user || f.to === user))
+        ? user
+        : undefined,
+  }
   const info = (message) => ({ ...state, message })
   if (prefs.blocked?.includes(user))
     return info('Unblock this person before connecting.')
@@ -347,6 +362,13 @@ export function directSetup({
     return {
       ...info(
         'Direct messaging is paused. In Settings → Connections, enable Internet discovery and “Allow independent friend DMs”. On desktop, use Standard mode.',
+      ),
+      paused: true,
+    }
+  if (peer && !peer.trusted)
+    return {
+      ...info(
+        'Direct access is paused on this device. Review trust in the conversation to reconnect.',
       ),
       paused: true,
     }
@@ -366,7 +388,12 @@ export function directSetup({
     ...state,
     button,
     message,
-    run: () => ask('friend', { user, action: op }),
+    run: () =>
+      ask('friend', {
+        user,
+        action: op,
+        ...(op === 'link' && { trusted: true }),
+      }),
   })
   const friend = social?.find(
     (f) => (f.from === me && f.to === user) || (f.to === me && f.from === user),
@@ -406,13 +433,16 @@ export function directSetup({
         : 'You’re already friends. Invite them to connect directly.',
     ),
     invite: true,
+    pendingDirect: offered === user,
   }
 }
 
 function FriendAction({ setup, primary }) {
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
+  const [approved, approve] = useState(false)
   const submit = async () => {
+    if (setup.invite && !approved) return
     setBusy(true)
     fail('')
     try {
@@ -426,10 +456,20 @@ function FriendAction({ setup, primary }) {
   return (
     <>
       {error && <span role="alert">{error}</span>}
+      {setup.invite && (
+        <label className="trustCheck">
+          <input
+            type="checkbox"
+            checked={approved}
+            onChange={(e) => approve(e.target.checked)}
+          />
+          I trust this friend with my IP address.
+        </label>
+      )}
       <button
         type="button"
         className={primary ? 'primary' : undefined}
-        disabled={busy}
+        disabled={busy || (setup.invite && !approved)}
         onClick={submit}
       >
         {busy ? 'Sending…' : setup.button}
@@ -438,8 +478,20 @@ function FriendAction({ setup, primary }) {
   )
 }
 
-export function Connections({ paths, active, change, learn, setup, leave }) {
+export function Connections({
+  paths,
+  active,
+  change,
+  learn,
+  setup,
+  leave,
+  trust,
+  room,
+  names,
+}) {
   const [confirm, askLeave] = useState(false)
+  const [review, setReview] = useState(null)
+  const [error, fail] = useState('')
   const peer = paths.find((p) => p.independent)
   const current = paths.find((p) => p.key === active)
   return (
@@ -457,40 +509,51 @@ export function Connections({ paths, active, change, learn, setup, leave }) {
                   ? 'Send directly without a shared Network'
                   : 'Use ' + p.name + ' for new messages and calls'
               }
-              onClick={() => change(p.key)}
+              onClick={() =>
+                p.independent && !p.trusted && trust
+                  ? setReview(p.key)
+                  : change(p.key)
+              }
             >
               {p.key === active && <Check />}
               {p.name}
-              {!p.online ? ' · Offline' : !p.writable ? ' · Read only' : ''}
+              {p.independent && !p.trusted
+                ? ' · Paused'
+                : !p.online
+                  ? ' · Offline'
+                  : !p.writable
+                    ? ' · Read only'
+                    : ''}
             </button>
           ))}
         </div>
       </div>
-      {setup?.invite && (
-        <div className="dmRoute dmInvite">
-          <span>
-            {setup.message}{' '}
-            {setup.run && 'Direct connections can reveal your IP to friends.'}
-          </span>
-          {setup.run && (
-            <FriendAction key={active + setup.button} setup={setup} />
-          )}
-        </div>
-      )}
       {peer && (
         <div className="dmRoute dmFriend">
           <ShieldCheck />
           <span>
             {current?.independent
-              ? peer.online
-                ? 'Connected directly · no shared Network needed'
-                : peer.group
-                  ? 'Messages queue until another group member connects.'
-                  : 'Direct messages queue here until both friends connect.'
+              ? !peer.trusted
+                ? 'Direct access paused. Saved history is available.'
+                : peer.online
+                  ? 'Connected directly · no shared Network needed'
+                  : peer.group
+                    ? 'Messages queue until another group member connects.'
+                    : 'Direct messages queue here until both friends connect.'
               : current
                 ? 'Sending via ' + current.name
                 : 'Choose a route above.'}
           </span>
+          {trust && (
+            <button
+              onClick={() => {
+                setReview(peer.key)
+                fail('')
+              }}
+            >
+              {peer.trusted ? 'Manage trust' : 'Review trust'}
+            </button>
+          )}
           {peer.group &&
             leave &&
             (confirm ? (
@@ -503,9 +566,42 @@ export function Connections({ paths, active, change, learn, setup, leave }) {
             ) : (
               <button onClick={() => askLeave(true)}>Leave group</button>
             ))}
-          {!peer.group && paths.length === 2 && (
+          {!peer.group && !setup?.invite && paths.length >= 2 && (
             <button onClick={learn}>Stay connected</button>
           )}
+        </div>
+      )}
+      {trust && peer && review === peer.key && (
+        <div className="dmRoute trustReview">
+          <strong>{names}</strong>
+          <span>
+            {peer.trusted
+              ? 'Pausing stops direct connections on this device. ' +
+                (peer.group
+                  ? ''
+                  : 'Direct groups with this person will also pause.')
+              : 'Only connect directly if you trust ' +
+                (peer.group ? 'every member' : 'this person') +
+                '. They and discovery peers may learn your IP even when you are not chatting.'}
+          </span>
+          {error && <span role="alert">{error}</span>}
+          <button
+            onClick={async () => {
+              try {
+                await trust({ key: peer.key, room, allow: !peer.trusted })
+                setReview(null)
+                if (peer.trusted && current?.independent) {
+                  const next = paths.find((p) => !p.independent)
+                  if (next) change(next.key)
+                }
+              } catch (e) {
+                fail(e.message)
+              }
+            }}
+          >
+            {peer.trusted ? 'Pause Direct' : 'Trust and enable Direct'}
+          </button>
+          <button onClick={() => setReview(null)}>Cancel</button>
         </div>
       )}
       {!peer &&
@@ -514,7 +610,9 @@ export function Connections({ paths, active, change, learn, setup, leave }) {
             <TriangleAlert aria-hidden="true" />
             <span>
               {paths.length
-                ? 'This is your only shared Network. If you lose it, DMs stop until you reconnect.'
+                ? setup?.pendingDirect
+                  ? 'Direct invitation pending. DMs still use this Network.'
+                  : 'DMs use this Network. Keep a shared Network to stay connected.'
                 : 'You no longer share a Network. You can read saved messages here.'}
             </span>
             <button onClick={learn}>Stay connected</button>
@@ -535,7 +633,8 @@ export function Connections({ paths, active, change, learn, setup, leave }) {
   )
 }
 
-export function StayConnected({ setup, name, create, useDirect }) {
+export function StayConnected({ setup, name, create, useDirect, browserCall }) {
+  const [approvedFor, approve] = useState('')
   if (!setup) return <HostingGuide create={create} />
   const { peer, current, message, button, web } = setup
   return (
@@ -544,9 +643,9 @@ export function StayConnected({ setup, name, create, useDirect }) {
         <ShieldCheck /> Direct DMs with {name}
       </strong>
       <p>
-        Send encrypted messages straight between your devices, even if you leave
-        your last shared Network. Your device keeps queued messages until you’re
-        both online.
+        DMs normally travel through a shared Network. Adding a friend keeps that
+        route. The active host can see connecting IP addresses, including when
+        one of you hosts.
       </p>
       <div className="dmSetup">
         <p role="status">{message}</p>
@@ -564,8 +663,9 @@ export function StayConnected({ setup, name, create, useDirect }) {
         )}
         {!web && (
           <small>
-            Direct connections can reveal your IP address to friends and
-            discovery peers.
+            Direct is optional. Trust only people you know. Your friend and
+            discovery peers can learn your IP whenever Gnode is running, even
+            outside a call.
           </small>
         )}
         {setup.run && <FriendAction primary key={button} setup={setup} />}
@@ -575,6 +675,33 @@ export function StayConnected({ setup, name, create, useDirect }) {
           </button>
         )}
       </div>
+      {setup.browserPeer && browserCall && (
+        <div className="dmSetup">
+          <strong>Calling a friend on Gnode Web?</strong>
+          <small>
+            Use TURN in Voice settings to keep your address private from the
+            caller. If you both approve a direct call, your IP addresses may be
+            visible to each other. Messages stay on this Network.
+          </small>
+          <label className="trustCheck">
+            <input
+              type="checkbox"
+              checked={approvedFor === setup.browserPeer}
+              onChange={(e) =>
+                approve(e.target.checked ? setup.browserPeer : '')
+              }
+            />
+            I trust {name} for this call only.
+          </label>
+          <button
+            className="secondary"
+            disabled={approvedFor !== setup.browserPeer}
+            onClick={() => browserCall(setup.browserPeer)}
+          >
+            Start one-time direct call
+          </button>
+        </div>
+      )}
       <p>
         Updated apps can call over Direct and invite friends to independent
         groups. Standalone web sessions still need a shared Network.
@@ -594,7 +721,9 @@ function HostingGuide({ create }) {
     <div className="dmGuide">
       <p>
         Set up a Network together so you can keep messaging if another Network
-        goes away.
+        goes away. A private DM Network still exposes connecting IPs to its
+        host. Ask a trusted third party to host if you want to keep your IPs
+        private from each other.
       </p>
       <ol>
         <li>

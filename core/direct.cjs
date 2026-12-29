@@ -35,6 +35,7 @@ function inbox(clients, blocked = []) {
           meta: m,
           status: c.status,
           error: c.error,
+          trusted: c.trusted === true,
           user: c.user,
           room: c.room,
         })
@@ -50,13 +51,16 @@ function inbox(clients, blocked = []) {
         ...(c.route?.independent && {
           independent: true,
           room: c.room,
+          trusted: c.trusted === true,
           group: !!c.group,
           callReady: !!m.callReady,
         }),
         key: c.key,
         name: m.name,
         online,
-        writable: permission(m, c.me, 'post'),
+        writable:
+          (!c.route?.independent || c.trusted === true) &&
+          permission(m, c.me, 'post'),
       })
       for (const [id, p] of Object.entries(m.members)) {
         if (id === c.me || blocked.includes(id)) continue

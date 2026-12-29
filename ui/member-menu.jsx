@@ -270,9 +270,7 @@ export function MemberMenu({
                 (!friend.accepted &&
                   friend.to === me &&
                   (friend.offer || friend.offerBy))) && (
-                <p>
-                  Direct DMs can share your IP address with accepted friends.
-                </p>
+                <p>Adding a friend keeps DMs on a shared Network.</p>
               )}
             {canModerate && (
               <>

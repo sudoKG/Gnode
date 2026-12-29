@@ -322,8 +322,9 @@ export function SettingsScreen({
             <>
               {toggle('directFriends', 'Allow independent friend DMs')}
               <p>
-                Accepted friends can connect over HyperDHT after you leave a
-                Network. Friends and discovery peers may see your IP address.
+                Only trusted friends and groups connect directly. They and
+                discovery peers may see your IP. Choose Manage trust in a DM to
+                pause access.
               </p>
             </>
           )}
@@ -386,8 +387,9 @@ export function SettingsScreen({
           {toggle('raw', 'Disable noise, echo and gain processing')}
           <h3>Optional media server</h3>
           <p>
-            Leave blank for direct calls with automatic Network host fallback.
-            Rejoin the call to apply changes.
+            Leave blank to use the Network host. Enter TURN for calls with
+            browsers. Direct connections are reserved for trusted DMs. Rejoin to
+            apply changes.
           </p>
           {field('ice', 'STUN or TURN URL', 300, {
             autoCapitalize: 'none',

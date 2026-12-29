@@ -624,9 +624,10 @@ export function Dialogs({
                   <>
                     {check('directFriends', 'Allow independent friend DMs')}
                     <p>
-                      Friends can connect over HyperDHT after leaving a shared
-                      Network. A direct connection can reveal your IP address to
-                      friends and discovery peers.
+                      Only explicitly trusted connections use HyperDHT. To pause
+                      a specific friend or group, open its DM and choose Manage
+                      trust. Discovery peers and trusted participants may see
+                      your IP.
                     </p>
                     {check(
                       'webMembers',
@@ -666,7 +667,7 @@ export function Dialogs({
                 ? 'Requires local Tor SOCKS on port 9050. Calls are disabled.'
                 : v.mode === 'relay'
                   ? 'Only this relay is used for remote text. Calls require TURN. The relay sees your IP.'
-                  : 'Your host and call participants can see your IP.'}{' '}
+                  : 'The active Network host can see your IP. Calls use the host tunnel or your configured TURN server.'}{' '}
               Locally hosted listeners remain active.
             </p>
           </>
@@ -722,7 +723,11 @@ export function Dialogs({
               {input('turnUser', 'TURN username')}
               {input('turnPass', 'TURN credential', { type: 'password' })}
             </div>
-            <p>Rejoin a call to apply device changes.</p>
+            <p>
+              Network calls use the host tunnel on desktop and Android. Set TURN
+              for calls with browsers. TURN sees your IP and never falls back to
+              a direct call. Rejoin to apply changes.
+            </p>
           </>
         )}
         {tab === 'Storage' && (
@@ -999,6 +1004,14 @@ export function Dialogs({
         {dmGuide && (
           <StayConnected
             {...dmGuide}
+            browserCall={
+              !window.gnode.web &&
+              !calling &&
+              ((user) => {
+                startCall(dmGuide.room, user)
+                close()
+              })
+            }
             useDirect={(key) => {
               selectDM(dmGuide.room, key)
               close()
@@ -1133,8 +1146,8 @@ export function Dialogs({
                 <>
                   {!window.gnode.member && prefs.directFriends !== false && (
                     <small>
-                      Once accepted, updated apps can connect directly. Friends
-                      may see your IP address.
+                      Friend requests keep DMs on a shared Network. Direct
+                      access requires separate approval.
                     </small>
                   )}
                   {input('note', 'Friend request note', {

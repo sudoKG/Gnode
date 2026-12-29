@@ -69,6 +69,8 @@ async function run() {
               '--disable-features=WebRtcHideLocalIpsWithMdns',
             ]
           : []),
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
         '--mute-audio',
       ],
       env: {
@@ -93,6 +95,8 @@ async function run() {
               '--disable-features=WebRtcHideLocalIpsWithMdns',
             ]
           : []),
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
         '--mute-audio',
       ],
     })
@@ -478,6 +482,37 @@ async function run() {
           .filter({ hasText: 'Orbit' })
           .click()
         await click(web, 'Open conversation')
+        await web.evaluate(() => {
+          window.captureCount = 0
+          const media = navigator.mediaDevices
+          const capture = media.getUserMedia.bind(media)
+          media.getUserMedia = (...args) => {
+            window.captureCount++
+            return capture(...args)
+          }
+        })
+        await click(web, 'Start or join call')
+        const privacy = web.getByRole('dialog', { name: 'Call privacy' })
+        await privacy.getByText(/Everyone in this call/).waitFor()
+        const only = privacy.getByRole('button', {
+          name: 'Join using TURN only',
+        })
+        assert(await only.isDisabled())
+        await privacy.getByLabel('TURN server').fill('stun:127.0.0.1')
+        assert(await only.isDisabled())
+        await privacy.getByLabel('TURN server').fill('turn:127.0.0.1')
+        assert(await only.isEnabled())
+        await click(privacy, 'Cancel')
+        assert.equal(await web.evaluate(() => window.captureCount), 0)
+        await click(web, 'Start or join call')
+        await privacy
+          .getByRole('button', { name: 'Allow direct access for this call' })
+          .waitFor()
+        assert(await only.isDisabled())
+        await click(privacy, 'Cancel')
+        console.log(
+          'PASS web calls require a new decision before capture and disallow STUN as TURN',
+        )
         await click(web, 'Stay connected')
         const dmGuide = web.getByRole('dialog', { name: 'Stay connected' })
         await dmGuide
@@ -487,6 +522,55 @@ async function run() {
         await dmGuide.getByText(/Friend request sent/).waitFor()
         assert.equal(await dmGuide.locator('.dmSetup button').count(), 0)
         await click(dmGuide, 'Close')
+        await host.evaluate(async (id) => {
+          const s = await gnode.call('state')
+          await gnode.call('request', {
+            key: s.networks[0].key,
+            op: 'friend',
+            args: { action: 'accept', user: id },
+          })
+        }, me)
+        await click(host, 'Direct messages')
+        await click(host, 'New conversation')
+        await host
+          .locator('.dmChoices .dmItem')
+          .filter({ hasText: 'Nova' })
+          .click()
+        await click(host, 'Open conversation')
+        await click(host, 'Stay connected')
+        const native = host.getByRole('dialog', { name: 'Stay connected' })
+        assert(
+          await native
+            .getByRole('button', { name: 'Start one-time direct call' })
+            .isDisabled(),
+        )
+        await native.getByLabel(/I trust Nova for this call only/).check()
+        await click(web, 'Start or join call')
+        await click(privacy, 'Allow direct access for this call')
+        await click(native, 'Start one-time direct call')
+        for (const page of [web, host])
+          await page.waitForFunction(
+            () =>
+              Array.from(document.querySelectorAll('video')).some(
+                (v) =>
+                  !v.muted &&
+                  v.srcObject?.getAudioTracks().some((t) => !t.muted),
+              ),
+            null,
+            { timeout: 16000 },
+          )
+        await click(web, 'Disconnect')
+        await click(host, 'Disconnect')
+        assert.equal(
+          await host.evaluate(
+            async () => (await gnode.call('state')).inbox.peers.length,
+          ),
+          0,
+        )
+        await host.locator('button.network[title="Local Web Test"]').click()
+        console.log(
+          'PASS one-call web to desktop audio with both approvals and no persistent direct access',
+        )
         await web.locator('button.network[title="Local Web Test"]').click()
         console.log('PASS standalone Web explains direct DM requirements')
         await click(web, 'Settings')

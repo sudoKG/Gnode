@@ -9,6 +9,8 @@ class Friends {
     this.identity = identity
     this.attach = attach
     this.channels = new Map()
+    // Device-local approval is deliberately excluded from account links and backups.
+    this.trust = new Map(db.get('deviceDirectTrust') || [])
     this.revoked = new Set(db.get('friendRevoked') || [])
     this.prefs = prefs
     this.changed = changed
@@ -43,14 +45,16 @@ class Friends {
     return (f.group || [f.user]).some((u) => this.prefs.blocked?.includes(u))
   }
   get enabled() {
+    return this.permitted && (!this.prefs.isolated || !!this.prefs.bootstrap)
+  }
+  get permitted() {
     const p = this.prefs
     return (
       !this.closed &&
       p.directFriends !== false &&
       p.internet !== false &&
       p.discovery !== false &&
-      (!p.mode || p.mode === 'standard') &&
-      (!p.isolated || !!p.bootstrap)
+      (!p.mode || p.mode === 'standard')
     )
   }
   configure(prefs) {
@@ -63,7 +67,47 @@ class Friends {
     if (changed || !this.enabled) this.shutdown()
     for (const c of this.channels.values()) this.start(c)
   }
+  remember(f, allow) {
+    if (allow) this.trust.set(f.tag, f.group?.join(',') || f.user)
+    else this.trust.delete(f.tag)
+    this.trust = new Map([...this.trust].slice(-256))
+    this.db.set('deviceDirectTrust', [...this.trust])
+  }
+  authorize({ key, room, allow }) {
+    const c = this.channels.get(key)
+    check(
+      c && c.room === room && typeof allow === 'boolean',
+      'Reopen this conversation.',
+    )
+    check(!c.activeVoice || !allow, 'Leave the call first.')
+    if (allow)
+      check(
+        this.permitted && !this.blocked(c.contact),
+        'Enable independent friend DMs and discovery first.',
+      )
+    this.remember(c.contact, allow)
+    if (!allow && c.user) this.pauseGroups(c.user)
+    this.start(c)
+    this.changed()
+  }
+  pauseGroups(user) {
+    for (const other of this.channels.values()) {
+      if (!other.group?.includes(user)) continue
+      this.remember(other.contact, false)
+      this.start(other)
+    }
+  }
   start(c) {
+    const f = c.contact
+    c.trusted = this.trust.get(f.tag) === (f.group?.join(',') || f.user)
+    if (!c.trusted) {
+      if (c.pair) c.pause()
+      c.update(
+        'Offline',
+        'Direct access is paused on this device. Use a shared Network or review trust in this conversation.',
+      )
+      return
+    }
     if (this.enabled && !this.blocked(c.contact)) {
       try {
         c.listen(this.discovery(), this.prefs.poll)
@@ -104,9 +148,23 @@ class Friends {
       !this.prefs.blocked?.includes(args.user),
       'Unblock this member first.',
     )
-    if (this.prefs.directFriends === false && args.action !== 'link')
-      return args
-    return handshake.prepare(c, args)
+    // Social acceptance must never approve IP sharing, even with an older client.
+    const { user, action, note } = args
+    if (action !== 'link') return { user, action, note }
+    check(
+      args.trusted === true && this.permitted,
+      'Confirm that you trust this friend before connecting directly.',
+    )
+    const request = handshake.prepare(c, { user, action })
+    const offer =
+      request.offer ||
+      c.meta.social.find(
+        (f) =>
+          f.offer?.data.author === user && (f.to === c.me || f.from === c.me),
+      )?.offer
+    check(offer, 'Reopen this friendship.')
+    this.remember({ tag: offer.data.uid, user }, true)
+    return request
   }
   observe(c, m) {
     if (this.closed) return
@@ -146,12 +204,14 @@ class Friends {
     if (c && c.contact.network === network) this.remove(c, true)
   }
   revoke(tag) {
+    this.remember({ tag }, false)
     this.revoked.add(tag)
     this.db.set('friendRevoked', [...this.revoked])
   }
   remove(c, notify) {
     if (!this.channels.delete(c.key)) return
     this.revoke(c.contact.tag)
+    if (c.user) this.pauseGroups(c.user)
     this.groups.remove(c)
     this.save()
     if (notify) for (const s of c.peers) send(s, { remove: true })
