@@ -4,6 +4,7 @@ release/
 dist/
 *.sqlite*
 *.gnode
+*.gnode-network
 test-output/
 gnode-data/
 *.key

@@ -60,6 +60,7 @@ class MobileStore {
       fs.closeSync(fd)
     }
     fs.renameSync(tmp, file)
+    return data.length
   }
   read(file, name) {
     const [label, value] = JSON.parse(unlock(this.key, fs.readFileSync(file)))
@@ -78,6 +79,14 @@ class MobileStore {
   }
   del(k) {
     fs.rmSync(this.slot(k), { force: true })
+  }
+  size(scope) {
+    const t = this.table(scope)
+    if (t.bytes !== undefined) return t.bytes
+    let n = 0
+    for (const row of t.records.values()) n += fs.statSync(row.file).size
+    t.bytes = n
+    return n
   }
   usage() {
     let bytes = 0,
@@ -114,7 +123,8 @@ class MobileStore {
     if (t.records.has(key)) return false
     const seq = (t.last = Math.max(t.last + 1, minSeq))
     const file = path.join(t.dir, String(seq).padStart(16, '0') + '-' + key)
-    this.write(file, scope + ':' + seq + ':' + key, value)
+    const length = this.write(file, scope + ':' + seq + ':' + key, value)
+    if (t.bytes !== undefined) t.bytes += length
     t.records.set(key, { seq, file })
     return true
   }
@@ -137,12 +147,14 @@ class MobileStore {
     if (record) {
       fs.unlinkSync(record.file)
       t.records.delete(key)
+      t.bytes = undefined
     }
   }
   clear(scope) {
     const t = this.table(scope)
     for (const { file } of t.records.values()) fs.unlinkSync(file)
     t.records.clear()
+    t.bytes = 0
   }
 }
 module.exports = MobileStore

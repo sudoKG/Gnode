@@ -15,6 +15,7 @@ class Standby extends Host {
       owner: client.me,
     })
     this.client = client
+    this.traffic.budget = client.pool.budget
     this.joinSlot = 'joins:' + this.key
     this.pending = this.db.get(this.joinSlot) || []
     this.member = client.me

@@ -16,7 +16,8 @@ import {
   X,
 } from 'lucide-react'
 import QRCode from 'qrcode'
-import { NetworkIcon, PhotoPicker } from '../ui/photo'
+import { Courier } from '../ui/community-tools'
+import { NetworkIcon, PhotoPicker, profileImage } from '../ui/photo'
 const tabs = [
   ['Profile', UserRound],
   ['Notifications', Bell],
@@ -55,13 +56,14 @@ export function Avatar({
   name = person.name || '?',
   online = person.online,
 }) {
+  const photo = profileImage(person)
   return (
     <span
       className={'avatar tint' + (name.charCodeAt(0) % 5)}
       aria-hidden="true"
     >
-      {person.avatar ? (
-        <img src={person.avatar} alt="" />
+      {photo ? (
+        <img src={photo} alt="" />
       ) : (
         name
           .trim()
@@ -321,6 +323,10 @@ export function SettingsScreen({
           {v.discovery && (
             <>
               {toggle('directFriends', 'Allow independent friend DMs')}
+              <Courier
+                mail={s.mail}
+                save={(args) => request('courier', { args })}
+              />
               <p>
                 Only trusted friends and groups connect directly. They and
                 discovery peers may see your IP. Choose Manage trust in a DM to

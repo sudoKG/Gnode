@@ -46,6 +46,38 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('reports are sealed to moderators, can be resolved and AutoMod applies before sending', async (t) => {
+  const { client, h, owner } = await setup(t)
+  const a = client(owner),
+    b = client(),
+    c = client()
+  await wait(() =>
+    [a, b, c].every(
+      (x) =>
+        x.status === 'Connected' && Object.keys(x.meta.members).length === 3,
+    ),
+  )
+  const room = h.m.channels[0].id
+  await a.request('automod', {
+    words: 'bananas',
+    invites: true,
+    mentions: 3,
+    burst: 3,
+  })
+  await wait(() => b.meta.community.filter)
+  assert.throws(() => b.post(room, { text: 'BANANAS' }), /AutoMod/)
+  const id = b.post(room, { text: 'example post' })
+  await wait(() => c.messages.has(id))
+  await c.request('report', { id, note: 'private report' })
+  assert.ok(
+    !JSON.stringify(h.db.get('reports:' + h.key)).includes('private report'),
+  )
+  await assert.rejects(b.request('reports'))
+  const rows = await a.request('reports')
+  assert.equal(rows[0].note, 'private report')
+  await a.request('resolveReport', { id: rows[0].id })
+  assert.deepEqual(await a.request('reports'), [])
+})
 test('encrypted read positions survive restart and merge across devices without leaking to members', async (t) => {
   const { client, route, h, owner } = await setup(t)
   const a = client(owner),

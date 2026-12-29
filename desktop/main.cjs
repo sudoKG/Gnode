@@ -142,6 +142,7 @@ function state() {
     linking: linking.state,
     friendCode: friends?.code.state,
     groupInvites: friends?.groups.list(),
+    mail: friends?.mail.state,
     profile: identity?.profile,
     prefs,
     deepLink,
@@ -373,6 +374,8 @@ async function command(_event, op, a = {}) {
     check(!friends.blocked(c.contact), 'Member blocked')
   }
   switch (op) {
+    case 'courier':
+      return friends.mail.configure(a)
     case 'trustPeer':
       return friends.authorize(a)
     case 'friendCode':
@@ -890,6 +893,131 @@ async function command(_event, op, a = {}) {
     case 'pick':
       capture = { ...a, expires: Date.now() + 10000 }
       return
+    case 'movePrimary': {
+      const h = hosts.get(a.key),
+        n = networks.find((x) => x.route.key === a.key)
+      check(
+        h &&
+          n?.options &&
+          c &&
+          c.status === 'Connected' &&
+          !c.activeVoice &&
+          h.m.owner === c.me,
+        'Use the online primary owner and leave calls first',
+      )
+      const target = a.args.target
+      const dest = await dialog.showSaveDialog(win, {
+        title: 'Move primary · save encrypted Network',
+        defaultPath: 'Network.gnode-network',
+      })
+      if (dest.canceled) return false
+      check(
+        hosts.get(a.key) === h && clients.get(a.key) === c && !c.activeVoice,
+        'Network changed',
+      )
+      const buffer = require('../core/migration.cjs').pack(
+        h,
+        identity,
+        target,
+        a.args.password,
+      )
+      // No asynchronous gap between final snapshot and retiring this host.
+      fs.writeFileSync(dest.filePath, buffer, {
+        mode: 0o600,
+        flag: 'wx',
+        flush: true,
+      })
+      check(
+        fs.readFileSync(dest.filePath).equals(buffer),
+        'Archive verification failed. This computer remains the primary.',
+      )
+      const next = { ...n, route: h.route() }
+      delete next.options
+      const updated = networks.map((x) => (x === n ? next : x))
+      try {
+        vault.atomic(() => {
+          db.set('networks', updated)
+          db.del(h.scope)
+          db.clear(h.scope)
+          db.del('reports:' + a.key)
+        })
+      } catch (e) {
+        throw Error(
+          'Could not retire this primary. Do not import the saved file.',
+        )
+      }
+      networks = updated
+      hosts.delete(a.key)
+      clients.delete(a.key)
+      await Promise.all([c.stop(), h.stop()])
+      connect(next)
+      update()
+      return true
+    }
+    case 'importPrimary': {
+      check(
+        identity && prefs.mode === 'standard',
+        'Sign in and use Standard mode',
+      )
+      const original = identity
+      const src = await dialog.showOpenDialog(win, {
+        title: 'Open encrypted Network',
+        properties: ['openFile'],
+        filters: [{ name: 'Gnode Network', extensions: ['gnode-network'] }],
+      })
+      if (src.canceled) return
+      check(
+        original === identity && prefs.mode === 'standard',
+        'Account changed',
+      )
+      const file = src.filePaths[0]
+      check(fs.statSync(file).size <= 96 * 1024 * 1024, 'Archive too large')
+      const move = require('../core/migration.cjs')
+      const d = move.unpack(fs.readFileSync(file), a.password, identity)
+      const old = clients.get(d.key)
+      const prior = networks.find((n) => n.route.key === d.key)
+      check(
+        !prior?.options &&
+          !hosts.has(d.key) &&
+          !old?.activeVoice &&
+          !old?.pool.options &&
+          (prior || networks.length < 32),
+        'Stop volunteering, leave the call and check for a local primary first',
+      )
+      if (d.from !== d.target)
+        check(
+          old?.home?.owner === d.from,
+          'Open this Network as a member on this device before accepting a handoff',
+        )
+      check(
+        (old?.home?.sharing?.version || 0) <= d.m.sharing.version,
+        'This archive is older than the current Network',
+      )
+      const opts = {
+        seed: d.seed,
+        owner: d.target,
+        name: d.m.name,
+        internet: !!a.internet,
+        lan: false,
+        bootstrap: prefs.bootstrap,
+      }
+      const n = { route: { key: d.key, hosts: [] }, options: opts }
+      const next = prior
+        ? networks.map((x) => (x === prior ? n : x))
+        : [...networks, n]
+      vault.atomic(() => {
+        move.install(db, d)
+        db.set('networks', next)
+        db.del('proof:' + d.key)
+      })
+      networks = next
+      clients.delete(d.key)
+      await old?.stop()
+      await start(n)
+      update()
+      check(hosts.has(d.key), 'Imported. Restart to retry the hosting port.')
+      return d.key
+    }
     case 'backup': {
       const dest = await dialog.showSaveDialog(win, {
         title: 'Save encrypted backup',
@@ -935,6 +1063,12 @@ async function command(_event, op, a = {}) {
         )
       return
     }
+    case 'insights':
+      return require('../core/resources.cjs').inspect(
+        c,
+        hosts.get(a.key),
+        a.args,
+      )
     case 'stats':
       return {
         size: fs

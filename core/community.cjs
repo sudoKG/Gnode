@@ -142,7 +142,30 @@ function flair(m, u, r) {
     ['', 'tide', 'ember', 'lilac', 'leaf', 'sky'].includes(r.theme),
     'Unknown profile color',
   )
-  m.members[u].flair = { theme: r.theme, motto: field(r.motto || '', 48) }
+  const accent = r.accent || '',
+    avatar = r.avatar || ''
+  check(!accent || /^#[0-9a-f]{6}$/i.test(accent), 'Invalid color')
+  check(
+    !avatar ||
+      (/^data:image\/(gif|png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(
+        avatar,
+      ) &&
+        avatar.length <= 24000),
+    'Choose a smaller Network avatar',
+  )
+  const extra = {}
+  for (const [name, value] of Object.entries({
+    accent,
+    avatar,
+    pronouns: field(r.pronouns || '', 32),
+    bio: field(r.bio || '', 300),
+  }))
+    if (value) extra[name] = value
+  m.members[u].flair = {
+    theme: r.theme,
+    motto: field(r.motto || '', 48),
+    ...extra,
+  }
 }
 module.exports = {
   validate,

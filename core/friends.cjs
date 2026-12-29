@@ -14,6 +14,7 @@ class Friends {
     this.revoked = new Set(db.get('friendRevoked') || [])
     this.prefs = prefs
     this.changed = changed
+    this.mail = new (require('./mailbox.cjs'))(this)
     this.code = new (require('./friend-code.cjs'))(this)
     this.groups = new (require('./groups.cjs').Groups)(this)
     for (const f of db.get('friendLinks') || []) {
@@ -127,6 +128,7 @@ class Friends {
     const c = new FriendChannel(this.db, this.identity, f)
     this.channels.set(c.key, c)
     c.groups = this.groups
+    c.mail = this.mail
     this.attach(c)
     c.on('contact', () => this.save())
     c.disconnectFriend = (notify = true) => this.remove(c, notify)
@@ -225,6 +227,7 @@ class Friends {
   }
   stop() {
     this.closed = true
+    clearTimeout(this.mail.expiry)
     for (const c of this.channels.values()) c.stop()
     return this.shutdown()
   }

@@ -5,6 +5,7 @@ const shortLinks = require('./short-links.cjs')
 const { once } = require('node:events')
 const {
   keys,
+  bytes,
   id,
   token,
   check,
@@ -78,6 +79,8 @@ class Host {
           ?.id || ''
     }
     this.m.sharing ??= hosting.policy(options.hosting)
+    this.startedAt = Date.now()
+    this.traffic = { rx: 0, tx: 0 }
     this.clients = new Set()
     this.last = new Map()
     this.transactions = new Map()
@@ -342,6 +345,7 @@ class Host {
     s.on('error', () => {})
     if (this.clients.size >= 80) return s.destroy()
     this.clients.add(s)
+    s.gnodeMeter = this.traffic
     s.setTimeout(15000)
     s.setKeepAlive(4000)
     const login = setTimeout(() => s.destroy(), 12000)
@@ -355,6 +359,9 @@ class Host {
     s.on('data', (buf) => {
       let rid
       try {
+        this.traffic.rx += buf.length
+        if (this.traffic.budget && !this.traffic.budget.allow(buf.length))
+          return s.destroy()
         if (!s.user) check(buf.length < 60000)
         const req = read(buf)
         if (s.user && typeof req.media === 'string')
@@ -589,7 +596,13 @@ class Host {
           channels.some((c) => c.id === x.room && welcomeChannel(c)),
       ),
       ...(staff
-        ? { bans, invites, audit, welcomeRoom: this.m.welcomeRoom }
+        ? {
+            bans,
+            invites,
+            audit,
+            reports: (this.db.get('reports:' + this.key) || []).length,
+            welcomeRoom: this.m.welcomeRoom,
+          }
         : {}),
     }
   }
@@ -635,6 +648,8 @@ class Host {
         op.length <= 16 &&
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
+    if (['report', 'reports', 'resolveReport'].includes(op))
+      return require('./moderation.cjs').handle(this, u, r)
     if (op === 'readState')
       return require('./unread.cjs').store(this, s, r.record)
     if (op === 'acceptJoin') return this.acceptJoin(s, r)
@@ -799,6 +814,7 @@ class Host {
       for (const c of m.channels) if (c.allow === r.id) c.allow = ''
       delete m.roles[r.id]
     } else if (op === 'community') community.settings(m, r, u)
+    else if (op === 'automod') require('./moderation.cjs').configure(m, r)
     else if (op === 'expression') community.expression(m, r)
     else if (op === 'networkPhoto') {
       const photo = networkPhoto(r.photo)
@@ -1069,7 +1085,13 @@ class Host {
       const rights = mentionGrants(m, u)
       if (rights.length) item.mentionGrants = rights
     }
+    if (
+      this.traffic.budget &&
+      !this.traffic.budget.allow(0, bytes(item).length + 64)
+    )
+      throw Error('Hosting limit reached')
     this.db.append(this.scope, d.uid, item)
+    if (this.traffic.budget) this.traffic.budget.size = null
     item.seq = this.db.event(this.scope, d.uid).seq
     if (this.historyIndex) history.record(this.historyIndex, item)
     if (this.synced) send(this.secondary, { event: item })

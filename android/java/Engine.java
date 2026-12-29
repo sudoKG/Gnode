@@ -107,6 +107,12 @@ final class Engine {
                 },"gnode-reader").start();
                 pipe.write(Base64.encode(secret,Base64.NO_WRAP));
                 pipe.write(10);
+                android.os.Handler power = new android.os.Handler(android.os.Looper.getMainLooper());
+                power.post(new Runnable(){ public void run(){
+                    int level=ctx.getSystemService(android.os.BatteryManager.class).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                    Engine.post("{\"op\":\"power\",\"value\":"+level+"}");
+                    power.postDelayed(this,30000);
+                }});
                 Arrays.fill(secret,(byte)0);
             } catch(Throwable ex) {
                 android.util.Log.e("Gnode","Engine startup",ex);

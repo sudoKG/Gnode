@@ -1,22 +1,74 @@
 import { useState, useLayoutEffect, useRef } from 'react'
 import { interestRole } from '../core/roles.cjs'
 import './community.css'
+import { PhotoPicker } from './photo'
 const themes = ['', 'tide', 'ember', 'lilac', 'leaf', 'sky']
 export function Banner({ flair }) {
-  if (!flair?.theme && !flair?.motto) return null
+  if (!flair?.accent && !flair?.theme && !flair?.motto) return null
   return (
-    <div className="profileStripe" data-theme={flair.theme}>
+    <div
+      className="profileStripe"
+      style={
+        /^#[0-9a-f]{6}$/i.test(flair.accent)
+          ? {
+              background:
+                'linear-gradient(120deg,' + flair.accent + ',#141925)',
+              textShadow: '0 1px 4px #000',
+            }
+          : {}
+      }
+      data-theme={flair.theme}
+    >
       {flair.motto}
     </div>
   )
 }
 export function NetworkProfile({ m, me, save, disabled }) {
+  const [busy, prepare] = useState(false)
   const [p, set] = useState(m.members[me]?.flair || { theme: '', motto: '' })
   return (
     <div className="nsStack">
       <h3>My Network profile</h3>
-      <p>Choose a banner and a line of text just for {m.name}.</p>
+      <p>Choose how you appear in {m.name}.</p>
       <Banner flair={p} />
+      <p>
+        These details apply only here. Leave fields empty to use your main
+        profile. Other members may still see your main profile.
+      </p>
+      <PhotoPicker
+        personal
+        name={m.members[me]?.name}
+        photo={p.avatar}
+        busy={busy}
+        onBusy={prepare}
+        disabled={disabled}
+        change={(avatar) => set({ ...p, avatar })}
+      />
+      <small>Animated GIFs up to 17 KiB · 512 × 512</small>
+      <label>
+        Pronouns
+        <input
+          maxLength={32}
+          value={p.pronouns || ''}
+          onChange={(e) => set({ ...p, pronouns: e.target.value })}
+        />
+      </label>
+      <label>
+        About me
+        <textarea
+          maxLength={300}
+          value={p.bio || ''}
+          onChange={(e) => set({ ...p, bio: e.target.value })}
+        />
+      </label>
+      <label>
+        Custom banner color
+        <input
+          type="color"
+          value={p.accent || '#3ccbee'}
+          onChange={(e) => set({ ...p, accent: e.target.value })}
+        />
+      </label>
       <div className="nsActions">
         {themes.map((theme) => (
           <button
@@ -25,7 +77,7 @@ export function NetworkProfile({ m, me, save, disabled }) {
             data-theme={theme}
             className="profileStripe swatch"
             aria-pressed={p.theme === theme}
-            onClick={() => set({ ...p, theme })}
+            onClick={() => set({ ...p, theme, accent: '' })}
           >
             {theme || 'None'}
           </button>
@@ -42,7 +94,7 @@ export function NetworkProfile({ m, me, save, disabled }) {
       </label>
       <button
         className="primary"
-        disabled={disabled}
+        disabled={disabled || busy}
         onClick={() => save('flair', p)}
       >
         Save profile

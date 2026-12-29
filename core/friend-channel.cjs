@@ -160,6 +160,7 @@ class FriendChannel extends Client {
   // can clear a pending message, never another device of our own.
   flush(batch = this.pending.slice(-1)) {
     for (const { event } of batch) this.append({ event, time: Date.now() })
+    this.mail?.submit(this)
   }
   append(item) {
     const uid = item.event.data.uid
@@ -184,6 +185,7 @@ class FriendChannel extends Client {
     if (!send(s, { item: row.item, seq: row.seq })) s.destroy()
   }
   receive(s, r) {
+    if (r.mail && !this.group) return this.mail?.receive(this, s, r.mail)
     if (r.remove && !this.group && !s.same) return this.disconnectFriend(false)
     if (r.groupInvite || r.groupReceived) return this.groups.receive(this, s, r)
     if (typeof r.voice === 'boolean' && !s.same && s.directCalls) {
@@ -283,6 +285,7 @@ class FriendChannel extends Client {
         profile: this.identity.profile,
         room: this.room,
         directCalls: true,
+        mailCap: !this.group,
       }
       s.write(lock(this.auth, bytes({ proof, sig: sign(this.seed, proof) })))
     }
@@ -309,6 +312,7 @@ class FriendChannel extends Client {
         )
         s.account = proof.account
         s.same = proof.account === this.me
+        s.mailCap = proof.mailCap === true && !this.group
         s.mediaReady = s.directCalls = proof.directCalls === true && !s.same
         s.log = this.group ? proof.account + '.' + proof.log : proof.log
         if (!s.same) {
@@ -325,6 +329,7 @@ class FriendChannel extends Client {
         if (s.same) send(s, { marks: this.reads.snapshot() })
         if (s.directCalls && this.activeVoice) send(s, { voice: true })
         this.groups.sync(this, s)
+        if (s.mailCap) this.mail?.sync(this, s)
       } catch {
         s.destroy()
       }

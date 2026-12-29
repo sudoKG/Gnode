@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import jsQR from 'jsqr'
 import { X, ScanLine } from 'lucide-react'
-export function Scan({ back, accept, device, friend }) {
+export function Scan({ back, accept, device, friend, verify }) {
   const video = useRef()
   const [error, failed] = useState('')
   useEffect(() => {
@@ -33,11 +33,13 @@ export function Scan({ back, accept, device, friend }) {
         })
         if (
           code?.data.startsWith(
-            friend
-              ? 'gnode://friend/'
-              : device
-                ? 'gnode://device/'
-                : 'gnode://join/',
+            verify
+              ? 'gnode://verify/'
+              : friend
+                ? 'gnode://friend/'
+                : device
+                  ? 'gnode://device/'
+                  : 'gnode://join/',
           ) &&
           code.data.length < 4096
         ) {
@@ -72,7 +74,12 @@ export function Scan({ back, accept, device, friend }) {
         await video.current.play()
         check()
       } catch {
-        failed('Camera unavailable. Go back and paste the link.')
+        stop()
+        failed(
+          verify
+            ? 'Camera unavailable. Go back and paste the verification code.'
+            : 'Camera unavailable. Go back and paste the link.',
+        )
       }
     }
     run()
@@ -85,11 +92,13 @@ export function Scan({ back, accept, device, friend }) {
     <main className="scan">
       <div className="bar">
         <ScanLine />
-        {friend
-          ? 'Scan friend QR'
-          : device
-            ? 'Scan device QR'
-            : 'Scan invitation'}
+        {verify
+          ? 'Verify identity'
+          : friend
+            ? 'Scan friend QR'
+            : device
+              ? 'Scan device QR'
+              : 'Scan invitation'}
         <span className="grow" />
         <button aria-label="Close scanner" onClick={back}>
           <X />
@@ -98,11 +107,13 @@ export function Scan({ back, accept, device, friend }) {
       {!error && <video ref={video} playsInline muted />}
       <p>
         {error ||
-          (friend
-            ? 'Scan a friend code, then confirm before sending your request.'
-            : device
-              ? 'Center the QR code on your signed-in device.'
-              : 'Center the QR code on your desktop. You’ll confirm before joining.')}
+          (verify
+            ? 'Scan the verification code from your profile on their device.'
+            : friend
+              ? 'Scan a friend code, then confirm before sending your request.'
+              : device
+                ? 'Center the QR code on your signed-in device.'
+                : 'Center the QR code on your desktop. You’ll confirm before joining.')}
       </p>
     </main>
   )

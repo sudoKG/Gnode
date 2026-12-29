@@ -72,7 +72,12 @@ function Face({ p }) {
     </span>
   )
 }
+import { Transfer } from './migration'
+import { Insights } from './insights'
+import { Moderation } from './community-tools'
 export function NetworkSettings({
+  tools,
+  phone,
   net,
   m,
   me,
@@ -121,6 +126,10 @@ export function NetworkSettings({
     ['Members', Users, members.length],
     ['Roles', Shield, roles.length + 3],
     ['Live map', Server],
+    ...(owner && net.local && tools && !phone
+      ? [['Move primary', Server]]
+      : []),
+    ...(tools ? [['Storage & limits', Server]] : []),
     ...(m.community ? [['My profile', Users]] : []),
     ...(staff && !m.standby
       ? [
@@ -131,6 +140,7 @@ export function NetworkSettings({
               ]
             : []),
           ['Invites', Link2, invites.length],
+          ['Moderation', Shield, m.reports || 0],
           ['Bans', Ban, bans.length],
           ['Audit log', ScrollText],
         ]
@@ -165,7 +175,7 @@ export function NetworkSettings({
     run(async () => {
       saved('')
       await request(op, args)
-      if (['community', 'expression', 'flair'].includes(op))
+      if (['community', 'expression', 'flair', 'automod'].includes(op))
         saved(op === 'expression' ? 'Library updated' : 'Changes saved')
     }, done)
   const confirmAction = (label, body, fn) => ask({ label, body, fn })
@@ -376,7 +386,32 @@ export function NetworkSettings({
         ) : (
           <>
             {!ready && <p>Connect to the primary host to make changes.</p>}
-            {page === 'Live map' && <Health net={net} m={m} me={me} />}
+            {page === 'Live map' && (
+              <>
+                <Health net={net} m={m} me={me} />
+                {tools && <Insights run={tools} net={net} phone={phone} />}
+              </>
+            )}
+            {page === 'Move primary' && (
+              <Transfer
+                m={m}
+                me={me}
+                disabled={!ready || busy}
+                run={tools}
+                close={close}
+              />
+            )}
+            {page === 'Storage & limits' && (
+              <Insights run={tools} net={net} phone={phone} />
+            )}
+            {page === 'Moderation' && (
+              <Moderation
+                m={m}
+                request={request}
+                send={send}
+                disabled={!ready || busy}
+              />
+            )}
             {page === 'Onboarding' && (
               <Setup me={me} m={m} save={send} disabled={!ready || busy} />
             )}

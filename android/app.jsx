@@ -74,6 +74,13 @@ import { GifPicker, GifImage, GifButton } from '../ui/gifs'
 import { UpdateBanner } from '../ui/update-banner'
 import { Directory, communityPhoto } from '../ui/directory'
 import { Guide, Banner } from '../ui/community'
+import {
+  Rail,
+  moveToFolder,
+  VerifyIdentity,
+  ReportButton,
+} from '../ui/community-tools'
+import { Privacy } from '../ui/insights'
 import { NetworkSettings } from '../ui/network-settings'
 import { MemberMenu, useMemberMenu } from '../ui/member-menu'
 import { useNetworkAlerts } from '../ui/notifications'
@@ -612,10 +619,15 @@ function App() {
       doIt('settings', { settings: { ...prefs, networkAlerts } }),
     panel,
   )
+  const saveFolders = (folders) =>
+    doIt('settings', { settings: { ...prefs, folders } })
   const networkDrag = useReorder(
     'network',
     networks.map((n) => n.key),
-    (data) => doIt('orderNetworks', data),
+    (data) =>
+      data.target.startsWith('folder:')
+        ? saveFolders(moveToFolder(prefs.folders || [], data.id, data.target))
+        : doIt('orderNetworks', data),
     panel,
     (id, x, y) =>
       alertsMenu.open(
@@ -1000,6 +1012,8 @@ function App() {
           </button>
         </div>
         <NetworkSettings
+          phone
+          tools={(op, args) => ask(op, { key, args })}
           roleBack={roleBack}
           key={key}
           net={{
@@ -1028,8 +1042,8 @@ function App() {
             ...s.adminData,
           }}
           request={(action, args) =>
-            action === 'flair'
-              ? ask('flair', { key, args })
+            ['flair', 'reports', 'resolveReport', 'automod'].includes(action)
+              ? ask(action, { key, args })
               : ask('manage', { key, action, args })
           }
           hosting={() => P('hosting')}
@@ -1140,6 +1154,19 @@ function App() {
       selected && (
         <>
           <p className="excerpt">{summary(selected)}</p>
+          {!room.startsWith('dm:') &&
+            !s.standby &&
+            selected.author !== me &&
+            !selected.pending && (
+              <ReportButton
+                message={selected}
+                send={(args) => ask('report', { key, args })}
+                done={() => {
+                  close()
+                  notify('Report sent')
+                }}
+              />
+            )}
           {selected.text && (
             <button
               className="row"
@@ -1213,6 +1240,19 @@ function App() {
       selected && (
         <>
           <p className="excerpt">{summary(selected)}</p>
+          {!room.startsWith('dm:') &&
+            !s.standby &&
+            selected.author !== me &&
+            !selected.pending && (
+              <ReportButton
+                message={selected}
+                send={(args) => ask('report', { key, args })}
+                done={() => {
+                  close()
+                  notify('Report sent')
+                }}
+              />
+            )}
           <p>
             Members will see the deletion when they sync. Copies already saved
             on their devices can remain.
@@ -1269,16 +1309,21 @@ function App() {
             <Avatar person={viewed} />
             <div className="grow">
               <b style={{ color: roleColor(roles, viewed) }}>{viewed.name}</b>
-              <small>{viewed.pronouns || presenceNames[viewed.presence]}</small>
+              <small>
+                {viewed.flair?.pronouns ||
+                  viewed.pronouns ||
+                  presenceNames[viewed.presence]}
+              </small>
               {member === s.ownerId && <small>Owner</small>}
             </div>
           </div>
           <Banner flair={viewed.flair} />
+          <VerifyIdentity key={member} me={me} user={member} />
           {viewed.status && <p>{viewed.status}</p>}
-          {viewed.bio && (
+          {(viewed.flair?.bio || viewed.bio) && (
             <>
               <h3>About me</h3>
-              <p>{viewed.bio}</p>
+              <p>{viewed.flair?.bio || viewed.bio}</p>
             </>
           )}
           <MemberRoles
@@ -1773,6 +1818,7 @@ function App() {
                 {dm ? 'Direct messages' : title || 'Connecting'}
               </span>
             </button>
+            {s.network && <Privacy net={s} />}
             {s.network &&
               !call &&
               (!dm ||
@@ -2281,35 +2327,42 @@ function App() {
                   />
                 )}
                 <div className="drawerDivider" />
-                {networks.map((n) => (
-                  <button
-                    key={n.key}
-                    {...networkDrag(n.key)}
-                    {...alertsMenu.trigger(n)}
-                    aria-label={n.name}
-                    title={n.name}
-                    aria-current={
-                      panel === 'menu' && key === n.key ? 'page' : undefined
-                    }
-                    onClick={() =>
-                      doIt('select', { key: n.key, room: null }, () =>
-                        P('menu'),
-                      )
-                    }
-                  >
-                    {Object.keys(s.unread || {}).some((k) =>
-                      k.startsWith(n.key),
-                    ) && <i className="unreadDot" />}
-                    <NetworkIcon
-                      name={n.name}
-                      photo={
-                        n.photo ||
-                        (n.community && !n.joined ? communityPhoto : null)
+                <Rail
+                  list={networks}
+                  folders={prefs.folders}
+                  save={saveFolders}
+                  unread={s.unread}
+                >
+                  {(n) => (
+                    <button
+                      key={n.key}
+                      {...networkDrag(n.key)}
+                      {...alertsMenu.trigger(n)}
+                      aria-label={n.name}
+                      title={n.name}
+                      aria-current={
+                        panel === 'menu' && key === n.key ? 'page' : undefined
                       }
-                      size={46}
-                    />
-                  </button>
-                ))}
+                      onClick={() =>
+                        doIt('select', { key: n.key, room: null }, () =>
+                          P('menu'),
+                        )
+                      }
+                    >
+                      {Object.keys(s.unread || {}).some((k) =>
+                        k.startsWith(n.key),
+                      ) && <i className="unreadDot" />}
+                      <NetworkIcon
+                        name={n.name}
+                        photo={
+                          n.photo ||
+                          (n.community && !n.joined ? communityPhoto : null)
+                        }
+                        size={46}
+                      />
+                    </button>
+                  )}
+                </Rail>
                 <button
                   aria-label="Add a Network"
                   className="addBubble"

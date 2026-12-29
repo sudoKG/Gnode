@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.24 | Community hosting, ownership transfers and moderation
+
+- **Manage your Network.** Check connection health, traffic and storage, clear selected local media posts, and set volunteer hosting hours, disk and daily transfer limits. Android volunteers can also set a battery threshold.
+- **Move a Network.** Desktop owners can transfer the primary and ownership to an existing member or migrate to another computer or dedicated server. Saving the encrypted file retires the current primary. Keep the archive and password safe and transfer only between trusted operators.
+- **Send offline Direct messages.** On desktop and Android, both friends can select the same trusted volunteer for small, encrypted one-to-one messages. This is off by default. The volunteer can see IDs, sizes and timing and queues messages for up to 24 hours. Direct connections can reveal IP addresses.
+- **Check your connections.** Open the shield in chat or a call for route details. Compare account IDs by QR or code from a member profile.
+- **Organize your communities.** Group Networks in folders, customize your profile for each Network and use small animated GIF avatars.
+- **Moderate channels.** Configure AutoMod and review encrypted member reports. Clients filter content locally. The host enforces posting speed. Reports share a post excerpt with the current owner and admins.
+- **Share your Android screen.** Approve capture for each call and stop from the call or system notification. Screen sharing sends video without system audio.
+- **Use Gnode Web on a phone.** Open the Network drawer on narrow screens or add the web client to your iPhone Home Screen. Web clients still need a reachable host.
+- **Build a bot.** Run commands under a dedicated member account with channel, role and cooldown controls.
+
+Update the primary and participating devices for the new controls. Android screen capture was tested with a simulated feed. Physical Android capture and iPhone Safari still need hardware testing. [Community tools guide](https://github.com/sudoKG/Gnode/blob/v0.4.24/docs/community-tools.md) · [Bot SDK](https://github.com/sudoKG/Gnode/blob/v0.4.24/API.md#bot-sdk)
+
 ## 0.4.23 | Shared Networks and trusted connections
 
 - **DMs use a shared Network by default.** Accepting a friend request keeps your messages on that Network. Desktop and Android also route Network voice and video through the active host by default. A failed host route never silently switches to direct media.

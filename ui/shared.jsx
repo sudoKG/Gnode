@@ -12,6 +12,7 @@ import {
   Network,
   Copy,
 } from 'lucide-react'
+import { profileImage } from './photo'
 export const api = async (op, data) => {
   try {
     return await window.gnode.call(op, data)
@@ -62,6 +63,7 @@ export function CopyButton({ text, label = 'Copy', showLabel, onCopied }) {
 }
 export function Avatar({ user = {}, size = 36 }) {
   const name = user?.name || '?'
+  const photo = profileImage(user)
   return (
     <span
       className="avatar"
@@ -72,7 +74,7 @@ export function Avatar({ user = {}, size = 36 }) {
         '--h': (name.charCodeAt(0) * 57 + 34) % 360,
       }}
     >
-      {user?.avatar ? <img src={user.avatar} alt="" /> : name[0].toUpperCase()}
+      {photo ? <img src={photo} alt="" /> : name[0].toUpperCase()}
       {user.presence && <i className={'presence ' + user.presence} />}
     </span>
   )
@@ -160,6 +162,7 @@ export function Select({ label, value, onChange, choices }) {
     </label>
   )
 }
+import { gifAvatar } from './photo'
 export function AvatarInput({ value, change }) {
   const input = useRef()
   return (
@@ -175,16 +178,18 @@ export function AvatarInput({ value, change }) {
       </button>
       <div>
         <strong>Profile picture</strong>
-        <p>Optional · PNG, JPG or WebP</p>
+        <p>PNG, JPG, WebP or animated GIF up to 17 KiB</p>
       </div>
       <input
         hidden
         type="file"
         ref={input}
-        accept="image/png,image/jpeg,image/webp"
+        accept="image/png,image/jpeg,image/webp,image/gif"
         onChange={safe(async (e) => {
           const f = e.target.files[0]
           if (!f) return
+          if (f.type === 'image/gif')
+            return change({ ...value, avatar: await gifAvatar(f) })
           const bitmap = await createImageBitmap(f)
           const c = document.createElement('canvas')
           c.width = c.height = 144

@@ -6,6 +6,7 @@ import { Recovery } from './recovery'
 import { Devices } from './devices'
 import { PhotoPicker } from './photo'
 import { Directory } from './directory'
+import { VerifyIdentity, Courier } from './community-tools'
 import { Banner } from './community'
 import { NetworkSettings } from './network-settings'
 import { MemberRoles, roleColor } from './roles'
@@ -291,6 +292,43 @@ export function Dialogs({
         />
       </Modal>
     )
+  if (type === 'importPrimary')
+    return form(
+      'Import Network',
+      'Choose encrypted file',
+      async () => {
+        const k = await api('importPrimary', {
+          password: v.password,
+          internet: v.internet === true,
+        })
+        if (!k) return false
+        choose(k)
+      },
+      <>
+        <p>
+          Only import a file from a trusted owner after the old primary has
+          stopped. Use the intended owner account. This device will become the
+          primary host.
+        </p>
+        {input('password', 'Archive password', {
+          type: 'password',
+          required: true,
+          minLength: 10,
+        })}
+        <label className="ctCheck">
+          <input
+            type="checkbox"
+            checked={!!v.internet}
+            onChange={(e) => update('internet', e.target.checked)}
+          />
+          Enable Internet hosting on this computer
+        </label>
+        <p>
+          With Internet hosting off, members may need fresh LAN invitations.
+          Keep the transfer file secure until members reconnect.
+        </p>
+      </>,
+    )
   if (type === 'add')
     return form(
       'Add a Network',
@@ -299,6 +337,8 @@ export function Dialogs({
       <>
         {action('Create Network', () => open('create'), <Plus />, 'primary')}
         {action('Join with an invite', () => open('join'), <Link2 />)}
+        {!window.gnode.web &&
+          action('Import Network', () => open('importPrimary'), <Link2 />)}
       </>,
     )
   if (type === 'create')
@@ -623,6 +663,10 @@ export function Dialogs({
                 {v.internet !== false && (
                   <>
                     {check('directFriends', 'Allow independent friend DMs')}
+                    <Courier
+                      mail={s.mail}
+                      save={(args) => api('courier', args)}
+                    />
                     <p>
                       Only explicitly trusted connections use HyperDHT. To pause
                       a specific friend or group, open its DM and choose Manage
@@ -962,6 +1006,10 @@ export function Dialogs({
       <Modal title="Network settings" close={close} wide="network">
         {m && (
           <NetworkSettings
+            tools={
+              !window.gnode.web &&
+              ((op, args) => api(op, { key: net.key, args }))
+            }
             key={net.key}
             {...{ net, m, me, close }}
             request={ask}
@@ -1089,14 +1137,19 @@ export function Dialogs({
           <div>
             <h2 style={{ color: roleColor(m.roles, p) }}>{p.name}</h2>
             <p>
-              {[p.pronouns, data === m.owner && 'Owner', p.status || p.presence]
+              {[
+                p.flair?.pronouns || p.pronouns,
+                data === m.owner && 'Owner',
+                p.status || p.presence,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
           </div>
         </div>
         <Banner flair={p.flair} />
-        <p>{p.bio}</p>
+        <p>{p.flair?.bio || p.bio}</p>
+        <VerifyIdentity key={data} me={me} user={data} />
         <div className="key">
           <code>{data}</code>
           <CopyButton text={data} />

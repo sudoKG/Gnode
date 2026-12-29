@@ -20,6 +20,11 @@ function send(s, obj) {
     s.destroy()
     return false
   }
+  if (s.gnodeMeter) {
+    if (s.gnodeMeter.budget && !s.gnodeMeter.budget.allow(buf.length))
+      return false
+    s.gnodeMeter.tx += buf.length
+  }
   return s.write(buf)
 }
 function read(buf) {

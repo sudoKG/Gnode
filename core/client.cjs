@@ -213,6 +213,7 @@ class Client extends EventEmitter {
     s.on('error', () => {})
     if (this.closed) return s.destroy()
     this.s = s
+    s.gnodeMeter = this.traffic ??= { tx: 0, rx: 0 }
     let authenticated = false,
       verified = false
     const timer = setTimeout(
@@ -253,6 +254,7 @@ class Client extends EventEmitter {
       if (!this.closed && this.s === s) this.retry(targets.length)
     })
     s.on('data', (buf) => {
+      this.traffic.rx += buf.length
       try {
         if (!authenticated || this.s !== s || this.closed) return s.destroy()
         const r = read(buf)
@@ -317,6 +319,7 @@ class Client extends EventEmitter {
                 : target.tor
                   ? 'Tor'
                   : 'TCP'
+          this.connectedAt = Date.now()
           this.update('Connected')
           if (!host && (this.route.publicJoin || this.route.fallback)) {
             // A confirmed membership no longer needs a reusable credential.
@@ -412,6 +415,12 @@ class Client extends EventEmitter {
       const event = item.event,
         d = event.data,
         body = open(this.seed, this.key, event)
+      if (
+        ['message', 'edit'].includes(d.kind) &&
+        !require('./rules.cjs').admin(this.meta || { members: {} }, this.me) &&
+        require('./moderation.cjs').reason(this.meta, d.author, d.room, body)
+      )
+        return
       const msg = this.messages.get(d.ref)
       if (d.kind === 'message') {
         const m = {
@@ -522,6 +531,7 @@ class Client extends EventEmitter {
     return recent.page(this, room, older)
   }
   request(op, args = {}) {
+    if (op === 'report') args = require('./moderation.cjs').report(this, args)
     if (op === 'friend' && this.friends) args = this.friends.prepare(this, args)
     if (op === 'voice' && !args.room) this.media.prune(true)
     return new Promise((resolve, reject) => {
@@ -535,7 +545,13 @@ class Client extends EventEmitter {
         this.calls.delete(rid)
         clearTimeout(timeout)
         if (!r.error && op === 'voice') this.activeVoice = args.room
-        r.error ? reject(Error(r.error)) : resolve(r.result)
+        r.error
+          ? reject(Error(r.error))
+          : resolve(
+              op === 'reports'
+                ? require('./moderation.cjs').list(this, r.result)
+                : r.result,
+            )
       })
       send(this.s, { ...args, op, rid })
     })
@@ -549,6 +565,15 @@ class Client extends EventEmitter {
   post(room, body, kind = 'message', ref = '') {
     check(this.meta && this.status !== 'Denied', 'Join a Network first')
     check(this.pending.length < 100, 'Outbox full')
+    if (['message', 'edit'].includes(kind)) {
+      const why = require('./moderation.cjs').reason(
+        this.meta,
+        this.me,
+        room,
+        body,
+      )
+      check(!why, why + ' · Review this Network’s AutoMod rules')
+    }
     const users = audience(this.meta, room, this.me)
     // Someone may have lost access between drafting and sending.
     if (Array.isArray(body?.mentions)) {

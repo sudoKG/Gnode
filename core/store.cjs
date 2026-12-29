@@ -67,6 +67,13 @@ class Store {
       .prepare('DELETE FROM events WHERE scope=? AND uid=?')
       .run(scope, uid)
   }
+  size(scope) {
+    return this.db
+      .prepare(
+        'SELECT COALESCE(SUM(length(value)),0) AS n FROM events WHERE scope=?',
+      )
+      .get(scope).n
+  }
   clear(scope) {
     this.db.prepare('DELETE FROM events WHERE scope=?').run(scope)
   }
@@ -80,6 +87,17 @@ class Store {
         .prepare('SELECT * FROM events ORDER BY seq')
         .all()
         .map((x) => [x.scope, x.uid, this.unpack(x.value)]),
+    }
+  }
+  atomic(fn) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = fn()
+      this.db.exec('COMMIT')
+      return result
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
     }
   }
   import(snapshot) {

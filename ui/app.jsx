@@ -1,4 +1,6 @@
 import { Guide } from './community'
+import { Rail, moveToFolder } from './community-tools'
+import { Privacy } from './insights'
 import { MemberMenu, useMemberMenu } from './member-menu'
 import { useWebAccess } from './web-access'
 import { WebStatus } from './web-host'
@@ -8,6 +10,8 @@ import { createRoot } from 'react-dom/client'
 import { Component, useState, useEffect, useRef } from 'react'
 import {
   Hash,
+  Menu,
+  X,
   Compass,
   Volume2,
   ChevronDown,
@@ -68,7 +72,10 @@ function App() {
     [recent, setRecent] = useState({}),
     [modal, D] = useState(),
     [toast, N] = useState(),
-    [people, H] = useState(true),
+    [people, H] = useState(
+      !window.gnode.web || !window.matchMedia('(max-width: 760px)').matches,
+    ),
+    [drawer, showDrawer] = useState(false),
     [search, Q] = useState(''),
     [q, F] = useState(''),
     [pins, I] = useState(false),
@@ -139,6 +146,7 @@ function App() {
   const paths = dm && s ? sharedPaths(s.inbox, room, me) : []
   const route = paths.find((p) => p.key === net?.key)
   const selectDM = (id, network) => {
+    showDrawer(false)
     K(network || net?.key)
     R(id)
     A('')
@@ -264,6 +272,10 @@ function App() {
     'network',
     s?.networks.map((n) => n.key) || [],
     safe(async (data) => {
+      if (data.target.startsWith('folder:'))
+        return pref({
+          folders: moveToFolder(prefs.folders || [], data.id, data.target),
+        })
       K(net.key)
       await api('orderNetworks', data)
     }),
@@ -345,7 +357,28 @@ function App() {
           settings={() => open('settings')}
         />
       ) : (
-        <main className="workspace">
+        <main className="workspace" data-open={drawer}>
+          {window.gnode.web && (
+            <>
+              <button
+                className="webToggle"
+                aria-label={drawer ? 'Close Networks' : 'Open Networks'}
+                onClick={() => {
+                  H(false)
+                  showDrawer(!drawer)
+                }}
+              >
+                {drawer ? <X /> : <Menu />}
+              </button>
+              {drawer && (
+                <button
+                  aria-label="Back to chat"
+                  className="webMask"
+                  onClick={() => showDrawer(false)}
+                />
+              )}
+            </>
+          )}
           <nav aria-label="Networks">
             <button
               className="dmBubble"
@@ -371,31 +404,38 @@ function App() {
               />
             )}
             <div className="rule" />
-            {s.networks.map((n) => (
-              <button
-                className={
-                  'network ' + (!inInbox && n === net ? 'current' : '')
-                }
-                key={n.key}
-                {...networkDrag(n.key)}
-                {...alertsMenu.trigger(n)}
-                title={n.meta?.name || n.label || n.key}
-                aria-label={n.meta?.name || n.label || n.key}
-                onClick={() => choose(n.key)}
-              >
-                <NetworkIcon
-                  name={n.meta?.name || n.label}
-                  photo={
-                    n.meta?.photo ||
-                    (!n.meta && n.community ? communityPhoto : null)
+            <Rail
+              list={s.networks}
+              folders={prefs.folders}
+              save={(folders) => pref({ folders })}
+              unread={unread}
+            >
+              {(n) => (
+                <button
+                  className={
+                    'network ' + (!inInbox && n === net ? 'current' : '')
                   }
-                  size={46}
-                />
-                {Object.keys(unread).some(
-                  (k) => k.startsWith(n.key) && unread[k],
-                ) && <i />}
-              </button>
-            ))}
+                  key={n.key}
+                  {...networkDrag(n.key)}
+                  {...alertsMenu.trigger(n)}
+                  title={n.meta?.name || n.label || n.key}
+                  aria-label={n.meta?.name || n.label || n.key}
+                  onClick={() => choose(n.key)}
+                >
+                  <NetworkIcon
+                    name={n.meta?.name || n.label}
+                    photo={
+                      n.meta?.photo ||
+                      (!n.meta && n.community ? communityPhoto : null)
+                    }
+                    size={46}
+                  />
+                  {Object.keys(unread).some(
+                    (k) => k.startsWith(n.key) && unread[k],
+                  ) && <i />}
+                </button>
+              )}
+            </Rail>
             <Icon icon={Plus} label="Add Network" onClick={() => open('add')} />
             <Icon
               icon={Compass}
@@ -526,6 +566,7 @@ function App() {
                                   <button
                                     className="room"
                                     onClick={safe(() => {
+                                      showDrawer(false)
                                       R(c.id)
                                       if (c.type === 'voice' && !call)
                                         startCall(c.id)
@@ -583,6 +624,7 @@ function App() {
             {m && room !== 'inbox' && (
               <header>
                 <Header />
+                <Privacy net={net} />
                 <strong>{name}</strong>
                 <span className="topic">
                   {dm ? 'Private conversation' : channel?.topic}

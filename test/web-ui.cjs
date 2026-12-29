@@ -446,6 +446,19 @@ async function run() {
         console.log(
           'PASS new web member gets 25 posts, scrolls up for earlier history and keeps position',
         )
+        const desktopSize = web.viewportSize()
+        await web.setViewportSize({ width: 390, height: 844 })
+        await click(web, 'Open Networks')
+        await web.locator('.workspace nav').waitFor()
+        await click(web, 'Close Networks')
+        await web.locator('.workspace nav').waitFor({ state: 'hidden' })
+        assert(
+          await web.evaluate(
+            () => document.querySelector('.center').clientWidth <= innerWidth,
+          ),
+        )
+        await web.setViewportSize(desktopSize)
+        console.log('PASS narrow browser client Network drawer')
         await click(host, 'Say hi')
         await click(host, 'Send Sprout welcome GIF')
         await web

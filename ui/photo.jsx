@@ -2,6 +2,14 @@ import { useRef, useState } from 'react'
 import { Camera } from 'lucide-react'
 import './photo.css'
 
+export function profileImage(user) {
+  const value = user?.flair?.avatar || user?.avatar
+  return typeof value === 'string' &&
+    value.length < 36000 &&
+    /^data:image\/(webp|gif|png|jpeg);base64,/.test(value)
+    ? value
+    : ''
+}
 export function NetworkIcon({ photo, name, size = 36 }) {
   return (
     <span
@@ -10,7 +18,7 @@ export function NetworkIcon({ photo, name, size = 36 }) {
       aria-hidden="true"
     >
       {typeof photo === 'string' &&
-      photo.startsWith('data:image/webp;base64,') ? (
+      /^data:image\/(webp|gif|png|jpeg);base64,/.test(photo) ? (
         <img src={photo} alt="" />
       ) : (
         name?.trim().slice(0, 2).toUpperCase() || '…'
@@ -19,6 +27,23 @@ export function NetworkIcon({ photo, name, size = 36 }) {
   )
 }
 
+export async function gifAvatar(file) {
+  if (file.size > 17900) throw Error('Animated GIFs must be under 17 KiB.')
+  const header = new DataView(await file.slice(0, 10).arrayBuffer())
+  if (
+    header.byteLength !== 10 ||
+    header.getUint16(6, true) > 512 ||
+    header.getUint16(8, true) > 512 ||
+    header.getUint32(0) !== 0x47494638
+  )
+    throw Error('Use a GIF up to 512 × 512.')
+  return new Promise((ok, bad) => {
+    const reader = new FileReader()
+    reader.onload = () => ok(reader.result)
+    reader.onerror = () => bad(Error('Cannot read GIF'))
+    reader.readAsDataURL(file)
+  })
+}
 async function preparePhoto(file) {
   if (file.size > 20 * 1024 * 1024) throw Error('Choose a picture under 20 MB.')
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
@@ -43,7 +68,7 @@ async function preparePhoto(file) {
     )
     for (const quality of [0.88, 0.75, 0.57, 0.35]) {
       const value = canvas.toDataURL('image/webp', quality)
-      if (value.startsWith('data:image/webp;base64,') && value.length <= 32000)
+      if (value.startsWith('data:image/webp;base64,') && value.length <= 24000)
         return value
     }
     throw Error('Try a smaller or simpler picture.')
@@ -70,7 +95,11 @@ export function PhotoPicker({
     setError('')
     onBusy(true)
     try {
-      change(await preparePhoto(file))
+      change(
+        personal && file.type === 'image/gif'
+          ? await gifAvatar(file)
+          : await preparePhoto(file),
+      )
     } catch (e) {
       setError(
         e.name === 'Error'
@@ -118,7 +147,11 @@ export function PhotoPicker({
         aria-label={label}
         hidden
         ref={input}
-        accept="image/png,image/jpeg,image/webp"
+        accept={
+          personal
+            ? 'image/png,image/jpeg,image/webp,image/gif'
+            : 'image/png,image/jpeg,image/webp'
+        }
         onChange={pick}
       />
       {error && <small role="alert">{error}</small>}

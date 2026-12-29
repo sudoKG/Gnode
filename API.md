@@ -12,3 +12,28 @@ CommonJS modules under core/ run on Node 22.17+ with node:sqlite and the locked 
 - Bots are ordinary key identities. Create an invitation for the bot and use Network settings to restrict its role. It can decrypt messages sent to it. Avoid adding bots to confidential rooms. There is no special API token service, command registry or incoming webhook endpoint.
 
 **Example** — provide BOT_SEED and GNODE_INVITE to `node examples/bot.cjs` and type /ping after it connects. The test suite launches this exact process against a live Network. It sends Pong! as a reply. Its local store is ephemeral. Its identity persists only if the operator retains the seed.
+
+## Bot SDK
+
+Run [the example](examples/bot.cjs) as its own Node process. Give the bot a dedicated identity, an invite and the minimum channel access it needs. The bot runs on your machine. Its operator can read everything addressed to that account.
+
+```js
+const { Bot } = require('./core/bot.cjs')
+const bot = new Bot({
+  seed: process.env.BOT_SEED,
+  invite: process.env.GNODE_INVITE,
+  channels: [process.env.HELP_CHANNEL_ID],
+  name: 'Welcome desk',
+})
+bot.command('help', ({ reply }) => reply('See the pinned guide.'))
+bot.command('announce', ({ args, reply }) => reply(args.join(' ')), {
+  staff: true, cooldown: 10000
+})
+bot.on('warning', console.error)
+bot.start()
+process.once('SIGINT', () => bot.stop())
+```
+
+- The optional `channels` list limits command handling, not decryption. Omit it to listen in all accessible channels. Internet discovery requires `internet: true`. Pass a dedicated `store` for persistence and close it yourself after `await bot.stop()`.
+- Command names omit the slash. A handler gets `args` split on whitespace, channel ID `room`, account ID `author`, message ID `id` and `reply(text)`. Set `staff` for owner/admin access or `role` to require an assigned role ID. Both checks apply if both are set.
+- Cooldowns are per account and command in milliseconds, defaulting to 1500. The SDK ignores DMs, its own posts and events while disconnected. For actions with lasting effects, remember processed message IDs across restarts. Treat all arguments as untrusted text.

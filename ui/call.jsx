@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
+import { capturePhone } from '../android/screen'
+import { Privacy } from './insights'
 import policy from '../core/call-policy.cjs'
 import VoiceCues from '../core/voice-cues.cjs'
 import { clips, playVoiceCue } from './tones'
@@ -264,6 +266,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
   }, [deaf, sounds])
   const pcs = useRef(new Map()).current
   const tracks = useRef({}).current
+  const projection = useRef()
   const [local, setLocal] = useState({}),
     [remotes, change] = useState([]),
     [ready, start] = useState(false),
@@ -500,6 +503,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
         p.close()
       }
       pcs.clear()
+      projection.current?.close()
       Object.values(tracks).forEach(stop)
       mobile?.calling(false)
       ask('voice', {}).catch(() => {})
@@ -529,6 +533,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
         }, 30000)
         for (const u of pcs.keys()) remove(u)
         if (tracks.screen) {
+          projection.current?.close()
           stop(tracks.screen)
           delete tracks.screen
           setLocal({ ...tracks })
@@ -641,6 +646,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
     }
   }, [ready, mute, deaf, prefs.ptt])
   const off = (key) => {
+    if (key === 'screen') projection.current?.close()
     stop(tracks[key])
     delete tracks[key]
     update()
@@ -677,6 +683,26 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
         )
     } finally {
       setOpening(false)
+    }
+  })
+  const shareMobile = safe(async () => {
+    setOpening(true)
+    const capture = capturePhone(() => {
+      if (alive.current && tracks.screen) off('screen')
+    })
+    projection.current = capture
+    try {
+      const stream = await capture.ready
+      if (!alive.current || projection.current !== capture)
+        return capture.close()
+      tracks.screen = stream
+      stream.getVideoTracks()[0].onended = () => off('screen')
+      update()
+    } catch (e) {
+      capture.close()
+      if (alive.current) notice(e.message)
+    } finally {
+      if (alive.current) setOpening(false)
     }
   })
   const share = safe(async (src) => {
@@ -799,7 +825,7 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
         </div>
       )}
       <div className="line callbar">
-        <Radio size={16} />
+        <Privacy net={net} route={path} call />
         <span>
           {net?.status !== 'Connected'
             ? 'Reconnecting call…'
@@ -839,20 +865,30 @@ function ConnectedCall({ call, exit, net, me, prefs, mobile, path }) {
           active={!!local.camera}
           onClick={camera}
         />
-        {!mobile && (
+        {mobile ? (
           <Icon
-            disabled={net?.status !== 'Connected'}
-            label="Share screen"
-            icon={local.screen ? ScreenShareOff : ScreenShare}
+            label={local.screen ? 'Stop sharing screen' : 'Share screen'}
             active={!!local.screen}
-            onClick={safe(async () =>
-              local.screen
-                ? off('screen')
-                : window.gnode?.web
-                  ? share({})
-                  : P(await api('sources')),
-            )}
+            disabled={!ready || opening}
+            icon={local.screen ? ScreenShareOff : ScreenShare}
+            onClick={() => (local.screen ? off('screen') : shareMobile())}
           />
+        ) : (
+          (!window.gnode?.web || navigator.mediaDevices?.getDisplayMedia) && (
+            <Icon
+              disabled={net?.status !== 'Connected'}
+              label={local.screen ? 'Stop sharing screen' : 'Share screen'}
+              icon={local.screen ? ScreenShareOff : ScreenShare}
+              active={!!local.screen}
+              onClick={safe(async () =>
+                local.screen
+                  ? off('screen')
+                  : window.gnode?.web
+                    ? share({})
+                    : P(await api('sources')),
+              )}
+            />
+          )
         )}
         <Icon label="Disconnect" icon={PhoneOff} onClick={exit} />
       </div>

@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-Setup-0.4.23.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-Android-0.4.23.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-0.4.23-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.23/gnode-desktop-0.4.23-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.23](https://github.com/sudoKG/Gnode/releases/tag/v0.4.23) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-Setup-0.4.24.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-Android-0.4.24.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-0.4.24-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.24/gnode-desktop-0.4.24-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.24](https://github.com/sudoKG/Gnode/releases/tag/v0.4.24) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.23 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.24 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -25,6 +25,12 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 **Want a clickable HTTPS link?** Paste your `gnode://join/…` invite into [**Invite links** on gnode.chat](https://gnode.chat/join/) or [host the standalone page](https://github.com/sudoKG/gnodeSite/blob/main/join/index.html) on a trusted HTTPS site. For new Internet invites, choose **Short link** for updated desktop and Android apps, or **Full link** for Gnode Web, older apps and fallback. Both formats share a use count and expiry. [How short links work](INTERNET.md#short-invite-links). Send the entire URL including the part after `#`. On Windows and Android, choose **Open in Gnode** and confirm in the app. You can also paste the HTTPS URL directly into **Join a Network**. Both formats grant access, so share them as carefully as the original invite.
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
+
+## New in 0.4.24
+
+Check Network health, set volunteer limits, move a primary to another computer and review encrypted member reports. Use folders to organize Networks and personalize your profile in each one. Android can share a screen during a call. On iPhone, add [Gnode Web](https://gnode.chat/app/) to your Home Screen for member access.
+
+[Community tools and migration guide](docs/community-tools.md) · [Bot SDK](API.md#bot-sdk)
 
 ## The same Network on your phone
 
@@ -122,7 +128,7 @@ Jun and Maya only share Orbit Studio. While both are members, Jun can open **Sta
 
 Setup requires updated desktop or Android apps and an updated primary host. Choose **Use Direct** to send new messages directly. Check that **Direct** appears on both devices before leaving the last shared Network.
 
-Direct messages travel between devices. If a friend is offline, the sending device keeps the message in its encrypted outbox. Open Gnode on both sides to deliver it. The conversation still includes earlier messages stored on this device. Standalone browser sessions and Network-based conversations still use shared Networks. A paired browser can use its desktop's connection.
+Direct messages travel between devices. If a friend is offline, the sending device keeps the message in its encrypted outbox. Open Gnode on both sides to deliver it, or opt in to [offline delivery through a trusted mutual volunteer](docs/community-tools.md#deliver-a-direct-message-while-a-friend-is-offline). The conversation still includes earlier messages stored on this device. Standalone browser sessions and Network-based conversations still use shared Networks. A paired browser can use its desktop's connection.
 
 **Direct** can expose IP addresses to trusted contacts and discovery peers even in the background. Existing and restored links start paused until approved on this device. Use **Review trust** to enable a link or **Manage trust → Pause Direct** to pause it and any direct groups with that person. The shared Network stays available. Turn off **Allow independent friend DMs** in settings to pause it on this device. Keep a recent encrypted backup if you plan to switch devices.
 
@@ -164,7 +170,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.23 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.24 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.

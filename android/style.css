@@ -599,6 +599,7 @@ aside {
   white-space: nowrap;
 }
 .callbar {
+  flex-wrap: wrap;
   color: var(--green);
   display: flex;
   align-items: center;

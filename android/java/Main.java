@@ -18,6 +18,11 @@ import org.json.JSONObject;
 public final class Main extends Activity {
     private WebView web;
     private boolean ready,calling,protectedCall;
+    private volatile boolean sharing;
+    private boolean waitingForShare;
+    private void stopSharing(){
+        sharing=false;waitingForShare=false;stopService(new Intent(this,ScreenService.class));
+    }
     volatile boolean visible;
     private static boolean serving;
     private String invite;
@@ -127,6 +132,16 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if(code==83){
+            boolean allowed=waitingForShare&&calling&&ready&&data!=null&&result==RESULT_OK;
+            waitingForShare=false;
+            if(allowed)try{
+                sharing=true;
+                startForegroundService(new Intent(this,ScreenService.class).putExtra("grant",data));
+            }catch(RuntimeException ex){stopSharing();allowed=false;}
+            if(ready) web.evaluateJavascript("window.gnodeProjection?.("+allowed+")",null);
+            return;
+        }
         if(RecoveryFiles.result(this,code,result,data)) return;
         Update.resume(this,code);
         if(code!=12 || photoChoice==null)return;
@@ -213,6 +228,7 @@ public final class Main extends Activity {
         }
     }
     private void stopCallService(){
+        stopSharing();
         calling=false;
         protectedCall=false;
         stopService(new Intent(this,CallService.class));
@@ -234,6 +250,20 @@ public final class Main extends Activity {
                 }
             });
         }
+        @JavascriptInterface public void shareScreen(boolean start){
+            runOnUiThread(()->{
+                if(!start){stopSharing();return;}
+                if(!visible||!calling||!ready||waitingForShare||sharing)return;
+                waitingForShare=true;
+                try{
+                    startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),83);
+                }catch(RuntimeException ex){waitingForShare=false;web.evaluateJavascript("window.gnodeProjection?.(false)",null);}
+            });
+        }
+        @JavascriptInterface public String screenFrame(){
+            if(!sharing||!ScreenService.active)return null;
+            String current=ScreenService.take();return current==null?"":current;
+        }
         @JavascriptInterface public void notifications(){runOnUiThread(Main.this::askNotifications);}
         @JavascriptInterface public void calling(boolean on){
             runOnUiThread(()->{
@@ -251,7 +281,7 @@ public final class Main extends Activity {
         @JavascriptInterface public void secureRecovery(boolean on) {
             runOnUiThread(() -> {
                 int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;
-                if(on)getWindow().addFlags(flag);
+                if(on){stopSharing();getWindow().addFlags(flag);}
                 else getWindow().clearFlags(flag);
             });
         }

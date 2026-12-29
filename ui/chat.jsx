@@ -161,6 +161,7 @@ function Rich({ message, ...profile }) {
   }
   return <div className="md">{text.split(/(\|\|[^|]+\|\|)/g).map(render)}</div>
 }
+import { ReportButton } from './community-tools'
 export function Chat({
   s,
   net,
@@ -642,6 +643,16 @@ export function Chat({
                           label="Copy text"
                           showLabel
                           onCopied={() => P(null)}
+                        />
+                      )}
+                      {!dm && !x.pending && x.author !== me && !m.standby && (
+                        <ReportButton
+                          message={x}
+                          send={(a) => ask('report', a)}
+                          done={() => {
+                            P(null)
+                            notice('Report sent')
+                          }}
                         />
                       )}
                       {!x.archived && (dm || staff) && (

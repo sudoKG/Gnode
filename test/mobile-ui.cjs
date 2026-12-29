@@ -73,6 +73,8 @@ async function test() {
           ok: req.rid,
           result: [
             'directory',
+            'reports',
+            'insights',
             'friendCode',
             'directGroup',
             'recovery',
@@ -93,6 +95,17 @@ async function test() {
       () =>
         (window.Phone = {
           send: window.postMessageToGnode,
+          shareScreen(start) {
+            window.projecting = start
+            if (start) setTimeout(() => window.gnodeProjection(true), 50)
+          },
+          screenFrame() {
+            if (!window.projecting) return null
+            const canvas = document.createElement('canvas')
+            canvas.width = 96
+            canvas.height = 64
+            return canvas.toDataURL('image/jpeg').split(',')[1]
+          },
           openImage(url) {
             window.browserLink = url
           },
@@ -169,6 +182,16 @@ async function test() {
         for (let i = 0; i < 100 && !friend.meta.members[friend.user].voice; i++)
           await page.waitForTimeout(30)
         assert.equal(friend.meta.members[friend.user].voice, friend.room)
+        await click('Share screen')
+        await page
+          .getByRole('button', { name: 'Stop sharing screen' })
+          .waitFor()
+        assert(await page.evaluate(() => window.projecting))
+        await click('Stop sharing screen')
+        assert.equal(await page.evaluate(() => window.projecting), false)
+        console.log(
+          'PASS Android projection bridge starts and stops a simulated screen track',
+        )
         await click('Disconnect')
         for (let i = 0; i < 100 && peer.callKey; i++)
           await page.waitForTimeout(30)
@@ -372,6 +395,9 @@ async function test() {
     await click('Network settings')
     await click('Live map')
     await page.locator('.mapRoutes path').first().waitFor({ state: 'attached' })
+    await page.locator('.ctMetrics').waitFor()
+    await click('Moderation')
+    await page.getByLabel('Blocked words or phrases').waitFor()
     await click('My profile')
     await page.getByLabel('Tagline').waitFor()
     await click('Onboarding')

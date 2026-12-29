@@ -1,0 +1,11 @@
+{
+  "name":"Gnode",
+  "short_name":"Gnode",
+  "id":"./",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "theme_color":"#101217",
+  "background_color":"#101217",
+  "icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"}]
+}

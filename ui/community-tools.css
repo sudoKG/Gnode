@@ -1,0 +1,170 @@
+.ctPrivacy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent, #53d6ed);
+  flex: none;
+  padding: 4px;
+  border-radius: 8px;
+}
+.ctPrivacy:hover {
+  background: #7896ab28;
+}
+.ctShade {
+  position: fixed;
+  inset: 0;
+  background: #050911c9;
+  display: grid;
+  place-items: center;
+  z-index: 20000;
+  padding: 14px;
+}
+.ctSheet,
+.ctCard,
+.ctVerify {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #8ca1c133;
+  border-radius: 16px;
+  background: var(--panel, #161d29);
+  overflow-wrap: anywhere;
+}
+.ctSheet {
+  color: #ecf5ff;
+  background: #141b25;
+  width: min(440px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+  box-shadow: 0 30px 90px #0008;
+}
+.ctSheet header,
+.ctWrap,
+.ctCheck,
+.ctVerify summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.ctSheet header {
+  justify-content: space-between;
+}
+.ctSheet button,
+.ctCard button,
+.ctVerify button {
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #91aec524;
+  color: inherit;
+}
+.ctSheet .primary {
+  background: #5bddff;
+  color: #061622;
+}
+.ctSheet label {
+  display: grid;
+  gap: 6px;
+}
+.ctSheet input,
+.ctSheet textarea,
+.ctVerify input {
+  width: 100%;
+  padding: 9px;
+  border-radius: 8px;
+  min-width: 0;
+}
+label.ctCheck {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+.ctCheck input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+}
+.ctVerify {
+  display: block;
+  margin: 10px 0;
+}
+.ctVerify summary {
+  cursor: pointer;
+}
+.ctVerify[open] > :not(summary) {
+  display: block;
+  margin: 10px auto;
+}
+.ctVerify code {
+  white-space: normal;
+  word-break: break-all;
+}
+.ctCard blockquote,
+.ctSheet blockquote {
+  margin: 0;
+  padding: 10px;
+  border-left: 3px solid #62d6f8;
+  background: #8296b317;
+  white-space: pre-wrap;
+}
+.ctGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  background: color-mix(in srgb, var(--folder) 11%, transparent);
+  border-radius: 17px;
+  padding: 3px;
+  flex: none;
+}
+button.ctFolder,
+button.ctAdd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: var(--folder, currentColor);
+  background: #889bab19;
+  flex: none;
+}
+.ctFolder small {
+  display: block;
+  max-width: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.ctFolder[data-place] {
+  outline: 2px solid var(--folder);
+}
+.ctReport {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.ctShade .scan {
+  width: min(480px, 95vw);
+  background: #141b25;
+  color: white;
+  padding: 12px;
+}
+.ctShade video {
+  width: 100%;
+}
+.ctMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.ctMetrics .ctCard {
+  padding: 12px;
+  gap: 5px;
+}
+.ctMetrics b {
+  font-size: 19px;
+}

@@ -48,6 +48,25 @@ async function main() {
   )
   check(key.length === 32, 'Invalid storage key')
   const db = new Store(path.join(dir, 'host.sqlite'), key)
+  if (env.GNODE_IMPORT) {
+    check(
+      !db.get('seed') && !db.get('mirror') && !env.GNODE_FOLLOW,
+      'Use a fresh dedicated host data directory',
+    )
+    const move = require('../core/migration.cjs')
+    check(
+      env.GNODE_IMPORT_PASSWORD_FILE,
+      'Set GNODE_IMPORT_PASSWORD_FILE to a private password file',
+    )
+    const data = move.unpack(
+      fs.readFileSync(env.GNODE_IMPORT),
+      fs.readFileSync(env.GNODE_IMPORT_PASSWORD_FILE, 'utf8').trimEnd(),
+    )
+    db.atomic(() => {
+      move.install(db, data)
+      db.set('seed', data.seed)
+    })
+  }
   const options = {
     name: env.GNODE_NAME || 'My Network',
     dedicated: true,

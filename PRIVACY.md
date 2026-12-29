@@ -1,5 +1,13 @@
 # Privacy boundaries
 
+## Offline delivery, moderation and Network moves
+
+Offline Direct delivery requires explicit approval of a trusted mutual volunteer. The volunteer sees both account IDs, sizes and timing. Conversations stay end-to-end encrypted. The volunteer can retain ciphertext despite the automatic 24-hour cleanup. Direct links can disclose addresses. Comparing the profile QR checks account IDs, not devices.
+
+Reporting a channel message sends your ID, reason, post reference and excerpt to current administrators, including those outside that channel. AutoMod content checks run on members' devices. Network transfer files contain the host signing key. Treat every copy as sensitive even after completing a move. Android screen sharing transmits what the system lets Gnode capture over your active call. [Details and limits](docs/community-tools.md).
+
+## Existing privacy controls
+
 Gnode Community joins by default in Standard mode with Internet discovery permitted. Community is a public Network. Other members, including strangers, can see your profile and contact you. Clear the signup checkbox to opt out or leave in Network settings. The Community primary remembers departed account keys to prevent automatic readmission. Leaving does not erase delivered messages or copies already held by peers.
 
 Windows, Linux and Android check GitHub for the latest public Gnode release after you open your profile and about every six hours while the app is visible. GitHub receives your IP address and a generic Gnode user agent. The request contains no profile, Network, device identifier or chat data. Disable checks in **Settings → Connections**. Turning off Internet discovery or using desktop Tor or relay-only mode also disables checks. Dismissals are saved per profile on this device. Choosing **Update now** downloads the package from GitHub, verifies its publisher signature and digest locally, and starts installation. Android can request permission to install applications from this source.

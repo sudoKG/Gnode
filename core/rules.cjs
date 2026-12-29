@@ -11,7 +11,9 @@ function profile(p) {
   const avatar = p.avatar || ''
   check(
     !avatar ||
-      (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) &&
+      (/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(
+        avatar,
+      ) &&
         avatar.length < 36000),
     'Invalid avatar',
   )

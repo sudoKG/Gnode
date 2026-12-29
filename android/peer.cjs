@@ -218,6 +218,7 @@ class Peer {
     const state = {
       name: this.identity?.profile.name,
       profile: this.identity?.profile,
+      mail: this.friends?.mail.state,
       prefs: this.prefs,
       me: this.identity && id(this.identity.seed),
       accounts: this.accountChoices,
@@ -261,7 +262,10 @@ class Peer {
           channels: call.meta?.channels.filter((x) => x.type === 'voice') || [],
           members: Object.fromEntries(
             Object.entries(call.meta?.members || {}).map(
-              ([id, { name, avatar, voice }]) => [id, { name, avatar, voice }],
+              ([id, { name, avatar, voice, flair }]) => [
+                id,
+                { name, avatar, voice, flair },
+              ],
             ),
           ),
         },
@@ -327,7 +331,12 @@ class Peer {
         welcomeRoom: m?.welcomeRoom,
         adminData:
           m && !m.standby && admin(m, c.me)
-            ? { audit: m.audit, bans: m.bans, invites: m.invites }
+            ? {
+                audit: m.audit,
+                bans: m.bans,
+                invites: m.invites,
+                reports: m.reports,
+              }
             : undefined,
         ownerId: m?.owner,
         social: m?.social?.map(({ from, to, accepted, offer, answer }) => ({
@@ -447,6 +456,10 @@ class Peer {
       )
     )
       throw Error('Choose a Network first.')
+    if (op === 'courier') {
+      this.friends.mail.configure(args)
+      return this.emit()
+    }
     if (op === 'trustPeer') {
       this.friends.authorize(args)
       return this.emit()
@@ -510,6 +523,19 @@ class Peer {
       this.web.clear()
       return this.emit()
     }
+    if (op === 'power') {
+      for (const c of this.clients.values()) {
+        c.pool.budget.battery = value
+        c.pool.budget.tick()
+      }
+      return
+    }
+    if (op === 'insights')
+      return require('../core/resources.cjs').inspect(
+        c,
+        this.hosts.get(key),
+        args,
+      )
     if (op === 'stats') {
       this.send({ storage: this.vault.usage() })
       return
@@ -624,6 +650,7 @@ class Peer {
           'Check the STUN or TURN URL',
         )
         const prefs = {
+          folders: settings.folders ?? this.prefs.folders,
           alerts: settings.alerts !== false,
           dmAlerts: settings.dmAlerts !== false,
           channelAlerts: opt('channelAlerts', ['mentions', 'all', 'off']),
@@ -755,6 +782,11 @@ class Peer {
           )
           await c.request('friend', { user, action, trusted })
           return this.emit()
+        }
+        if (['reports', 'resolveReport', 'report', 'automod'].includes(op)) {
+          const result = await c.request(op, args)
+          this.emit()
+          return result
         }
         if (op === 'guide' || op === 'flair') {
           await c.request(op, args)

@@ -14,6 +14,7 @@ class Pool {
     this.unsent = 'return:' + c.key
     this.proof = this.db.get('proof:' + c.key)
     this.options = this.db.get(this.slot)
+    this.budget = new (require('./resources.cjs').Budget)(this)
     this.probes = new Set()
     this.note = ''
     this.revocation = 'withdraw:' + c.key
@@ -32,7 +33,7 @@ class Pool {
       ready: !!this.listener?.proof,
       port: this.listener?.opts.port,
       syncing: !!this.syncing,
-      problem: this.note,
+      problem: this.budget.held || this.note,
       active: this.c.delegate?.user,
       expires: this.proof?.data.expires,
       announced: !!this.listener?.announced,
@@ -49,6 +50,8 @@ class Pool {
   async resume() {
     if (!this.options || !this.standard || this.listener || this.starting)
       return
+    this.budget.tick()
+    if (this.budget.held || this.starting) return
     this.starting = true
     const opts = this.options
     const listener = new Standby(this.c, {
@@ -60,7 +63,7 @@ class Pool {
     try {
       listener.onRouting = () => this.notify()
       await listener.start()
-      if (this.c.closed || this.options !== opts) {
+      if (this.budget.held || this.c.closed || this.options !== opts) {
         await listener.stop()
         return
       }
@@ -105,6 +108,10 @@ class Pool {
       cursors: {},
     }
     await this.resume()
+    if (this.budget.held && this.options) {
+      this.save()
+      return
+    }
     if (!this.listener) {
       await this.withdraw()
       throw Error(this.note || 'Listener unavailable')
@@ -121,6 +128,10 @@ class Pool {
     this.db.del(this.revocation)
   }
   async withdraw() {
+    this.budget.close()
+    this.budget.size = null
+    this.budget.needed = 0
+    this.budget.held = ''
     this.options = null
     this.db.del(this.slot)
     this.syncing = false
@@ -240,6 +251,7 @@ class Pool {
   copied(host) {
     if (!this.listener || !this.options) return
     if (!host) {
+      this.options.lastSync = Date.now()
       this.options.synced = true
       if (this.mine) this.listener.install(this.proof)
       this.save()
@@ -259,6 +271,8 @@ class Pool {
         verify(d.author, d, event.sig),
       'Invalid replica event',
     )
+    const cost = require('./crypto.cjs').bytes(item).length + 64
+    if (!this.budget.allow(cost, cost)) return
     const inserted = this.db.append(this.copy, d.uid, {
       event,
       time,
@@ -266,6 +280,10 @@ class Pool {
       mentionGrants: item.mentionGrants,
       branch: !!host && !item.receipt,
     })
+    if (inserted) {
+      this.budget.size = null
+      o.lastSync = Date.now()
+    }
     if (host && item.branch && inserted) this.remember(event)
     if (!host) this.db.remove(this.unsent, d.uid)
     o.cursors[host?.key || c.key] = seq
@@ -457,6 +475,7 @@ class Pool {
     this.syncing = false
   }
   async stop() {
+    this.budget.close()
     this.next = null
     this.disconnected()
     const h = this.listener

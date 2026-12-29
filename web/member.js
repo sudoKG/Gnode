@@ -218,6 +218,7 @@ export function member(info, emit) {
           'compact',
           'reduced',
           'alerts',
+          'folders',
           'networkAlerts',
           'channelAlerts',
           'dmAlerts',

@@ -19,8 +19,11 @@ function accountStore(root, key) {
     'event',
     'remove',
     'clear',
+    'size',
   ])
-    db[op] = (name, ...args) => root[op]('account:' + key + ':' + name, ...args)
+    if (root[op])
+      db[op] = (name, ...args) =>
+        root[op]('account:' + key + ':' + name, ...args)
   return db
 }
 function list(root) {

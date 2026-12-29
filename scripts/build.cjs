@@ -47,9 +47,14 @@ async function build() {
     web + '/index.html',
     fs
       .readFileSync('ui/index.html', 'utf8')
-      .replace("connect-src 'none'", "connect-src 'self'")
+      .replace(
+        '<title>Opening gnode…</title>',
+        '<title>Gnode Web</title><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><link rel="icon" href="mark.svg"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gnode"><meta name="theme-color" content="#101217"><link rel="manifest" href="manifest.webmanifest">',
+      )
+      .replace("connect-src 'none'", "manifest-src 'self'; connect-src 'self'")
       .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"),
   )
+  fs.copyFileSync('web/manifest.webmanifest', web + '/manifest.webmanifest')
   fs.copyFileSync('web/connect.php', web + '/connect.php')
   await require('esbuild').build({
     entryPoints: ['ui/web.jsx'],

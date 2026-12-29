@@ -31,6 +31,10 @@ async function start() {
       continue
     }
     const request = JSON.parse(line)
+    if (request.op === 'power') {
+      await peer.run(request)
+      continue
+    }
     if (request.op === 'fileResult') {
       files.result(request)
       continue
@@ -42,6 +46,8 @@ async function start() {
         request.link.startsWith('gnode://join/s1_')) ||
       [
         'directory',
+        'reports',
+        'insights',
         'directGroup',
         'friendCode',
         'browserMember',
