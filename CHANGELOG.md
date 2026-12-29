@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.22 | Calls, friend codes and group DMs without a shared Network
+
+- **Call a friend directly.** On updated desktop and Android apps, choose **Direct** in your conversation and start a voice or video call. You can call even if neither of you belongs to a Network.
+- **Add friends by QR or code.** Open **Add friend** from the welcome screen or Direct messages. Share the one-use code privately and check the account ID before accepting. Both devices need to be online. Codes expire after ten minutes.
+- **Start an encrypted group DM.** Choose **Direct messages → Group DM** and select two to seven direct friends. Each friend accepts in **Invites**. Once everyone joins, members can keep chatting while the creator is offline. Start a new group to change membership.
+
+Direct delivery needs peers to be online together. Direct connections can reveal IP addresses to participants and discovery peers. Standalone Gnode Web still uses shared Networks.
+
 ## 0.4.21 | Stay connected
 
 - **Set up direct DMs from the conversation.** Open **Stay connected** to send or accept a friend request. Already friends? Choose **Enable direct DMs** and have your friend choose **Accept direct DMs**.

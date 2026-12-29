@@ -16,6 +16,10 @@ async function test() {
       ? { executablePath: process.env.GNODE_BROWSER }
       : { channel: 'msedge' }),
     headless: true,
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+    ],
   })
   const page = await browser.newPage({
     viewport: { width: 360, height: 740 },
@@ -69,6 +73,8 @@ async function test() {
           ok: req.rid,
           result: [
             'directory',
+            'friendCode',
+            'directGroup',
             'recovery',
             'checkUpdate',
             'gif',
@@ -99,6 +105,7 @@ async function test() {
             return true
           },
           hosting() {},
+          calling() {},
           notifications() {},
         }),
     )
@@ -111,6 +118,75 @@ async function test() {
     }
     await page.getByLabel('Display name').fill('Phone')
     await click('Create identity')
+    if (process.env.GNODE_DISC) {
+      const swarm = await require('hyperdht/testnet')(5)
+      const config = {
+        isolated: true,
+        bootstrap: '127.0.0.1:' + swarm.bootstrap[0].port,
+        poll: 400,
+      }
+      const other = new (require('../core/friends.cjs'))(
+        new DesktopStore(':memory:', decode(newSeed())),
+        { seed: newSeed(), profile: { name: 'Pal' } },
+        () => {},
+        config,
+      )
+      try {
+        peer.friends.configure(config)
+        await click('Add friend')
+        await click('Create friend code')
+        const image = page.getByAltText('Friend QR code')
+        await image.waitFor({ timeout: 20000 })
+        const pixels = await image.evaluate(async (img) => {
+          await img.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = canvas.height = 256
+          const ctx = canvas.getContext('2d')
+          ctx.drawImage(img, 0, 0, 256, 256)
+          return Array.from(ctx.getImageData(0, 0, 256, 256).data)
+        })
+        const code = require('jsqr')(
+          new Uint8ClampedArray(pixels),
+          256,
+          256,
+        ).data
+        assert.equal(
+          code,
+          await page.getByLabel('Your friend code').inputValue(),
+        )
+        await click('Copy friend code')
+        assert.equal(await page.evaluate(() => window.copied), code)
+        await other.code.run({ action: 'redeem', code })
+        await click('Accept friend request')
+        await click('Open direct messages')
+        await click('Voice and video')
+        await click('Join video')
+        await page
+          .getByRole('button', { name: 'Disconnect', exact: true })
+          .waitFor()
+        const friend = [...other.channels.values()][0]
+        for (let i = 0; i < 100 && !friend.meta.members[friend.user].voice; i++)
+          await page.waitForTimeout(30)
+        assert.equal(friend.meta.members[friend.user].voice, friend.room)
+        await click('Disconnect')
+        for (let i = 0; i < 100 && peer.callKey; i++)
+          await page.waitForTimeout(30)
+        assert(!peer.callKey)
+        await peer.friends
+          .friend(friend.me)
+          .request('friend', { user: friend.me, action: 'remove' })
+        await page
+          .getByRole('button', { name: 'Add friend', exact: true })
+          .waitFor()
+        console.log(
+          'PASS Android friend QR, clipboard, approval and direct video call controls without a Network',
+        )
+      } finally {
+        await other.stop()
+        peer.friends.configure({ isolated: true })
+        await swarm.destroy()
+      }
+    }
     await click('Discover public Networks')
     await page.locator('.disCard').getByText('Gnode Community').waitFor()
     await page.screenshot({ path: 'test-output/mobile-directory.png' })
@@ -998,6 +1074,7 @@ async function test() {
     console.error(errors, await page.locator('body').innerText())
     throw e
   } finally {
+    await peer.friends?.stop()
     for (const client of guests) await client.stop()
     for (const c of peer.clients.values()) await c.stop()
     for (const h of peer.hosts.values()) await h.stop()

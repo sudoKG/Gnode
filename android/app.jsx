@@ -54,10 +54,12 @@ import {
   directSetup,
   NewConversation,
   sharedPaths,
+  preferredPath,
   resumeDM,
   dmName,
 } from '../ui/direct'
 import { Call } from '../ui/call'
+import { FriendTools, GroupTools } from '../ui/peer-tools'
 import { Scan } from './scan'
 import { Recovery } from '../ui/recovery'
 import { Devices } from '../ui/devices'
@@ -271,7 +273,10 @@ function App() {
         window.dispatchEvent(new CustomEvent('signal', { detail: d.signal }))
       if (d.state) {
         setCall((prev) =>
-          prev && d.state.networks.some((n) => n.key === prev.key)
+          prev &&
+          [...d.state.networks, ...(d.state.inbox?.peers || [])].some(
+            (n) => n.key === prev.key,
+          )
             ? prev
             : null,
         )
@@ -366,6 +371,17 @@ function App() {
       prefs,
       ask: (op, args) => ask(op, { key, ...args }),
     })
+  const invites =
+    (s.groupInvites?.length || 0) + Number(!!s.friendCode?.request)
+  const directRing =
+    !call &&
+    s.inbox?.peers?.find(
+      (n) =>
+        n.key !== key &&
+        Object.entries(n.meta.members).some(
+          ([u, p]) => u !== me && p.voice === n.room,
+        ),
+    )
   const dmCount = Object.entries(s.unread || {}).reduce(
     (a, [k, b]) => a + (k.startsWith('dm:') ? b : 0),
     0,
@@ -550,7 +566,13 @@ function App() {
     P('invite')
   }
   const select = (room, k = key) => doIt('select', { room, key: k }, close)
+  const messageMember = (room) => {
+    const route = preferredPath(sharedPaths(s.inbox, room, me), key)
+    if (route) select(room, route.key)
+    else P('friendCode')
+  }
   const openInbox = () => {
+    if (invites) return P('inbox')
     const last = !dm && resumeDM(s.inbox, me, s.lastDM)
     if (last) select(last.room, last.key)
     else P('inbox')
@@ -1019,7 +1041,25 @@ function App() {
         {toastNode}
       </div>
     )
+  const runPeer = (op, args) => ask(op, { args })
   const panels = {
+    friendCode: [
+      'Add friend',
+      <FriendTools
+        s={s}
+        calling={!!call}
+        run={runPeer}
+        copy={(text) => {
+          if (!Phone.copyMessage(text))
+            throw Error('Could not copy friend code.')
+        }}
+        open={select}
+      />,
+    ],
+    directGroup: [
+      'New group DM',
+      <GroupTools inbox={s.inbox} me={me} run={runPeer} open={select} />,
+    ],
     poll: [
       'Create a poll',
       <PollCreator
@@ -1060,6 +1100,8 @@ function App() {
         active={dm ? room : null}
         open={select}
         start={() => P('newDM')}
+        tools={P}
+        invites={invites}
         unread={s.unread}
       />,
     ],
@@ -1255,7 +1297,7 @@ function App() {
           {member === me
             ? primary('Edit profile', () => P('Profile'))
             : primary('Send message', () =>
-                select('dm:' + [me, viewed.id].sort().join(',')),
+                messageMember('dm:' + [me, viewed.id].sort().join(',')),
               )}
         </>
       ),
@@ -1297,9 +1339,11 @@ function App() {
           <details className="mediaSettings">
             <summary>Optional STUN or TURN server</summary>
             <p>
-              Gnode tries the Network host automatically when a direct call
-              fails. Save defaults in Settings under Voice &amp; video. Changes
-              here last until the app closes.
+              {s.independent
+                ? 'Direct calls can use your encrypted friend connection if WebRTC cannot connect.'
+                : 'Gnode tries the Network host automatically when a direct call fails.'}{' '}
+              Save defaults in Settings under Voice &amp; video. Changes here
+              last until the app closes.
             </p>
             <label>
               Server URL
@@ -1671,10 +1715,11 @@ function App() {
           </button>
           <MapArt />
           <h1>Hi, {s.name}.</h1>
-          <p>
-            Open Invite people on your desktop, generate an invite and scan it
-            here.
-          </p>
+          <p>Connect directly with a friend or join a Network.</p>
+          <button className="secondary" onClick={() => P('friendCode')}>
+            <MessageSquare />
+            Add friend
+          </button>
           {add}
         </main>
       ) : (
@@ -1690,7 +1735,7 @@ function App() {
               onClick={openInbox}
             >
               <MessageSquare />
-              {!!dmCount && <b>{dmCount}</b>}
+              {!!(dmCount + invites) && <b>{dmCount + invites}</b>}
             </button>
             {!dm && selectedNetwork?.photo && (
               <button
@@ -1721,7 +1766,8 @@ function App() {
             </button>
             {s.network &&
               !call &&
-              (!dm || (dmRoute && !dmRoute.independent)) && (
+              (!dm ||
+                (dmRoute && (!dmRoute.independent || dmRoute.callReady))) && (
                 <button
                   aria-label="Voice and video"
                   className="accent"
@@ -1763,6 +1809,16 @@ function App() {
               change={(k) => select(room, k)}
               learn={() => P('dmGuide')}
               setup={setup}
+              leave={
+                !call &&
+                (async (tag) => {
+                  try {
+                    await runPeer('directGroup', { action: 'leave', tag })
+                  } catch (e) {
+                    notify(e.message)
+                  }
+                })
+              }
             />
           ) : (
             <button
@@ -1792,6 +1848,7 @@ function App() {
                   : {
                       status: s.status,
                       meta: {
+                        independent: s.independent,
                         community: s.guide,
                         channels: voiceChannels,
                         members: Object.fromEntries(
@@ -1804,6 +1861,15 @@ function App() {
                     }
               }
             />
+          )}
+          {directRing && (
+            <button
+              className="ring"
+              onClick={() => select(directRing.room, directRing.key)}
+            >
+              <PhoneIcon />
+              Incoming direct call · {dmTitle(directRing.room)}
+            </button>
           )}
           {!call && connected && ongoing && (
             <button className="ring" onClick={() => chooseCall(ongoing)}>
@@ -2191,7 +2257,7 @@ function App() {
                   onClick={openInbox}
                 >
                   <MessageSquare />
-                  {!!dmCount && <b>{dmCount}</b>}
+                  {!!(dmCount + invites) && <b>{dmCount + invites}</b>}
                 </button>
                 {panel !== 'inbox' && (
                   <UnreadDMs
@@ -2292,11 +2358,11 @@ function App() {
           owner={s.ownerId}
           admin={!!s.adminData}
           directFriends={prefs.directFriends && prefs.discovery}
-          connected={connected || s.independent}
+          connected={!dmRoute?.group && (connected || s.independent)}
           standby={s.standby}
           social={s.social}
           profile={showProfile}
-          message={select}
+          message={messageMember}
           request={(action, args) =>
             action === 'friend'
               ? ask('friend', { key, ...args })

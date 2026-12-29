@@ -596,7 +596,9 @@ export function Chat({
                     <div className="line">
                       {x.failed ||
                         (x.source?.startsWith('friend:')
-                          ? 'Waiting for your friend'
+                          ? x.room?.split(',').length > 2
+                            ? 'Waiting for a group member'
+                            : 'Waiting for your friend'
                           : 'Waiting for host')}
                       {x.failed && (
                         <Icon
@@ -870,7 +872,9 @@ export function Chat({
               ? m.members[typing]?.name + ' is typing…'
               : net.status !== 'Connected'
                 ? net.meta?.independent
-                  ? 'Your message will send when your friend connects.'
+                  ? net.meta.group
+                    ? 'Your message will send when a group member connects.'
+                    : 'Your message will send when your friend connects.'
                   : 'Messages will wait for the host.'
                 : ''}
           </div>

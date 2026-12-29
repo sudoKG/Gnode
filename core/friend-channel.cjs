@@ -27,7 +27,11 @@ class FriendChannel extends Client {
     super(db, identity.seed, identity.profile, { key, independent: true })
     this.identity = identity
     this.user = contact.user
-    this.room = roomFor(this.me, this.user)
+    this.group = contact.group
+    this.ids = this.group || [this.me, this.user]
+    this.room = this.group
+      ? 'dm:' + this.group.join(',')
+      : roomFor(this.me, this.user)
     this.contact = contact
     this.saved = new Map()
     this.topic = digest('gnode-friend-topic-v1', contact.secret)
@@ -38,20 +42,30 @@ class FriendChannel extends Client {
     this.log = db.get('friendLog:' + key) || token()
     db.set('friendLog:' + key, this.log)
     this.meta = {
-      name: 'Direct',
+      name: this.group ? 'Direct group' : 'Direct',
       key,
       independent: true,
+      group: !!this.group,
       channels: [],
       roles: {},
       members: {
         [this.me]: { ...identity.profile, role: 'member' },
-        [this.user]: {
-          ...contact.profile,
-          role: 'member',
-          presence: 'offline',
-        },
+        ...Object.fromEntries(
+          this.ids
+            .filter((u) => u !== this.me)
+            .map((u) => [
+              u,
+              {
+                ...(this.group ? { name: contact.names[u] } : contact.profile),
+                role: 'member',
+                presence: 'offline',
+              },
+            ]),
+        ),
       },
-      social: [{ from: this.me, to: this.user, accepted: true }],
+      social: this.group
+        ? []
+        : [{ from: this.me, to: this.user, accepted: true }],
     }
     this.on('read', () => {
       for (const s of this.peers)
@@ -98,9 +112,46 @@ class FriendChannel extends Client {
     this.savePending()
     for (const s of this.peers) this.pump(s)
   }
-  async request(op, args) {
+  // Live frames are never appended to the message log. Older friends
+  // don't understand the extra frames, so negotiate support in the proof.
+  mediaSocket(user) {
+    return [...this.peers].find(
+      (s) => s.account === user && s.voice && !s.destroyed,
+    )
+  }
+  signal(room, to, value) {
+    check(
+      this.activeVoice === this.room && room === this.room && to !== this.me,
+    )
+    const s = this.mediaSocket(to)
+    check(s, 'Friend has left the call.')
+    const v = this.media.describe(room, to, value, true)
+    check(bytes(v).length < 131072)
+    send(s, { signal: v })
+  }
+  async request(op, args = {}) {
+    if (op === 'voice') {
+      const { room } = args
+      const sockets = [...this.peers].filter((s) => !s.same && s.directCalls)
+      if (room)
+        check(
+          room === this.room && sockets.length,
+          'Your friend needs to be online with an updated app.',
+        )
+      this.activeVoice = room || null
+      this.meta.members[this.me].voice = this.activeVoice
+      if (!room) this.media.prune(true)
+      for (const s of sockets) send(s, { voice: !!room })
+      this.emit('change')
+      return
+    }
     if (op === 'typing') return
-    if (op === 'friend' && args.action === 'remove' && args.user === this.user)
+    if (
+      !this.group &&
+      op === 'friend' &&
+      args.action === 'remove' &&
+      args.user === this.user
+    )
       return this.disconnectFriend()
     throw Error('Select a shared Network for this action.')
   }
@@ -132,7 +183,31 @@ class FriendChannel extends Client {
     if (!send(s, { item: row.item, seq: row.seq })) s.destroy()
   }
   receive(s, r) {
-    if (r.remove) return this.disconnectFriend(false)
+    if (r.remove && !this.group && !s.same) return this.disconnectFriend(false)
+    if (r.groupInvite || r.groupReceived) return this.groups.receive(this, s, r)
+    if (typeof r.voice === 'boolean' && !s.same && s.directCalls) {
+      s.voice = r.voice
+      this.refresh()
+      return
+    }
+    if (r.signal || r.media) {
+      if (
+        !this.activeVoice ||
+        !s.voice ||
+        s.same ||
+        this.mediaSocket(s.account)?.log !== s.log
+      )
+        return
+      if (r.media)
+        return this.media.receive({ from: s.account, media: r.media })
+      check(bytes(r.signal).length < 131072)
+      this.emit('signal', {
+        from: s.account,
+        room: this.room,
+        value: this.media.describe(this.room, s.account, r.signal, false),
+      })
+      return
+    }
     if (r.marks && s.same) {
       const before = JSON.stringify(this.reads.snapshot())
       this.reads.merge(r.marks)
@@ -158,10 +233,9 @@ class FriendChannel extends Client {
           d?.network === this.key &&
           d.room === this.room &&
           valid(d.uid) &&
-          [this.me, this.user].includes(d.author) &&
-          d.boxes?.[this.me] &&
-          d.boxes[this.user] &&
-          Object.keys(d.boxes).length === 2 &&
+          this.ids.includes(d.author) &&
+          this.ids.every((u) => d.boxes?.[u]) &&
+          Object.keys(d.boxes).length === this.ids.length &&
           ['message', 'edit', 'delete', 'reaction', 'vote', 'pin'].includes(
             d.kind,
           ) &&
@@ -191,7 +265,8 @@ class FriendChannel extends Client {
   }
   attach(s, pair) {
     s.on('error', () => {})
-    if (this.pair !== pair || this.peers.size >= 12) return s.destroy()
+    if (this.pair !== pair || this.peers.size >= (this.group ? 32 : 12))
+      return s.destroy()
     s.setKeepAlive(5000)
     s.setTimeout(25000)
     const timer = setTimeout(() => s.destroy(), 18000)
@@ -205,6 +280,8 @@ class FriendChannel extends Client {
         account: this.me,
         log: this.log,
         profile: this.identity.profile,
+        room: this.room,
+        directCalls: true,
       }
       s.write(lock(this.auth, bytes({ proof, sig: sign(this.seed, proof) })))
     }
@@ -224,16 +301,20 @@ class FriendChannel extends Client {
             proof.channel === encode(s.handshakeHash) &&
             proof.sender === encode(s.remotePublicKey) &&
             proof.sender !== encode(pair.publicKey) &&
-            [this.user, this.me].includes(proof.account) &&
+            this.ids.includes(proof.account) &&
+            (!this.group || proof.room === this.room) &&
             valid(proof.log) &&
             verify(proof.account, proof, sig),
         )
+        s.account = proof.account
         s.same = proof.account === this.me
-        s.log = proof.log
+        s.mediaReady = s.directCalls = proof.directCalls === true && !s.same
+        s.log = this.group ? proof.account + '.' + proof.log : proof.log
         if (!s.same) {
           const p = profile(proof.profile)
-          this.meta.members[this.user] = { ...p, role: 'member' }
-          this.contact.profile = p
+          this.meta.members[s.account] = { ...p, role: 'member' }
+          if (this.group) this.contact.names[s.account] = p.name
+          else this.contact.profile = p
           this.emit('contact')
         }
         clearTimeout(timer)
@@ -241,6 +322,8 @@ class FriendChannel extends Client {
         this.refresh()
         send(s, { after: this.cursor[s.log] || 0 })
         if (s.same) send(s, { marks: this.reads.snapshot() })
+        if (s.directCalls && this.activeVoice) send(s, { voice: true })
+        this.groups.sync(this, s)
       } catch {
         s.destroy()
       }
@@ -250,10 +333,22 @@ class FriendChannel extends Client {
   }
   refresh() {
     const live = [...this.peers].some((s) => !s.same)
-    if (!live) this.meta.members[this.user].presence = 'offline'
+    for (const u of this.ids) {
+      if (u === this.me) continue
+      const person = this.meta.members[u]
+      if (![...this.peers].some((s) => s.account === u))
+        person.presence = 'offline'
+      person.voice = this.mediaSocket(u) ? this.room : null
+    }
+    this.meta.callReady = [...this.peers].some((s) => s.directCalls)
+    this.media.prune()
     this.update(
       live ? 'Connected' : 'Offline',
-      live ? '' : 'Messages queue on this device until your friend connects.',
+      live
+        ? ''
+        : this.group
+          ? 'Messages queue until another group member connects.'
+          : 'Messages queue on this device until your friend connects.',
     )
   }
   async listen(node, interval) {
@@ -277,7 +372,7 @@ class FriendChannel extends Client {
             if (
               publicKey.equals(pair.publicKey) ||
               this.dialing.has(peer) ||
-              this.dialing.size >= 12 ||
+              this.dialing.size >= (this.group ? 32 : 12) ||
               [...this.peers].some((s) => s.remotePublicKey.equals(publicKey))
             )
               continue
@@ -293,12 +388,15 @@ class FriendChannel extends Client {
       if (this.pair === pair)
         this.timer = setTimeout(
           tick,
-          interval || (this.peers.size ? 90000 : 20000),
+          interval || (this.peers.size && !this.group ? 90000 : 20000),
         )
     }
     await tick()
   }
   pause() {
+    this.activeVoice = null
+    this.meta.members[this.me].voice = null
+    this.media.prune(true)
     this.pair = null
     clearTimeout(this.timer)
     this.listener?.close().catch(() => {})

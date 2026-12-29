@@ -173,8 +173,11 @@ function validate(data) {
       const { data: d, sig } = item.event
       check(
         d.network === 'friend:' + f.tag &&
-          d.room === require('./friendship.cjs').roomFor(me, f.user) &&
-          [me, f.user].includes(d.author) &&
+          d.room ===
+            (f.group
+              ? 'dm:' + f.group.join(',')
+              : require('./friendship.cjs').roomFor(me, f.user)) &&
+          (f.group || [me, f.user]).includes(d.author) &&
           /^[\w-]{24}$/.test(d.uid) &&
           verify(d.author, d, sig) &&
           d.boxes?.[me],

@@ -103,7 +103,9 @@ function bundle(identity, networks, hosts, clients, db) {
 function contacts(list, me) {
   if (!list?.length) return {}
   check(Array.isArray(list) && list.length <= 100)
-  const friends = list.map(({ user, network, secret, tag, profile: p }) => {
+  const friends = list.map((f) => {
+    if (f.group) return require('./groups.cjs').clean(f, me)
+    const { user, network, secret, tag, profile: p } = f
     check(
       isKey(user) &&
         user !== me &&
@@ -190,7 +192,12 @@ function install(root, data, mobile, allowInternet) {
     for (const f of friends)
       if (
         !revoked.has(f.tag) &&
-        !existing.some((x) => x.user === f.user || x.tag === f.tag) &&
+        !existing.some(
+          (x) =>
+            (f.group
+              ? x.group?.join(',') === f.group.join(',')
+              : x.user === f.user) || x.tag === f.tag,
+        ) &&
         existing.length < 100
       )
         existing.push(f)

@@ -4,23 +4,43 @@ const { check, id, isKey } = require('./crypto.cjs')
 const { profile } = require('./rules.cjs')
 const { dht, send } = require('./transport.cjs')
 class Friends {
-  constructor(db, identity, attach, prefs = {}) {
+  constructor(db, identity, attach, prefs = {}, changed = () => {}) {
     this.db = db
     this.identity = identity
     this.attach = attach
     this.channels = new Map()
     this.revoked = new Set(db.get('friendRevoked') || [])
     this.prefs = prefs
+    this.changed = changed
+    this.code = new (require('./friend-code.cjs'))(this)
+    this.groups = new (require('./groups.cjs').Groups)(this)
     for (const f of db.get('friendLinks') || []) {
       if (
-        isKey(f.user) &&
-        f.user !== id(identity.seed) &&
+        (f.group || (isKey(f.user) && f.user !== id(identity.seed))) &&
         isKey(f.secret) &&
         /^[\w-]{24}$/.test(f.tag) &&
         !this.revoked.has(f.tag)
       )
         this.add(f)
     }
+  }
+  discovery() {
+    return (this.node ??= dht(this.prefs))
+  }
+  friend(user) {
+    return [...this.channels.values()].find((c) => !c.group && c.user === user)
+  }
+  canAdd(user) {
+    check(
+      isKey(user) && user !== id(this.identity.seed),
+      'Use another person’s friend code.',
+    )
+    check(!this.prefs.blocked?.includes(user), 'Member blocked.')
+    check(!this.friend(user), 'Already connected.')
+    check(this.channels.size < 100, 'Connection limit reached.')
+  }
+  blocked(f) {
+    return (f.group || [f.user]).some((u) => this.prefs.blocked?.includes(u))
   }
   get enabled() {
     const p = this.prefs
@@ -37,33 +57,37 @@ class Friends {
     const changed = this.prefs.bootstrap !== prefs.bootstrap
     this.prefs = prefs
     for (const c of this.channels.values()) {
-      if (
-        c.pair &&
-        (changed || !this.enabled || this.prefs.blocked?.includes(c.user))
-      )
+      if (c.pair && (changed || !this.enabled || this.blocked(c.contact)))
         c.pause()
     }
     if (changed || !this.enabled) this.shutdown()
     for (const c of this.channels.values()) this.start(c)
   }
   start(c) {
-    if (this.enabled && !this.prefs.blocked?.includes(c.user)) {
+    if (this.enabled && !this.blocked(c.contact)) {
       try {
-        c.listen((this.node ??= dht(this.prefs)), this.prefs.poll)
+        c.listen(this.discovery(), this.prefs.poll)
       } catch {
         c.refresh()
       }
     }
   }
   add(f) {
-    if (this.channels.has('friend:' + f.tag) || this.channels.size >= 100)
+    if (
+      this.closed ||
+      this.revoked.has(f.tag) ||
+      this.channels.has('friend:' + f.tag) ||
+      this.channels.size >= 100
+    )
       return
     const c = new FriendChannel(this.db, this.identity, f)
     this.channels.set(c.key, c)
+    c.groups = this.groups
     this.attach(c)
     c.on('contact', () => this.save())
     c.disconnectFriend = (notify = true) => this.remove(c, notify)
     this.start(c)
+    return c
   }
   all(clients) {
     return new Map([...clients, ...this.channels])
@@ -108,7 +132,7 @@ class Friends {
   leaving(c) {
     let changed = false
     for (const friend of this.channels.values()) {
-      if (!c.directRooms.has(friend.room)) continue
+      if (friend.group || !c.directRooms.has(friend.room)) continue
       const map = new Map(friend.contact.former || [])
       map.set(c.key, c.meta?.name || 'Former Network')
       friend.contact.former = [...map]
@@ -121,15 +145,20 @@ class Friends {
     const c = this.channels.get('friend:' + tag)
     if (c && c.contact.network === network) this.remove(c, true)
   }
+  revoke(tag) {
+    this.revoked.add(tag)
+    this.db.set('friendRevoked', [...this.revoked])
+  }
   remove(c, notify) {
     if (!this.channels.delete(c.key)) return
-    this.revoked.add(c.contact.tag)
-    this.db.set('friendRevoked', [...this.revoked])
+    this.revoke(c.contact.tag)
+    this.groups.remove(c)
     this.save()
     if (notify) for (const s of c.peers) send(s, { remove: true })
     c.stop()
   }
   shutdown() {
+    this.code.clear()
     const old = this.node
     this.node = null
     return old?.destroy({ force: true }).catch(() => {})

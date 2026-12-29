@@ -1004,7 +1004,105 @@ async function test() {
   console.log(
     'PASS friend inbox, local history and queued DM with no shared Networks',
   )
+  if (process.env.GNODE_DISC && !process.env.GNODE_PACKAGE) await independent()
   assert.deepEqual(errors, [])
+}
+
+async function independent() {
+  const swarm = await require('hyperdht/testnet')(5)
+  const bootstrap = '127.0.0.1:' + swarm.bootstrap[0].port
+  const first = apps.length
+  try {
+    const launchPeer = async (name) => {
+      const page = await launch(name)
+      await page.getByLabel('Display name').waitFor()
+      await page.evaluate(
+        async ({ name, bootstrap }) => {
+          await gnode.call('identity', { name, community: false })
+          await gnode.call('prefs', { bootstrap, poll: 400 })
+        },
+        { name, bootstrap },
+      )
+      return page
+    }
+    const a = await launchPeer('Robin'),
+      b = await launchPeer('Kite')
+    async function pair(remote) {
+      await click(a, 'Add friend')
+      await click(a, 'Create friend code')
+      await a.getByAltText('Friend QR code').waitFor({ timeout: 20000 })
+      const code = await a.getByLabel('Your friend code').inputValue()
+      await click(remote, 'Add friend')
+      await remote.getByLabel('Friend code', { exact: true }).fill(code)
+      await click(remote, 'Send friend request')
+      await click(a, 'Accept friend request')
+      for (const p of [a, remote]) {
+        await click(p, 'Open direct messages')
+        await btn(p, 'Start or join call').waitFor({ timeout: 20000 })
+        assert.equal(await p.locator('nav .network').count(), 0)
+      }
+    }
+    await pair(b)
+    console.log('PASS no-Network friend QR and approval in two desktop clients')
+    await click(a, 'Start or join call')
+    await click(b, 'Start or join call')
+    for (const p of [a, b]) {
+      await p.waitForFunction(
+        () =>
+          Array.from(document.querySelectorAll('video')).some(
+            (v) =>
+              !v.muted && v.srcObject?.getAudioTracks().some((t) => !t.muted),
+          ),
+        null,
+        { timeout: 16000 },
+      )
+      await click(p, 'Camera')
+    }
+    for (const p of [a, b])
+      await p.waitForFunction(
+        () =>
+          Array.from(document.querySelectorAll('video')).some(
+            (v) => !v.muted && v.videoWidth > 0,
+          ),
+        null,
+        { timeout: 16000 },
+      )
+    await click(a, 'Disconnect')
+    await click(b, 'Disconnect')
+    console.log(
+      'PASS two-way direct voice and camera frames with zero Networks',
+    )
+    const c = await launchPeer('Sparrow')
+    await pair(c)
+    await click(a, 'Group DM')
+    for (const name of ['Kite', 'Sparrow'])
+      await a.locator('.peerTools .dmItem').filter({ hasText: name }).click()
+    await click(a, 'Create group DM')
+    for (const p of [b, c]) {
+      await click(p, 'Invites (1)')
+      await click(p, 'Join group DM')
+      await p
+        .locator('.dmPaths')
+        .getByText(/^Direct group/)
+        .waitFor()
+    }
+    for (const p of [b, c]) {
+      await waitForIPC(p, async () =>
+        Object.values(
+          (await gnode.call('state')).inbox.peers.find((x) => !x.user).meta
+            .members,
+        ).every((m) => m.presence !== 'offline'),
+      )
+    }
+    await apps[first].close()
+    await send(b, 'Only the group remains')
+    await c.getByText('Only the group remains', { exact: true }).waitFor()
+    console.log(
+      'PASS independent desktop group invitations and delivery after creator exits',
+    )
+  } finally {
+    await swarm.destroy()
+  }
 }
 test()
   .catch(async (e) => {

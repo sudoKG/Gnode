@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import jsQR from 'jsqr'
 import { X, ScanLine } from 'lucide-react'
-export function Scan({ back, accept, device }) {
+export function Scan({ back, accept, device, friend }) {
   const video = useRef()
   const [error, failed] = useState('')
   useEffect(() => {
@@ -32,7 +32,13 @@ export function Scan({ back, accept, device }) {
           inversionAttempts: 'dontInvert',
         })
         if (
-          code?.data.startsWith(device ? 'gnode://device/' : 'gnode://join/') &&
+          code?.data.startsWith(
+            friend
+              ? 'gnode://friend/'
+              : device
+                ? 'gnode://device/'
+                : 'gnode://join/',
+          ) &&
           code.data.length < 4096
         ) {
           accept(code.data)
@@ -79,7 +85,11 @@ export function Scan({ back, accept, device }) {
     <main className="scan">
       <div className="bar">
         <ScanLine />
-        {device ? 'Scan device QR' : 'Scan invitation'}
+        {friend
+          ? 'Scan friend QR'
+          : device
+            ? 'Scan device QR'
+            : 'Scan invitation'}
         <span className="grow" />
         <button aria-label="Close scanner" onClick={back}>
           <X />
@@ -88,9 +98,11 @@ export function Scan({ back, accept, device }) {
       {!error && <video ref={video} playsInline muted />}
       <p>
         {error ||
-          (device
-            ? 'Center the QR code on your signed-in device.'
-            : 'Center the QR code on your desktop. You’ll confirm before joining.')}
+          (friend
+            ? 'Scan a friend code, then confirm before sending your request.'
+            : device
+              ? 'Center the QR code on your signed-in device.'
+              : 'Center the QR code on your desktop. You’ll confirm before joining.')}
       </p>
     </main>
   )

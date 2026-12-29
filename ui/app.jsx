@@ -44,6 +44,7 @@ import {
   Connections,
   directSetup,
   sharedPaths,
+  preferredPath,
   resumeDM,
   dmName,
   UnreadDMs,
@@ -142,6 +143,14 @@ function App() {
     R(id)
     A('')
   }
+  const messageMember = (room) => {
+    const route = preferredPath(sharedPaths(s.inbox, room, me), net.key)
+    if (route) {
+      selectDM(room, route.key)
+      close()
+    } else if (!window.gnode.web) open('friendCode')
+    else notice('You need a direct friendship or a shared Network.')
+  }
   const owner = m && m.owner === me,
     staff = !m?.standby && (owner || m?.members[me]?.role === 'admin')
   const ask = (op, args) => api('request', { key: net.key, op, args })
@@ -167,6 +176,18 @@ function App() {
       !prefs.blocked?.includes(u) &&
       !call,
   )
+  const directRing =
+    !call &&
+    peers.find(
+      (n) =>
+        n.key !== net?.key &&
+        Object.entries(n.meta.members).some(
+          ([u, p]) =>
+            u !== me && p.voice === n.room && !prefs.blocked?.includes(u),
+        ),
+    )
+  const invites =
+    (s?.groupInvites?.length || 0) + Number(!!s?.friendCode?.request)
   const requests = m?.social?.filter((x) => x.to === me && !x.accepted).length
   const memberMenu = useMemberMenu(net?.key + '|' + me + '|' + active)
   const startCall = (room) => {
@@ -339,7 +360,7 @@ function App() {
               }}
             >
               <MessageCircle />
-              {!!dmCount && <b>{dmCount}</b>}
+              {!!(dmCount + invites) && <b>{dmCount + invites}</b>}
             </button>
             {!inInbox && (
               <UnreadDMs
@@ -395,6 +416,8 @@ function App() {
                     active={dm ? room : null}
                     open={selectDM}
                     start={() => open('dm')}
+                    tools={!window.gnode.web && open}
+                    invites={invites}
                     unread={unread}
                   />
                 </div>
@@ -614,7 +637,27 @@ function App() {
                 change={(k) => selectDM(room, k)}
                 learn={() => open('dmGuide')}
                 setup={setup}
+                leave={
+                  !window.gnode.web &&
+                  !call &&
+                  safe(async (tag) => {
+                    await api('directGroup', { action: 'leave', tag })
+                    R('inbox')
+                  })
+                }
               />
+            )}
+            {directRing && (
+              <button
+                className="joinCall"
+                onClick={() => {
+                  selectDM(directRing.room, directRing.key)
+                  C({ key: directRing.key, room: directRing.room })
+                }}
+              >
+                <Phone size={16} />
+                Join direct call · {dmName(s.inbox, directRing.room, me)}
+              </button>
             )}
             {rings.length > 0 && (
               <button
@@ -632,7 +675,10 @@ function App() {
               <Call
                 key={call.key + call.room}
                 call={call}
-                net={s.networks.find((n) => n.key === call.key)}
+                net={
+                  s.networks.find((n) => n.key === call.key) ||
+                  peers.find((n) => n.key === call.key)
+                }
                 me={me}
                 prefs={prefs}
                 exit={() => C(null)}
@@ -652,10 +698,7 @@ function App() {
               <div className="loading">
                 <MessageCircle size={42} />
                 <h2>Direct messages</h2>
-                <p>
-                  Choose a conversation or message someone from a shared
-                  Network.
-                </p>
+                <p>Choose a conversation, add a friend or start a group DM.</p>
                 <button className="primary" onClick={() => open('dm')}>
                   Start a conversation
                 </button>
@@ -681,7 +724,7 @@ function App() {
               <div className="body">
                 <div className="conversation">
                   {(dm
-                    ? !!route?.online && !route.independent
+                    ? !!route?.online && (!route.independent || route.callReady)
                     : channel?.type === 'voice') &&
                     !call && (
                       <button
@@ -759,9 +802,11 @@ function App() {
             prefs.internet !== false &&
             prefs.mode === 'standard'
           }
-          connected={net.status === 'Connected' || !!m.independent}
+          connected={
+            !m.group && (net.status === 'Connected' || !!m.independent)
+          }
           profile={(id) => open('person', id)}
-          message={(room) => selectDM(room, net.key)}
+          message={messageMember}
           request={ask}
           notify={notice}
         />
@@ -779,6 +824,7 @@ function App() {
             net,
             choose,
             selectDM,
+            messageMember,
             setRoom: R,
             ask,
             pref,

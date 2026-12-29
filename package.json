@@ -1,7 +1,7 @@
 {
   "name": "gnode",
   "productName": "gnode",
-  "version": "0.4.21",
+  "version": "0.4.22",
   "license": "MIT",
   "description": "Independent encrypted chat networks",
   "author": "gnode contributors",
@@ -28,6 +28,7 @@
     "@hyperswarm/secret-stream": "6.9.2",
     "@scure/bip39": "1.6.0",
     "hyperdht": "6.37.0",
+    "jsqr": "1.4.0",
     "qrcode": "1.5.4",
     "socks": "2.8.11",
     "sodium-native": "5.2.2"

@@ -9,6 +9,7 @@ import {
   TriangleAlert,
   Network,
   ShieldCheck,
+  UserPlus,
 } from 'lucide-react'
 import './direct.css'
 
@@ -25,8 +26,10 @@ export const dmName = (inbox, room, me) =>
     .join(', ')
 export function sharedPaths(inbox, room, me) {
   const ids = peers(room, me)
-  return inbox.paths.filter((p) =>
-    ids.every((id) => inbox.contacts[id]?.keys.includes(p.key)),
+  return inbox.paths.filter(
+    (p) =>
+      (!p.independent || p.room === room) &&
+      ids.every((id) => inbox.contacts[id]?.keys.includes(p.key)),
   )
 }
 export function preferredPath(paths, last) {
@@ -156,7 +159,16 @@ export function UnreadDMs({ inbox, me, unread, open }) {
       )
     })
 }
-export function InboxList({ inbox, me, active, open, start, unread = {} }) {
+export function InboxList({
+  inbox,
+  me,
+  active,
+  open,
+  start,
+  tools,
+  invites,
+  unread = {},
+}) {
   const [query, setQuery] = useState('')
   const list = [...inbox.threads]
   if (active && !list.some((t) => t.room === active))
@@ -170,6 +182,18 @@ export function InboxList({ inbox, me, active, open, start, unread = {} }) {
         <Plus />
         New conversation
       </button>
+      {tools && (
+        <div className="dmExtras">
+          <button onClick={() => tools('friendCode')}>
+            <UserPlus />
+            {invites ? 'Invites (' + invites + ')' : 'Add friend'}
+          </button>
+          <button onClick={() => tools('directGroup')}>
+            <Users />
+            Group DM
+          </button>
+        </div>
+      )}
       {list.length > 0 && (
         <input
           type="search"
@@ -236,7 +260,9 @@ export function NewConversation({ inbox, me, open }) {
       <div className="dmChoices">
         {people.map(([id, p]) => {
           const chosen = selected.includes(id)
-          const networks = inbox.paths.filter((n) => p.keys.includes(n.key))
+          const networks = inbox.paths.filter(
+            (n) => !n.group && p.keys.includes(n.key),
+          )
           return (
             <button
               type="button"
@@ -245,7 +271,8 @@ export function NewConversation({ inbox, me, open }) {
               aria-pressed={chosen}
               disabled={
                 !chosen &&
-                (selected.length >= 15 ||
+                (!networks.length ||
+                  selected.length >= 15 ||
                   (selected.length > 0 &&
                     !matches.some((n) => p.keys.includes(n.key))))
               }
@@ -411,8 +438,9 @@ function FriendAction({ setup, primary }) {
   )
 }
 
-export function Connections({ paths, active, change, learn, setup }) {
-  const peer = setup?.peer
+export function Connections({ paths, active, change, learn, setup, leave }) {
+  const [confirm, askLeave] = useState(false)
+  const peer = paths.find((p) => p.independent)
   const current = paths.find((p) => p.key === active)
   return (
     <div className="dmConnections">
@@ -456,12 +484,26 @@ export function Connections({ paths, active, change, learn, setup }) {
             {current?.independent
               ? peer.online
                 ? 'Connected directly · no shared Network needed'
-                : 'Direct messages queue here until both friends connect.'
+                : peer.group
+                  ? 'Messages queue until another group member connects.'
+                  : 'Direct messages queue here until both friends connect.'
               : current
                 ? 'Sending via ' + current.name
                 : 'Choose a route above.'}
           </span>
-          {paths.length === 2 && (
+          {peer.group &&
+            leave &&
+            (confirm ? (
+              <>
+                <button onClick={() => leave(peer.key.slice(7))}>
+                  Leave on this device
+                </button>
+                <button onClick={() => askLeave(false)}>Cancel</button>
+              </>
+            ) : (
+              <button onClick={() => askLeave(true)}>Leave group</button>
+            ))}
+          {!peer.group && paths.length === 2 && (
             <button onClick={learn}>Stay connected</button>
           )}
         </div>
@@ -533,10 +575,13 @@ export function StayConnected({ setup, name, create, useDirect }) {
           </button>
         )}
       </div>
-      <p>Calls and group DMs still need a shared Network.</p>
+      <p>
+        Updated apps can call over Direct and invite friends to independent
+        groups. Standalone web sessions still need a shared Network.
+      </p>
       {!web && (
         <details>
-          <summary>Set up a private Network instead</summary>
+          <summary>Set up a private Network</summary>
           <HostingGuide create={create} />
         </details>
       )}

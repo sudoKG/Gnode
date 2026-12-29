@@ -168,6 +168,7 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
   const recovery = useRef({ needed: false, timer: null, joined: false })
   const alive = useRef(false)
   const [opening, setOpening] = useState(false)
+  const independent = net?.meta?.independent
   const relay = prefs.mode !== 'standard'
   const ask = (op, args) => api('request', { key, op, args })
   const signal = (to, value) =>
@@ -228,12 +229,17 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
       return
     p.fallback = setTimeout(async () => {
       if (pcs.get(user) !== p || p.connectionState === 'connected') return
-      p.route = 'Trying host'
+      p.route = independent ? 'Trying peer link' : 'Trying host'
       refresh()
       try {
         await api('media', { key, room, to: user, localIce: p.localIce })
       } catch {
-        if (pcs.get(user) === p) notice('Could not start the host connection.')
+        if (pcs.get(user) === p)
+          notice(
+            independent
+              ? 'Could not use the peer connection.'
+              : 'Could not start the host connection.',
+          )
       }
     }, 3500)
   }
@@ -244,7 +250,8 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
     )
     const pair = stats.get(transport?.selectedCandidatePairId)
     const remote = stats.get(pair?.remoteCandidateId)
-    if (remote && p.hostPorts.has(remote.port)) p.route = 'Via host'
+    if (remote && p.hostPorts.has(remote.port))
+      p.route = independent ? 'Via peer link' : 'Via host'
     else p.route = ''
     refresh()
   }
@@ -306,7 +313,9 @@ export function Call({ call, exit, net, me, prefs, mobile }) {
           notice(
             relay
               ? 'Check your TURN settings.'
-              : 'Call failed. Update both apps and the Network host, or try TURN.',
+              : independent
+                ? 'Direct call failed. Check your connection and try again.'
+                : 'Call failed. Update both apps and the Network host, or try TURN.',
           )
           return
         }

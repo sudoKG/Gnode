@@ -127,13 +127,21 @@ const friendPrefs = () => ({ ...prefs, isolated: !!(isolated || customDir) })
 function openFriends() {
   friends =
     identity &&
-    new (require('../core/friends.cjs'))(db, identity, watch, friendPrefs())
+    new (require('../core/friends.cjs'))(
+      db,
+      identity,
+      watch,
+      friendPrefs(),
+      update,
+    )
 }
 function state() {
   return {
     me: identity && id(identity.seed),
     accounts: accountChoices,
     linking: linking.state,
+    friendCode: friends?.code.state,
+    groupInvites: friends?.groups.list(),
     profile: identity?.profile,
     prefs,
     deepLink,
@@ -350,6 +358,8 @@ async function command(_event, op, a = {}) {
       [
         'messages',
         'markRead',
+        'signal',
+        'media',
         'request',
         'send',
         'pending',
@@ -359,9 +369,13 @@ async function command(_event, op, a = {}) {
       ].includes(op),
       'Choose a Network first',
     )
-    check(!prefs.blocked?.includes(c.user), 'Member blocked')
+    check(!friends.blocked(c.contact), 'Member blocked')
   }
   switch (op) {
+    case 'friendCode':
+      return friends.code.run(a)
+    case 'directGroup':
+      return friends.groups.run(a)
     case 'gif':
       check(
         identity && prefs.mode === 'standard' && prefs.internet !== false,
@@ -416,7 +430,7 @@ async function command(_event, op, a = {}) {
       if (!['accept', 'switch', 'importWeb'].includes(a.action))
         return linking.run(a, !!identity, prefs.mode === 'standard')
       check(
-        ![...clients.values()].some((x) => x.activeVoice),
+        ![...allChats().values()].some((x) => x.activeVoice),
         'Leave the call first',
       )
       if (a.action === 'importWeb') {
@@ -956,7 +970,7 @@ function showWindow() {
 function recoverView(_, details) {
   if (quitting || win.isDestroyed() || details.reason === 'clean-exit') return
   capture = null
-  for (const c of clients.values())
+  for (const c of allChats().values())
     if (c.meta?.members[c.me]?.voice) c.request('voice').catch(() => {})
   const now = Date.now()
   while (failures.length && failures[0] < now - 60000) failures.shift()
@@ -997,7 +1011,7 @@ async function launch() {
     false,
     require('./recovery-files.cjs')(() => win),
     (key) => command(null, 'device', { action: 'switch', key }),
-    () => switching || [...clients.values()].some((c) => c.activeVoice),
+    () => switching || [...allChats().values()].some((c) => c.activeVoice),
   )
   await init()
   recovery.start()

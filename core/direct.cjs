@@ -28,7 +28,8 @@ function inbox(clients, blocked = []) {
     if (m?.members[c.me] && c.status !== 'Denied') {
       const online = c.status === 'Connected'
       if (c.route?.independent) {
-        if (blocked.includes(c.user)) continue
+        if (c.ids?.some((u) => blocked.includes(u)) || blocked.includes(c.user))
+          continue
         peers.push({
           key: c.key,
           meta: m,
@@ -42,11 +43,16 @@ function inbox(clients, blocked = []) {
             room: c.room,
             key: c.key,
             time: 0,
-            author: c.user,
+            author: c.user || c.ids.find((u) => u !== c.me),
           })
       }
       paths.push({
-        ...(c.route?.independent && { independent: true }),
+        ...(c.route?.independent && {
+          independent: true,
+          room: c.room,
+          group: !!c.group,
+          callReady: !!m.callReady,
+        }),
         key: c.key,
         name: m.name,
         online,

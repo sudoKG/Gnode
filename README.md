@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-Setup-0.4.21.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-Android-0.4.21.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-0.4.21-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.21/gnode-desktop-0.4.21-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.21](https://github.com/sudoKG/Gnode/releases/tag/v0.4.21) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-Setup-0.4.22.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-Android-0.4.22.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-0.4.22-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.22/gnode-desktop-0.4.22-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.22](https://github.com/sudoKG/Gnode/releases/tag/v0.4.22) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.21 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.22 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -102,13 +102,21 @@ Open the **Direct messages** bubble at the top left to start a private or group 
 
 The inbox groups messages by participant keys. If you share several Networks, choose one in the conversation header for new messages and calls. Earlier and queued messages keep their original route.
 
+### Chat and call without joining a Network
+
+On desktop or Android, open **Add friend** from the welcome screen or **Direct messages**. Choose **Create friend code** and share the QR or code privately. Your friend chooses **Scan friend QR** or pastes the code, then selects **Send friend request**. Check their account ID before you accept. Both devices must be online. The code expires after ten minutes and can connect one account.
+
+- **Calls.** Select **Direct** in a conversation with an online friend. Choose **Start or join call** on desktop or the phone icon on Android. Turn on the camera for video. Both sides need updated apps.
+- **Group DMs.** Choose **Direct messages → Group DM**, select two to seven direct friends and send invitations. Friends can accept in **Invites**. Invitations travel over your friendship when you connect. Once members join, the group can continue without its creator. Anyone with a copy can pass encrypted history to the other participants as they come online.
+- **Membership.** Everyone invited can see the fixed participant list. Create another group to change it. **Leave group** stops this device participating. It cannot revoke another device’s copy of the group or its messages.
+
 ### Stay connected after leaving a Network
 
 Jun and Maya only share Orbit Studio. While both are members, Jun can open **Stay connected** in their conversation and choose **Send friend request**. Maya can accept in the same dialog. If they’re already friends, Jun can choose **Enable direct DMs** and Maya can choose **Accept direct DMs**.
 
 Setup requires updated desktop or Android apps and an updated primary host. Choose **Use Direct** to send new messages directly. Check that **Direct** appears on both devices before leaving the last shared Network.
 
-Direct messages travel between devices. If a friend is offline, the sending device keeps the message in its encrypted outbox. Open Gnode on both sides to deliver it. The conversation still includes earlier messages stored on this device. Group DMs, calls and standalone browser sessions use shared Networks. A paired browser can use its desktop's connection.
+Direct messages travel between devices. If a friend is offline, the sending device keeps the message in its encrypted outbox. Open Gnode on both sides to deliver it. The conversation still includes earlier messages stored on this device. Standalone browser sessions and Network-based conversations still use shared Networks. A paired browser can use its desktop's connection.
 
 Direct discovery can expose IP addresses to friends and discovery peers. Turn off **Allow independent friend DMs** in settings to pause it on this device. Keep a recent encrypted backup if you plan to switch devices.
 
@@ -150,7 +158,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.21 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.22 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -241,7 +249,7 @@ On Android, long-press a message or tap **… → Copy text**. Copying preserves
 
 **Privacy boundaries.** Hosts can see membership, routing, timing and traffic sizes. The primary controls future membership. Direct calls can expose IP addresses to peers. A compromised account key can expose stored history. Gnode has no forward-secret message ratchet.
 
-**Current limits.** A Network supports up to 96 member accounts, 80 concurrent host sessions and 100 channels. Calls are capped at eight people, group DMs at 16 and individual attachments at 4 MiB. These are software limits. See [known limitations](KNOWN_LIMITATIONS.md) for testing and reliability caveats.
+**Current limits.** A Network supports up to 96 member accounts, 80 concurrent host sessions and 100 channels. Calls and independent groups are capped at eight people, Network group DMs at 16 and individual attachments at 4 MiB. These are software limits. See [known limitations](KNOWN_LIMITATIONS.md) for testing and reliability caveats.
 
 [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Threat model](THREAT_MODEL.md)
 

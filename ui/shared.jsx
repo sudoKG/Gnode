@@ -343,6 +343,11 @@ export function Welcome({ profile, create, open, add, settings }) {
               <Link2 />
               Join with an invite
             </button>
+            {!window.gnode.web && (
+              <button className="secondary" onClick={() => open('friendCode')}>
+                Add friend
+              </button>
+            )}
             <button className="secondary" onClick={() => open('directory')}>
               <Compass />
               Discover public Networks

@@ -74,12 +74,17 @@ class Media {
     this.client = client
     this.paths = new Map()
   }
+  stream(user) {
+    return this.client.route?.independent
+      ? this.client.mediaSocket(user)
+      : this.client.s
+  }
   eligible(room, user) {
     const c = this.client
     const m = c.meta?.members
     return (
       c.status === 'Connected' &&
-      c.s?.mediaReady &&
+      this.stream(user)?.mediaReady &&
       (!c.prefs.mode || c.prefs.mode === 'standard') &&
       !!room &&
       user !== c.me &&
@@ -187,10 +192,10 @@ class Media {
           if (
             path.socket !== socket ||
             source.port !== path.port ||
-            !available(this.client.s)
+            !available(this.stream(user))
           )
             return
-          send(this.client.s, {
+          send(this.stream(user), {
             to: user,
             media: encode(lock(path.tx, packet)),
           })

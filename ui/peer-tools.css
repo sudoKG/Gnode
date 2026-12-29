@@ -1,0 +1,98 @@
+.peerTools,
+.peerCard,
+.friendScan .scan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.peerTools {
+  margin-top: 16px;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.peerTools p,
+.peerTools button {
+  margin: 0;
+}
+.peerTools small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.peerTools button:not(.dmItem),
+.peerCard strong,
+.friendScan .bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.peerCard strong {
+  font-size: 16px;
+  justify-content: flex-start;
+}
+.peerCard strong svg {
+  color: var(--accent, var(--cyan));
+  flex: none;
+}
+.peerCard {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent, var(--cyan)) 5%, transparent);
+}
+.peerCard img,
+.friendScan video {
+  max-width: 100%;
+  width: 218px;
+  align-self: center;
+  border-radius: 12px;
+}
+.friendScan video {
+  width: 100%;
+  max-height: 50vh;
+}
+.friendScan .scan {
+  position: static;
+  height: auto;
+  padding: 12px;
+}
+.peerCard input,
+.peerCard code {
+  width: 100%;
+  min-width: 0;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px;
+  margin-top: 6px;
+}
+.peerTools [role='alert'] {
+  color: #ef737b;
+}
+.dmList .dmExtras {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.dmExtras button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent, var(--cyan));
+  background: var(--panel, var(--tile));
+  padding: 8px 4px;
+  min-height: 40px;
+}
+.dmExtras svg {
+  width: 16px;
+  flex: none;
+}
+.dmList .dmExtras button:hover {
+  background: color-mix(in srgb, var(--accent, var(--cyan)) 12%, transparent);
+}

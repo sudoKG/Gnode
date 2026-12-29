@@ -70,6 +70,7 @@ class Peer {
         this.identity,
         (c) => this.watch(c),
         { ...this.prefs, isolated: !this.autoCommunity },
+        () => this.update(),
       )
   }
   allChats() {
@@ -221,6 +222,8 @@ class Peer {
       me: this.identity && id(this.identity.seed),
       accounts: this.accountChoices,
       linking: this.linking.state,
+      friendCode: this.friends?.code.state,
+      groupInvites: this.friends?.groups.list(),
       lastDM: this.lastDM,
       inbox: direct.inbox(chats, this.prefs.blocked),
       unread: require('../core/unread.cjs').counts(chats, this.prefs.blocked),
@@ -246,13 +249,14 @@ class Peer {
         (x) => x.pool.report.enabled || this.hosts.has(x.key),
       ),
     }
-    const call = this.clients.get(this.callKey)
+    const call = chats.get(this.callKey)
     if (call && call !== c) {
       // Keep signaling and the roster tied to the call while reading another Network.
       state.otherCall = {
         key: call.key,
         status: call.status,
         meta: {
+          independent: call.route.independent,
           community: call.meta?.community,
           channels: call.meta?.channels.filter((x) => x.type === 'voice') || [],
           members: Object.fromEntries(
@@ -437,19 +441,25 @@ class Peer {
     const c = this.clients.get(key) || this.friends?.channels.get(key)
     if (
       c?.route.independent &&
-      [
-        'manage',
-        'voice',
-        'signal',
-        'media',
-        'reach',
-        'primary',
-        'volunteer',
-        'invite',
-        'leave',
-      ].includes(op)
+      ['manage', 'reach', 'primary', 'volunteer', 'invite', 'leave'].includes(
+        op,
+      )
     )
       throw Error('Choose a Network first.')
+    if (op === 'friendCode') return this.friends.code.run(args)
+    if (op === 'directGroup') {
+      const result = this.friends.groups.run(args)
+      if (
+        args.action === 'leave' &&
+        this.selected.key === 'friend:' + args.tag
+      ) {
+        const next = this.clients.keys().next().value
+        this.selected = next ? { key: next } : {}
+        this.db.set('selected', this.selected)
+      }
+      this.emit()
+      return result
+    }
     if (op === 'browserMember') return this.web.run(args)
     if (op === 'recovery') return this.recovery.run(args)
     if (op === 'device') {
@@ -487,7 +497,7 @@ class Peer {
     }
     if (op === 'leaveCalls') {
       this.callKey = null
-      for (const client of this.clients.values())
+      for (const client of this.allChats().values())
         if (client.activeVoice) client.request('voice').catch(() => {})
       return
     }
@@ -818,7 +828,11 @@ class Peer {
         if (op === 'voice') {
           if (room) {
             check(
-              this.selected.key === key || this.callKey === key,
+              this.selected.key === key ||
+                this.callKey === key ||
+                (c.route.independent &&
+                  !this.allChats().has(this.selected.key) &&
+                  room === c.room),
               'Select this Network first',
             )
             check(

@@ -9,6 +9,7 @@ import { Directory } from './directory'
 import { Banner } from './community'
 import { NetworkSettings } from './network-settings'
 import { MemberRoles, roleColor } from './roles'
+import { FriendTools, GroupTools } from './peer-tools'
 import { StayConnected, NewConversation } from './direct'
 import { inviteInfo, nativeInvite } from './invite-info'
 import { InviteLimits, InviteSummary, inviteLimits } from './invite-limits'
@@ -54,6 +55,7 @@ export function Dialogs({
   net,
   choose,
   selectDM,
+  messageMember,
   setRoom,
   ask,
   pref,
@@ -967,6 +969,30 @@ export function Dialogs({
         )}
       </Modal>
     )
+  if (type === 'friendCode' || type === 'directGroup') {
+    const open = (room, key) => {
+      selectDM(room, key)
+      close()
+    }
+    return (
+      <Modal
+        title={type === 'friendCode' ? 'Add friend' : 'New group DM'}
+        close={close}
+      >
+        {type === 'friendCode' ? (
+          <FriendTools
+            s={s}
+            calling={calling}
+            run={api}
+            copy={(text) => api('copy', { text })}
+            open={open}
+          />
+        ) : (
+          <GroupTools inbox={s.inbox} me={me} open={open} run={api} />
+        )}
+      </Modal>
+    )
+  }
   if (type === 'dmGuide')
     return (
       <Modal title="Stay connected" close={close}>
@@ -1077,13 +1103,13 @@ export function Dialogs({
             {action(
               'Message',
               () => {
-                setRoom('dm:' + [data, me].sort().join(','))
-                close()
+                messageMember('dm:' + [data, me].sort().join(','))
               },
               <MessageCircle />,
               'primary',
             )}
-            {!m.standby &&
+            {!m.group &&
+              !m.standby &&
               (friend ? (
                 <>
                   {friend.note && <p>{friend.note}</p>}

@@ -102,6 +102,17 @@ function routes(route, prefs) {
 }
 function dht(prefs) {
   const DHT = require('hyperdht')
+  // The isolated QA guest only has loopback. It cannot infer inbound reachability.
+  if (
+    process.env.GNODE_DISC &&
+    prefs.isolated &&
+    /^127\.0\.0\.1:\d+$/.test(prefs.bootstrap)
+  )
+    return new DHT({
+      bootstrap: [prefs.bootstrap],
+      host: '127.0.0.1',
+      firewalled: false,
+    })
   return new DHT(
     prefs.bootstrap
       ? { bootstrap: prefs.bootstrap.split(',').map((x) => x.trim()) }

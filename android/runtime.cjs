@@ -42,6 +42,8 @@ async function start() {
         request.link.startsWith('gnode://join/s1_')) ||
       [
         'directory',
+        'directGroup',
+        'friendCode',
         'browserMember',
         'recovery',
         'checkUpdate',
