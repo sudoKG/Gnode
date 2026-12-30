@@ -1,5 +1,5 @@
 // Feed the existing WebRTC video transceiver. No frame goes to disk or to a website.
-export function capturePhone(stop) {
+export function capturePhone(stop, quality) {
   let closed = false,
     clock,
     video,
@@ -45,19 +45,26 @@ export function capturePhone(stop) {
             img.src = 'data:image/jpeg;base64,' + jpeg
             await img.decode()
             if (closed) return
-            if (!video) {
-              canvas.width = img.width
-              canvas.height = img.height
-              video = canvas.captureStream(8)
+            const width = quality?.current.width || 960
+            const scale = Math.min(1, width / Math.max(img.width, img.height))
+            const w = Math.round(img.width * scale),
+              h = Math.round(img.height * scale)
+            if (canvas.width !== w || canvas.height !== h) {
+              canvas.width = w
+              canvas.height = h
             }
-            ctx.drawImage(img, 0, 0)
+            if (!video) video = canvas.captureStream(8)
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
             if (!live) {
               live = true
               rejectOpen = null
               resolve(video)
             }
           }
-          clock = setTimeout(frame, 90)
+          clock = setTimeout(
+            frame,
+            Math.floor(1000 / (quality?.current.fps || 8)),
+          )
         } catch {
           fail()
         }

@@ -8,7 +8,7 @@ for (const [dir, p] of Object.entries(
     !dir ||
     !fs.existsSync(dir) ||
     (p.dev &&
-      !/emoji-mart|sodium|scrypt-js|buffer|events|base64-js|ieee754|react|fontsource|lucide|remark|markdown|rehype|micromark|unified|unist|mdast|hast/.test(
+      !/mediapipe|dannadori|sapphi-red|emoji-mart|sodium|scrypt-js|buffer|events|base64-js|ieee754|react|fontsource|lucide|remark|markdown|rehype|micromark|unified|unist|mdast|hast/.test(
         dir,
       ))
   )
@@ -26,4 +26,7 @@ for (const [dir, p] of Object.entries(
     ')\n\n'
   if (file) md += fs.readFileSync(dir + '/' + file, 'utf8') + '\n'
 }
+md +=
+  '\n## Call media runtimes\n\nThe MediaPipe selfie segmentation model (Google), TensorFlow Lite and @shiguredo/rnnoise-wasm (Copyright 2021 Takeru Ohta and Shiguredo Inc.) are distributed under Apache License 2.0, reproduced above. The RNNoise worklet is adapted for offline loading and signals readiness before switching audio.\n\n'
+md += fs.readFileSync('assets/rnnoise-license.txt', 'utf8')
 fs.writeFileSync('THIRD_PARTY.md', md)

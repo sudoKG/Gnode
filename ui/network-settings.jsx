@@ -1,3 +1,4 @@
+import { PageEditor } from './page-editor'
 import { Studio, pages, Banner } from './studio'
 import { useState } from 'react'
 import { activeInvite } from '../core/invites.cjs'
@@ -127,6 +128,7 @@ export function NetworkSettings({
   const sections = [
     ['Overview', SlidersHorizontal],
     ['Access', m.listed ? Globe : Lock],
+    ...(owner ? [['Public page', Globe]] : []),
     ['Channels', Hash, m.channels.length],
     ['Members', Users, members.length],
     ['Roles', Shield, roles.length + 3],
@@ -624,6 +626,12 @@ export function NetworkSettings({
                   </details>
                 )}
               </>
+            )}
+            {page === 'Public page' && owner && (
+              <PageEditor
+                {...{ net, m, ready }}
+                access={() => change('Access')}
+              />
             )}
             {page === 'Access' && (
               <>

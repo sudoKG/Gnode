@@ -2,6 +2,20 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.26 • Activity inbox and Watch Together
+
+The release upgrade test installed 0.4.25 in the offline VM, clicked Update now, verified the publisher signature and installed 0.4.26 silently. The restarted Windows app matched the packaged payload. The AppImage and Debian packages contained the same app.asar as Windows. The Android APK passed signature verification with the same certificate as 0.4.25. Extracted Android and web bundles matched the release build.
+
+The isolated Windows VM passed the desktop, web and hosting suites and all 95 unit and integration tests. Desktop tests covered inbox filtering, missed-call history, timed muting, connection stats, two viewers opening a silent WebM at different times, synchronized play, pause and seek, theater mode, and minimized playback. The browser and desktop controlled each other’s playback during a DM call.
+
+The mobile suite initially caught requests sent before a friend entered a call. After adding the empty-call guard, the mobile suite passed separately, including all six panel widths, local preview, invitation on entry, a remote play command and a pause sent back to the friend. The Android Java sources compiled against SDK 35. Mobile UI tests ran in phone-sized Edge with simulated media. The physical Android file picker, device codecs, Internet latency and lengthy playback drift were not tested.
+
+## 0.4.26 • Call controls and public Network pages
+
+The offline VMware lab passed 95 automated tests and the web, desktop and hosting suites. Coverage included a public page preview and browser handoff, HTML export with escaped markup, public membership before and after unlisting, local RNNoise startup on desktop and web, three camera effects, per-person volume and a screen sender configured for 1.5 Mbps at 15 fps.
+
+The expanded mobile suite initially exposed a direct call dropping when quality changes reconfigured peer discovery. After isolating Android mixer preferences, the mobile suite passed separately, including saving quality and starting and stopping a simulated screen share in a direct call. The debug APK built and its embedded bundles matched the tested files. Tests used simulated media and the mobile UI in Edge. Physical Android hardware, camera mask quality in varied lighting and real-world speech quality remain unverified.
+
 ## 0.4.10 • Chat, media and navigation
 
 All 46 Node tests passed. The packaged Windows UI, profile upgrade from 0.2.0 and renderer recovery checks passed. The Android browser UI passed on a simulated touch screen. The APK uses version code 13 and the same development certificate as 0.4.9. No physical phone was tested for this release.

@@ -665,6 +665,11 @@ async function command(_event, op, a = {}) {
           networks.length < 32,
         'Account or connection settings changed. Try again.',
       )
+      if (route.publicJoin)
+        check(
+          allow,
+          'Public Networks require Internet discovery in Standard mode',
+        )
       if (op === 'joinPublic' && typeof a.name === 'string')
         route.publicName = a.name.slice(0, 48)
       if (route.key === directory.COMMUNITY) db.del('communityLeft')

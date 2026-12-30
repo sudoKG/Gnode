@@ -5,6 +5,11 @@ module.exports = async function exerciseRoleEditor(page, platform) {
   const settings = page.locator('.networkSettings')
   const button = (name) => settings.getByRole('button', { name, exact: true })
   const label = (name) => settings.getByLabel(name, { exact: true })
+  await button('Public page').click()
+  await settings.locator('.gnLanding h1').waitFor()
+  assert(await button('Copy page link').isDisabled())
+  assert(await button('Save HTML').isDisabled())
+  await button('Roles').click()
   const badge = settings.locator('.mrBadge')
   const shot = async (name) => {
     await page.mouse.move(1, 1)

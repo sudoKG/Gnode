@@ -236,6 +236,7 @@ export function member(info, emit) {
           'voiceSounds',
           'width',
           'fps',
+          'callMedia',
           'ice',
           'turnUser',
           'turnPass',

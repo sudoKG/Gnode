@@ -114,6 +114,11 @@ function parse(link) {
     'Paste a Gnode invite',
   )
   const data = JSON.parse(decode(link.slice(13).replace(/\/$/, '')))
+  const publicNetwork = require('../core/public-page.cjs').publicRoute(
+    data,
+    isKey,
+  )
+  if (publicNetwork) return { ...publicNetwork, internet: true }
   check(isKey(data.key) && /^[\w-]{24}$/.test(data.code), 'Invalid invitation')
   return {
     key: data.key,

@@ -677,6 +677,18 @@ class Peer {
         accounts.update(this.db, this.identity, this.clients, account)
         return this.emit()
       }
+      // Saving a local mixer change must not reconfigure live peer links.
+      if (op === 'callMedia') {
+        check(user === id(this.identity.seed), 'Account changed')
+        const media = require('../core/call-media.cjs')
+        const callMedia = {
+          levels: media.volumes(args?.levels),
+          quality: media.quality(args?.quality, true),
+        }
+        this.prefs = { ...this.prefs, callMedia }
+        this.db.set('mobilePrefs', this.prefs)
+        return this.emit()
+      }
       if (op === 'settings') {
         const opt = (key, list) =>
           list.includes(settings[key]) ? settings[key] : list[0]
@@ -686,6 +698,7 @@ class Peer {
           'Check the STUN or TURN URL',
         )
         const prefs = {
+          callMedia: this.prefs.callMedia,
           missed: settings.missed?.slice(0, 30),
           streamer: !!settings.streamer,
           mutedUntil: settings.mutedUntil || {},

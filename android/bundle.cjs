@@ -36,8 +36,15 @@ async function build() {
       'Android engine contains an unsupported Unicode property escape',
     )
   await esbuild.build({
+    ...require('../scripts/media-build.cjs'),
     entryPoints: ['android/app.jsx'],
-    loader: { '.webp': 'dataurl', '.wav': 'dataurl', '.gif': 'dataurl' },
+    loader: {
+      '.wasm': 'binary',
+      '.tflite': 'binary',
+      '.webp': 'dataurl',
+      '.wav': 'dataurl',
+      '.gif': 'dataurl',
+    },
     target: 'chrome90',
     jsx: 'automatic',
     bundle: true,

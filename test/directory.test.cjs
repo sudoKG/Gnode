@@ -192,6 +192,16 @@ test('Community-style automatic joins catch up in general with mixed message ver
   await wait(() => !fresh.pages.get(room)?.loading)
   assert.equal(fresh.messages.get(current)?.text, 'After the update')
   assert(!fresh.messages.has(legacy.data.uid))
+  const { link } = require('../core/public-page.cjs')
+  const fromPage = parse(link({ v: 1, key: host.key, name: 'Public test' }))
+  const visitor = start(newSeed(), fromPage)
+  await wait(() => visitor.status === 'Connected')
+  await primary.request('listing', { on: false })
+  const stranger = start(
+    newSeed(),
+    parse(link({ v: 1, key: host.key, name: 'Public test' })),
+  )
+  await wait(() => stranger.status === 'Denied')
 })
 test('a signed public listing allows an initial join through a volunteer without revealing the referring user', async (t) => {
   const swarm = await require('hyperdht/testnet')(4)

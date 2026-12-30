@@ -15,7 +15,12 @@ import './style.css'
 import './web.css'
 import { account, saved, exportData } from '../web/account'
 import { member } from '../web/member'
+import publicPage from '../core/public-page.cjs'
+import { PublicLanding } from './public-landing'
 let link
+let pendingJoin = /^#join\/[\w-]{1,4080}$/.test(location.hash)
+  ? 'gnode://join/' + location.hash.slice(6)
+  : ''
 const root = createRoot(document.getElementById('root'))
 function disconnect() {
   link?.end()
@@ -43,6 +48,7 @@ function openChat(send, info) {
         })
   const state = (s) => ({
     ...s,
+    ...(pendingJoin ? { deepLink: pendingJoin } : {}),
     prefs: {
       ...s.prefs,
       drafts,
@@ -66,6 +72,11 @@ function openChat(send, info) {
         op === 'pick'
       )
         return
+      if (op === 'consume') {
+        pendingJoin = ''
+        history.replaceState(null, '', location.pathname + location.search)
+        return
+      }
       if (op === 'stats') return {}
       // Handle recovery locally. A paired page must never forward passwords
       // or recovery requests to the desktop over the session.
@@ -525,8 +536,32 @@ function Pair() {
     </main>
   )
 }
-if (window.top === window) root.render(<Start />)
-else root.render(<p>Open Gnode Web in its own tab to pair.</p>)
+if (window.top === window) {
+  const page = publicPage.read(location.hash)
+  if (page)
+    root.render(
+      <PublicLanding
+        page={page}
+        web={location.origin + location.pathname}
+        join={() => {
+          pendingJoin = publicPage.link(page)
+          history.replaceState(
+            null,
+            '',
+            location.pathname + '#join/' + pendingJoin.slice(13),
+          )
+          root.render(<Start />)
+        }}
+      />,
+    )
+  else if (location.hash.startsWith('#network/'))
+    root.render(
+      <main className="gnLanding">
+        <p>Invalid or incomplete Network page. Ask the owner for a new link.</p>
+      </main>,
+    )
+  else root.render(<Start />)
+} else root.render(<p>Open Gnode Web in its own tab to pair.</p>)
 window.addEventListener('pagehide', () => link?.end())
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()

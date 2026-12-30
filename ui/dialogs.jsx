@@ -440,6 +440,13 @@ export function Dialogs({
             {n.name} · {n.key.slice(0, 10)}
           </button>
         ))}
+        {info?.publicKey && (
+          <p>
+            Public Network · verify this key with the owner before joining.
+            <br />
+            <code style={{ overflowWrap: 'anywhere' }}>{info.publicKey}</code>
+          </p>
+        )}
         {info?.preview && (
           <div className="gnCover" style={{ borderColor: info.preview.accent }}>
             <small>Invite preview · supplied by sender</small>
@@ -777,12 +784,14 @@ export function Dialogs({
             {check('raw', 'Disable noise, echo and gain processing')}
             <div className="cols">
               {select('width', 'Share width', {
+                854: '854',
                 1920: '1920',
                 1280: '1280',
                 2560: '2560',
                 3840: '3840',
               })}
               {select('fps', 'Share frame rate', {
+                10: '10 fps',
                 30: '30 fps',
                 60: '60 fps',
                 15: '15 fps',

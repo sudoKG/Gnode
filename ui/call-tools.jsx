@@ -1,6 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity } from 'lucide-react'
-import { Sheet } from './community-tools'
+import {
+  Activity,
+  Mic,
+  Video,
+  MonitorUp,
+  Users,
+  Clapperboard,
+  Signal,
+  ArrowDown,
+  ArrowUp,
+  PictureInPicture2,
+  Hand,
+} from 'lucide-react'
+import { ToolWindow, Toggle } from './tool-window'
+import { MediaTools } from './media-tools'
+import { useWatch } from './watch-together'
+import { createPortal } from 'react-dom'
 import { notice } from './shared'
 import './extras.css'
 export function policyFor(m, id, room) {
@@ -33,14 +48,13 @@ export function CallTools({
   move,
   muted,
   ptt,
+  media,
 }) {
   const [open, show] = useState(false),
     [info, set] = useState([]),
     [level, meter] = useState(0),
     [gate, threshold] = useState(0),
-    [src, load] = useState(''),
-    [prompt, offer] = useState(false),
-    video = useRef(),
+    [panel, select] = useState('mic'),
     [adaptive, enable] = useState(true)
   const { room, key } = call,
     m = net?.meta,
@@ -67,10 +81,12 @@ export function CallTools({
         window.removeEventListener(event, reset)
     }
   }, [room, ready, x.afk, x.idle])
+  const metering = useRef(false)
+  metering.current = open && panel === 'mic'
+  const analyze = !!(metering.current || gate || x.afk)
   useEffect(() => {
-    if (!ready || !tracks.mic || (!open && !gate && !x.afk)) return
-    const mic = tracks.mic.getAudioTracks()[0],
-      ctx = new AudioContext(),
+    if (!ready || !tracks.mic || !analyze) return
+    const ctx = new AudioContext(),
       an = ctx.createAnalyser(),
       source = ctx.createMediaStreamSource(tracks.mic)
     source.connect(an)
@@ -79,32 +95,42 @@ export function CallTools({
     let until = 0
     const timer = setInterval(() => {
       an.getByteTimeDomainData(samples)
-      const value = Math.min(100, Math.round(Math.max(...samples) - 128))
-      if (open) meter(value)
+      const value = Math.min(
+        100,
+        Math.round(
+          Math.max(0, Math.max(...samples) - 128, 128 - Math.min(...samples)),
+        ),
+      )
+      if (metering.current) meter(value)
       if (value > Math.max(8, gate)) last.current = Date.now()
       if (gate && !ptt && !muted) {
         if (value >= gate) until = Date.now() + 300
         // Keep the capture track active. Gate the outgoing sender only.
         const send = Date.now() < until
-        for (const pc of pcs.values())
-          for (const s of pc.getSenders())
-            if (s.track === mic || s.gnodeMic === mic) {
-              s.gnodeMic = mic
-              if (!!s.track !== send)
-                s.replaceTrack(send ? mic : null).catch(() => {})
-            }
+        tracks.gated = !send
+        const active = (tracks.filtered || tracks.mic).getAudioTracks()[0]
+        for (const pc of pcs.values()) {
+          const sender = pc.getTransceivers()[0]?.sender
+          if (sender && !!sender.track !== send)
+            sender.replaceTrack(send ? active : null).catch(() => {})
+        }
       }
     }, 90)
     return () => {
       clearInterval(timer)
       source.disconnect()
       ctx.close().catch(() => {})
-      for (const pc of pcs.values())
-        for (const s of pc.getSenders())
-          if (s.gnodeMic === mic && !s.track)
-            s.replaceTrack(mic).catch(() => {})
+      if (tracks.gated) {
+        tracks.gated = false
+        for (const pc of pcs.values())
+          pc.getTransceivers()[0]
+            ?.sender.replaceTrack(
+              (tracks.filtered || tracks.mic).getAudioTracks()[0],
+            )
+            .catch(() => {})
+      }
     }
-  }, [open, ready, gate, ptt, muted, x.afk])
+  }, [analyze, ready, gate, ptt, muted])
   useEffect(() => {
     if (!ready) return
     const previous = new Map()
@@ -157,16 +183,19 @@ export function CallTools({
               : '…'
           rows.push({
             id,
-            detail:
-              (rtt == null ? '…' : Math.round(rtt * 1000)) +
-              ' ms · ' +
-              (rate * 100).toFixed(1) +
-              '% loss · ↓ ' +
-              speed('rx') +
-              ' ↑ ' +
-              speed('tx') +
-              ' kbps · ' +
-              size,
+            size,
+            rtt: rtt == null ? '—' : Math.round(rtt * 1000) + ' ms',
+            loss: (rate * 100).toFixed(1) + '%',
+            down: speed('rx'),
+            up: speed('tx'),
+            quality:
+              rate > 0.06 || rtt > 0.35
+                ? 'Poor'
+                : rate > 0.02 || rtt > 0.18
+                  ? 'Fair'
+                  : rtt == null
+                    ? 'Measuring'
+                    : 'Good',
           })
           if (!done)
             for (const sender of pc.getSenders()) {
@@ -218,55 +247,76 @@ export function CallTools({
           latest.current(d.room)
           return
         }
-        if (d.type !== 'watch' || d.room !== room) return
-        const el = video.current
-        if (!el) {
-          if (d.command === 'start') offer(true)
-          return
-        }
-        if (d.command === 'stop') {
-          el.pause()
-          return
-        }
-        if (Number.isFinite(d.time)) el.currentTime = d.time
-        if (d.command === 'play')
-          el.play().catch(() => notice('Press play to allow video'))
-        if (d.command === 'pause') el.pause()
       }),
-    [room, key, me],
+    [room, key, me, on],
   )
-  useEffect(
-    () => () => {
-      if (src) URL.revokeObjectURL(src)
-    },
-    [src],
-  )
-  const send = (command) => {
-    const el = video.current
-    if (command === 'play')
-      el.play().catch(() => notice('Unable to play video'))
-    if (command === 'pause') el.pause()
-    ask('watch', { command, room, time: el?.currentTime || 0 }).catch((e) =>
-      notice(e.message),
-    )
+  const watch = useWatch({
+    on,
+    ask,
+    room,
+    network: key,
+    me,
+    peers: media.peers,
+    people: media.people,
+    enabled: ready && !m?.standby,
+  })
+  const mini = !!watch.file && !open
+  const theater = watch.theater && open && panel === 'watch' && !!watch.file
+  const sections = [
+    ['mic', 'Microphone', Mic],
+    ['camera', 'Camera', Video],
+    ['screen', 'Screen share', MonitorUp],
+    ['people', 'People', Users],
+    ['quality', 'Connection', Signal],
+    ['watch', 'Watch together', Clapperboard],
+  ]
+  function expand() {
+    select('watch')
+    show(true)
   }
   return (
     <>
       <button
         aria-label="Call tools"
         title="Call tools"
-        onClick={() => show(true)}
+        className="gnToolTrigger"
+        onClick={() => {
+          if (watch.invited || watch.file) expand()
+          else show(true)
+        }}
       >
         <Activity />
-        {prompt ? ' •' : ''}
+        {(watch.invited || watch.file) && <i />}
       </button>
       {rule.muted && (
         <small>{rule.listener ? 'Audience' : 'Server muted'}</small>
       )}
-      {open && (
-        <Sheet title="Call tools" close={() => show(false)}>
-          <div className="gnTools">
-            {rule.stage && (
+      {watch.invited &&
+        !open &&
+        createPortal(
+          <aside className="gnRinging gnWatchInvite" role="status">
+            <strong>{watch.inviter} invited you to watch</strong>
+            <div>
+              <button className="primary" onClick={expand}>
+                Watch together
+              </button>
+              <button onClick={watch.dismiss}>Dismiss</button>
+            </div>
+          </aside>,
+          document.body,
+        )}
+      {(open || mini) && (
+        <ToolWindow
+          title="Call tools"
+          icon={Activity}
+          mini={mini}
+          kind={theater ? 'gnCallWindow gnTheater' : 'gnCallWindow'}
+          close={() => {
+            watch.enlarge(false)
+            show(false)
+          }}
+          actions={
+            rule.stage && (
               <button
                 onClick={() =>
                   ask('studio', {
@@ -275,135 +325,206 @@ export function CallTools({
                   }).catch((e) => notice(e.message))
                 }
               >
+                <Hand />
                 {rule.stage.hands.includes(me) ? 'Lower hand' : 'Raise hand'}
               </button>
-            )}
-            <details open>
-              <summary>Connection quality</summary>
-              {info.length ? (
-                info.map((r) => (
-                  <p key={r.id}>
-                    <strong>{m?.members[r.id]?.name}</strong>
-                    <br />
-                    {r.detail}
-                  </p>
-                ))
-              ) : (
-                <p>Waiting for another participant</p>
-              )}
-              <label>
-                <input
-                  type="checkbox"
-                  checked={adaptive}
-                  onChange={(e) => enable(e.target.checked)}
-                />
-                Adapt camera quality to the connection
-              </label>
-              {document.pictureInPictureEnabled && (
+            )
+          }
+        >
+          <div className="gnCallLayout">
+            <nav aria-label="Call settings" hidden={mini || theater}>
+              {sections.map(([id, name, Icon]) => (
                 <button
-                  onClick={() => {
-                    const el = [
-                      ...document.querySelectorAll('.tiles video'),
-                    ].find((v) => v.videoWidth && v.readyState >= 2)
-                    if (el)
-                      el.requestPictureInPicture().catch((e) =>
-                        notice(e.message),
-                      )
-                    else notice('Start a video first')
-                  }}
+                  key={id}
+                  aria-pressed={panel === id}
+                  onClick={() => select(id)}
                 >
-                  Picture in picture
+                  <Icon />
+                  {name}
+                  {id === 'watch' && watch.invited && <i />}
                 </button>
+              ))}
+            </nav>
+            <div className="gnCallBody">
+              {!mini && (
+                <h3>
+                  {
+                    {
+                      mic: 'Microphone test',
+                      quality: 'Connection quality',
+                      watch: 'Watch together',
+                      camera: 'Camera',
+                      people: 'People',
+                      screen: 'Screen share',
+                    }[panel]
+                  }
+                </h3>
               )}
-            </details>
-            <details open>
-              <summary>Microphone test</summary>
-              <meter
-                min={0}
-                max={100}
-                value={level}
-                style={{ width: '100%' }}
-              />
-              <p>
-                Live input · {level}% ·{' '}
-                {muted ? 'Muted' : ptt ? 'Push to talk' : 'Open mic'}
-              </p>
-              <label>
-                Activation threshold · {gate}%
-                <input
-                  type="range"
-                  min="0"
-                  max="80"
-                  disabled={ptt}
-                  value={gate}
-                  onChange={(e) => threshold(+e.target.value)}
-                />
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  defaultChecked={
-                    tracks.mic?.getAudioTracks()[0].getSettings()
-                      .noiseSuppression
-                  }
-                  onChange={(e) =>
-                    tracks.mic
-                      ?.getAudioTracks()[0]
-                      .applyConstraints({ noiseSuppression: e.target.checked })
-                      .catch((e) => notice(e.message))
-                  }
-                />
-                Noise suppression
-              </label>
-            </details>
-            {!m?.standby && (
-              <details open>
-                <summary>Watch together</summary>
-                <p>
-                  {prompt ? 'Someone started a watch session. ' : ''}Choose your
-                  own copy of the same video. Everyone in the call can control
-                  playback while you have it open. Only playback commands travel
-                  between participants.
-                </p>
-                <input
-                  type="file"
-                  accept="video/*"
-                  multiple
-                  onChange={(e) => {
-                    const f = e.target.files[0]
-                    if (f) {
-                      offer(false)
-                      load(URL.createObjectURL(f))
-                      send('start')
-                    }
-                  }}
-                />
-                {src && (
-                  <>
-                    <video
-                      style={{ width: '100%', maxHeight: '36vh' }}
-                      ref={video}
-                      src={src}
-                      controls
-                      playsInline
-                    />
-                    <button onClick={() => send('play')}>Play together</button>
-                    <button onClick={() => send('pause')}>Pause all</button>
-                    <button onClick={() => send('seek')}>Sync to me</button>
+              <div hidden={!mini && panel !== 'watch'}>
+                {!ready || m?.standby ? (
+                  <p>
+                    {m?.standby
+                      ? 'Watch together needs the primary network host.'
+                      : 'Waiting for your call to connect…'}
+                  </p>
+                ) : (
+                  watch.player(mini, expand)
+                )}
+              </div>
+              {!mini && (
+                <>
+                  {panel === 'mic' && (
+                    <section className="gnSection">
+                      <div className="gnMeterTitle">
+                        <b>
+                          {muted
+                            ? 'Muted'
+                            : ptt
+                              ? 'Push to talk'
+                              : 'Live input'}
+                        </b>
+                        <output>{level}%</output>
+                      </div>
+                      <div
+                        className="gnInputMeter"
+                        role="meter"
+                        aria-label="Live input"
+                        aria-valuenow={level}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div
+                          style={{
+                            clipPath: 'inset(0 ' + (100 - level) + '% 0 0)',
+                          }}
+                        />
+                        {gate > 0 && !ptt && <i style={{ left: gate + '%' }} />}
+                      </div>
+                      <p>
+                        {muted
+                          ? 'Unmute in the call to check your level.'
+                          : ptt
+                            ? 'Hold your talk key to check your level.'
+                            : 'Speak normally and watch the input level above.'}
+                      </p>
+                      <label className="gnThreshold">
+                        <span>
+                          Activation threshold{' '}
+                          <output>{gate ? gate + '%' : 'Off'}</output>
+                        </span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="80"
+                          disabled={ptt}
+                          value={gate}
+                          onChange={(e) => threshold(+e.target.value)}
+                        />
+                      </label>
+                      <p>
+                        {ptt
+                          ? 'Threshold is disabled during push to talk.'
+                          : 'Raise the threshold to keep quiet sounds out of the call.'}
+                      </p>
+                    </section>
+                  )}
+                  <MediaTools {...media} panel={panel} />
+                  {panel === 'mic' &&
+                    tracks.mic &&
+                    navigator.mediaDevices?.getSupportedConstraints?.()
+                      .noiseSuppression && (
+                      <Toggle
+                        defaultChecked={
+                          tracks.mic.getAudioTracks()[0]?.getSettings()
+                            .noiseSuppression
+                        }
+                        onChange={(e) => {
+                          const track = tracks.mic.getAudioTracks()[0],
+                            input = e.target
+                          track
+                            .applyConstraints({
+                              ...track.getConstraints(),
+                              noiseSuppression: input.checked,
+                            })
+                            .catch((e) => {
+                              input.checked = !input.checked
+                              notice(e.message)
+                            })
+                        }}
+                      >
+                        Device noise suppression
+                      </Toggle>
+                    )}
+                  {panel === 'quality' && (
+                    <>
+                      <Toggle
+                        checked={adaptive}
+                        onChange={(e) => enable(e.target.checked)}
+                      >
+                        Adapt camera quality to the connection
+                      </Toggle>
+                      {info.length ? (
+                        info.map((r) => (
+                          <section className="gnSection" key={r.id}>
+                            <div className="gnMeterTitle">
+                              <b>{m?.members[r.id]?.name || 'Participant'}</b>
+                              <small data-quality={r.quality}>
+                                {r.quality}
+                              </small>
+                            </div>
+                            <dl className="gnStats">
+                              {[
+                                [Activity, 'Latency', r.rtt],
+                                [Signal, 'Packet loss', r.loss],
+                                [ArrowDown, 'Download', r.down + ' kbps'],
+                                [ArrowUp, 'Upload', r.up + ' kbps'],
+                              ].map(([Icon, title, value]) => (
+                                <div key={title}>
+                                  <dt>
+                                    <Icon />
+                                    {title}
+                                  </dt>
+                                  <dd>{value}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                            {r.size && <p>Incoming video · {r.size}</p>}
+                          </section>
+                        ))
+                      ) : (
+                        <div className="gnChoose">
+                          <Signal />
+                          <strong>Waiting for another participant</strong>
+                          <p>
+                            Latency, packet loss and traffic appear here once
+                            you connect.
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {panel === 'camera' && document.pictureInPictureEnabled && (
                     <button
                       onClick={() => {
-                        send('stop')
-                        load('')
+                        const el = [
+                          ...document.querySelectorAll('.tiles video'),
+                        ].find((v) => v.videoWidth && v.readyState >= 2)
+                        if (el)
+                          el.requestPictureInPicture().catch((e) =>
+                            notice(e.message),
+                          )
+                        else notice('Start a video first')
                       }}
                     >
-                      Stop watching
+                      <PictureInPicture2 />
+                      Picture in picture
                     </button>
-                  </>
-                )}
-              </details>
-            )}
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </Sheet>
+        </ToolWindow>
       )}
     </>
   )

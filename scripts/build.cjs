@@ -24,8 +24,15 @@ async function build() {
       'dist/' + f + '.woff2',
     )
   await require('esbuild').build({
+    ...require('./media-build.cjs'),
     entryPoints: ['ui/app.jsx'],
-    loader: { '.webp': 'dataurl', '.wav': 'dataurl', '.gif': 'dataurl' },
+    loader: {
+      '.wasm': 'binary',
+      '.tflite': 'binary',
+      '.webp': 'dataurl',
+      '.wav': 'dataurl',
+      '.gif': 'dataurl',
+    },
     external: ['*.woff2'],
     bundle: true,
     outfile: 'dist/app.js',
@@ -51,16 +58,25 @@ async function build() {
         '<title>Opening gnode…</title>',
         '<title>Gnode Web</title><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><link rel="icon" href="mark.svg"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gnode"><meta name="theme-color" content="#101217"><link rel="manifest" href="manifest.webmanifest">',
       )
-      .replace("connect-src 'none'", "manifest-src 'self'; connect-src 'self'")
-      .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"),
+      .replace("connect-src 'none'", "manifest-src 'self'; connect-src 'self'"),
   )
   fs.copyFileSync('web/manifest.webmanifest', web + '/manifest.webmanifest')
   fs.copyFileSync('web/connect.php', web + '/connect.php')
   await require('esbuild').build({
     entryPoints: ['ui/web.jsx'],
-    plugins: [require('../web/plugin.cjs')],
+    ...require('./media-build.cjs'),
+    plugins: [
+      require('../web/plugin.cjs'),
+      ...require('./media-build.cjs').plugins,
+    ],
     inject: ['web/globals.js'],
-    loader: { '.webp': 'dataurl', '.wav': 'dataurl', '.gif': 'dataurl' },
+    loader: {
+      '.wasm': 'binary',
+      '.tflite': 'binary',
+      '.webp': 'dataurl',
+      '.wav': 'dataurl',
+      '.gif': 'dataurl',
+    },
     external: ['*.woff2'],
     bundle: true,
     outfile: web + '/app.js',

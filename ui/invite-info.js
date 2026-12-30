@@ -1,3 +1,4 @@
+import publicPage from '../core/public-page.cjs'
 // A self-hosted invite page can live on any HTTPS origin. Extract the
 // credential locally, without ever requesting the pasted site.
 export function nativeInvite(value) {
@@ -5,6 +6,8 @@ export function nativeInvite(value) {
   if (/^https:\/\//i.test(text) && text.length <= 8192) {
     try {
       const { hash } = new URL(text)
+      const page = publicPage.read(hash)
+      if (page) return publicPage.link(page)
       const short = /^#s\/([\w-]{32})$/.exec(hash)
       if (short) return 'gnode://join/s1_' + short[1]
       const match = /^#join\/([\w-]{1,4082})$/.exec(hash)
@@ -30,9 +33,10 @@ export function inviteInfo(value) {
         .replaceAll('-', '+')
         .replaceAll('_', '/'),
     )
-    const { publicDht, bridge, fallback, short, preview } = JSON.parse(
-      new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))),
-    )
+    const { key, publicJoin, publicDht, bridge, fallback, short, preview } =
+      JSON.parse(
+        new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))),
+      )
     return {
       ...(typeof preview?.name === 'string' &&
       typeof preview.description === 'string' &&
@@ -45,6 +49,12 @@ export function inviteInfo(value) {
             },
           }
         : {}),
+      publicKey:
+        publicJoin === 'join' &&
+        typeof key === 'string' &&
+        /^[\w-]{43}$/.test(key)
+          ? key
+          : null,
       canShorten: publicDht === true && short === 1,
       offline:
         Array.isArray(fallback?.data?.hosts) &&

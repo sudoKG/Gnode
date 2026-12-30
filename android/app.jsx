@@ -1566,6 +1566,13 @@ function App() {
                 : 'This link needs the primary host for a first-time join.'}
           </p>
         )}
+        {info?.publicKey && (
+          <p style={{ overflowWrap: 'anywhere' }}>
+            Public Network · verify this key with the owner before joining.
+            <br />
+            {info.publicKey}
+          </p>
+        )}
         {info?.preview && (
           <div className="gnCover" style={{ borderColor: info.preview.accent }}>
             <small>Invite preview · supplied by sender</small>
@@ -2023,6 +2030,7 @@ function App() {
               exit={() => setCall(null)}
               me={me}
               prefs={{ ...prefs, ...media }}
+              saveMedia={(args) => ask('callMedia', { args, user: me })}
               mobile={mobile}
               net={
                 call.key !== key

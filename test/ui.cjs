@@ -467,9 +467,36 @@ async function test() {
   await a.getByText('No open reports').waitFor()
   await click(a, 'Close')
   console.log('PASS encrypted report from member to owner and resolution')
+  await a.evaluate(() =>
+    gnode.call('prefs', {
+      missed: [
+        {
+          id: 'lab-call',
+          name: 'Guest caller',
+          kind: 'Missed call',
+          network: 'Studio',
+          time: Date.now(),
+        },
+      ],
+    }),
+  )
   await click(a, 'Activity inbox')
   const activity = a.getByRole('dialog', { name: 'Activity inbox' })
+  for (const section of ['Messages', 'Calls', 'Requests', 'Events', 'All']) {
+    await click(activity, section)
+    assert.equal(
+      await btn(activity, section).getAttribute('aria-pressed'),
+      'true',
+    )
+  }
+  await click(activity, 'Calls')
+  await activity.getByText('Guest caller').waitFor()
+  await click(activity, 'Messages')
+  assert.equal(await activity.getByText('Guest caller').count(), 0)
   await activity.getByText('Mute this conversation').click()
+  await click(activity, 'Clear call history')
+  await activity.getByText('Clear call history').waitFor({ state: 'detached' })
+  console.log('PASS inbox filters, missed call and history settings')
   await click(activity, '15 min')
   await activity.getByText(/Muted until/).waitFor()
   await click(activity, 'Resume')
@@ -935,7 +962,130 @@ async function test() {
     ),
   )
   console.log('PASS bidirectional video frames')
+  await click(a, 'Call tools')
+  const mediaPanel = a.locator('.ctSheet')
+  await click(mediaPanel, 'Connection')
+  await mediaPanel.locator('.gnStats').first().waitFor({ timeout: 10000 })
+  await click(mediaPanel, 'Watch together')
+  await mediaPanel
+    .getByLabel('Choose local video')
+    .setInputFiles('test/watch-fixture.webm')
+  await b.locator('.gnWatchInvite').waitFor({ timeout: 10000 })
+  await click(mediaPanel, 'Play together')
+  await a.waitForFunction(
+    () => document.querySelector('.gnFilm video')?.currentTime > 1,
+  )
+  await click(b, 'Watch together')
+  const viewerPanel = b.locator('.gnCallWindow')
+  await viewerPanel
+    .getByLabel('Choose local video')
+    .setInputFiles('test/watch-fixture.webm')
+  await b.waitForFunction(
+    () => {
+      const el = document.querySelector('.gnFilm video')
+      return el && !el.paused && el.currentTime > 1
+    },
+    {},
+    { timeout: 9000 },
+  )
+  const positions = await Promise.all(
+    [mediaPanel, viewerPanel].map((panel) =>
+      panel.locator('.gnFilm video').evaluate((el) => el.currentTime),
+    ),
+  )
+  assert(
+    Math.abs(positions[0] - positions[1]) < 1,
+    'late join should follow existing playback',
+  )
+  await click(viewerPanel, 'Pause all')
+  await a.waitForFunction(() => document.querySelector('.gnFilm video')?.paused)
+  await viewerPanel.getByLabel('Seek together').press('Home')
+  await a.waitForFunction(
+    () => document.querySelector('.gnFilm video')?.currentTime < 0.2,
+  )
+  await click(viewerPanel, 'Theater mode')
+  await viewerPanel.locator('.gnFilm video').waitFor()
+  assert.equal(await viewerPanel.locator('nav').isVisible(), false)
+  await click(viewerPanel, 'Exit theater mode')
+  await click(viewerPanel, 'Close')
+  await b.locator('.gnMini .gnFilm video').waitFor()
+  await click(mediaPanel, 'Play together')
+  await b.waitForFunction(
+    () => document.querySelector('.gnMini video')?.currentTime > 0.45,
+  )
+  await click(b, 'Expand player')
+  await click(viewerPanel, 'Pause all')
+  await click(viewerPanel, 'Stop watching')
+  await click(viewerPanel, 'Close')
+  await click(mediaPanel, 'Stop watching')
+  console.log(
+    'PASS watch invitation, late join, play, pause, seek and minimized playback on two devices',
+  )
+  await click(mediaPanel, 'People')
+  const mix = mediaPanel.locator('.gnPeerMix input').first()
+  await mix.fill('0.4')
+  await a.waitForFunction(() =>
+    [...document.querySelectorAll('.tiles video')].some(
+      (v) => !v.muted && v.volume === 0.4,
+    ),
+  )
+  await click(mediaPanel, 'Camera')
+  await mediaPanel.getByRole('button', { name: 'Blur', exact: true }).click()
+  await a.waitForFunction(
+    () =>
+      document.querySelector('.gnMediaPreview')?.videoWidth > 0 &&
+      document.querySelector('.gnMediaPreview').srcObject?.getVideoTracks()[0]
+        .requestFrame !== undefined,
+    null,
+    { timeout: 18000 },
+  )
+  await mediaPanel.getByRole('button', { name: 'Aurora', exact: true }).click()
+  await mediaPanel.locator('.gnMediaPreview').waitFor()
+  await mediaPanel
+    .locator('input[accept*=image]')
+    .first()
+    .setInputFiles('dist/icon.png')
+  await a.waitForFunction(
+    () =>
+      document.querySelector('.gnScenes [aria-pressed=true]')?.textContent ===
+        'Choose photo' &&
+      document.querySelector('.gnMediaPreview')?.videoWidth > 0,
+  )
+  await mediaPanel
+    .getByRole('button', { name: 'Original', exact: true })
+    .click()
+  await click(mediaPanel, 'Microphone')
+  const isolation = mediaPanel.getByRole('checkbox', { name: /RNNoise/ })
+  await isolation.click()
+  await a.waitForFunction(
+    () => document.querySelector('.ctSheet input[type=checkbox]')?.checked,
+    null,
+    { timeout: 10000 },
+  )
+  await isolation.click()
+  await click(mediaPanel, 'Screen share')
+  await mediaPanel.getByLabel('Share per viewer').selectOption('1500')
+  await mediaPanel.getByLabel('Share frame rate').selectOption('15')
+  await mediaPanel.getByLabel('Share resolution').selectOption('1280')
+  await mediaPanel.getByRole('button', { name: 'Close', exact: true }).click()
+  console.log(
+    'PASS local background effects, RNNoise, participant mix and screen controls',
+  )
+  await a.evaluate(() => {
+    const set = RTCRtpSender.prototype.setParameters
+    RTCRtpSender.prototype.setParameters = async function (params) {
+      const result = await set.call(this, params)
+      if (params.encodings?.[0]?.maxFramerate === 15)
+        window.appliedShare = this.getParameters().encodings[0]
+      return result
+    }
+  })
   await click(a, 'Share screen')
+  await a.waitForFunction(
+    () =>
+      document.querySelector('[aria-label="Share per viewer"]')?.value ===
+      '1500',
+  )
   const src = a
     .locator('.picks button')
     .filter({ hasText: /^gnode$/i })
@@ -949,7 +1099,18 @@ async function test() {
     null,
     { timeout: 14000 },
   )
-  console.log('PASS receiving screen video')
+  await a.waitForFunction(async () => {
+    const media = (await gnode.call('state')).prefs.callMedia
+    return (
+      media?.quality.kbps === 1500 && Object.values(media.levels).includes(0.4)
+    )
+  })
+  await a.waitForFunction(
+    () =>
+      window.appliedShare?.maxBitrate === 1500000 &&
+      window.appliedShare.maxFramerate === 15,
+  )
+  console.log('PASS receiving screen video and negotiated screen limits')
   await click(b, 'Disconnect')
   await waitForSounds(b, 2)
   await waitForSounds(a, 3)

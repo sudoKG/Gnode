@@ -91,9 +91,10 @@ public final class Main extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if(!visible || !(ROOT+"index.html").equals(web.getUrl()) || photoChoice!=null)return false;
-                boolean audio=false, gif=false, any=params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
+                boolean video=false, audio=false, gif=false, any=params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
                 for(String type:params.getAcceptTypes()){
                     if(type.startsWith("audio/"))audio=true;
+                    if(type.startsWith("video/"))video=true;
                     if(type.contains("image/gif"))gif=true;
                 }
                 String[] allowed=audio ? new String[]{"audio/mpeg","audio/wav","audio/x-wav","audio/ogg","audio/webm"}
@@ -101,6 +102,7 @@ public final class Main extends Activity {
                     : new String[]{"image/jpeg","image/png","image/webp"};
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(audio ? "audio/*" : "image/*").putExtra(Intent.EXTRA_MIME_TYPES,allowed);
+                if(video && !any)pick.setType("video/*").removeExtra(Intent.EXTRA_MIME_TYPES);
                 if(any)pick.setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).removeExtra(Intent.EXTRA_MIME_TYPES);
                 photoChoice=callback;
                 try { startActivityForResult(pick,12); }

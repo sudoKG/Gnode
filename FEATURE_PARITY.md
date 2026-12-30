@@ -74,13 +74,13 @@ Open means outstanding or no implementation evidence. Built means integrated wit
 |Microphone selection|Built|
 |Output device selection|Built|
 |Microphone testing|Open|
-|Individual participant volume|Built|
+|Individual participant volume and remembered playback levels|Tested|
 |Mute|Built|
 |Deafen|Built|
 |Server mute|Open|
 |Server deafen|Open|
 |Echo cancellation|Built|
-|Noise suppression|Built|
+|Noise suppression and optional local RNNoise voice isolation|Tested|
 |Automatic gain control|Built|
 |Audio processing preferences|Built|
 |Speaking indicators|Built|
@@ -108,8 +108,8 @@ Open means outstanding or no implementation evidence. Built means integrated wit
 |Focused participant view|Open|
 |Fullscreen viewing|Built|
 |Picture-in-picture|Built|
-|Background blur where supported|Open|
-|Virtual backgrounds where supported|Open|
+|Background blur where supported|Tested|
+|Virtual backgrounds where supported|Tested|
 |Hardware acceleration where supported|Partial|
 |Bandwidth adaptation|Partial|
 |Graceful handling of poor connections|Open|
@@ -124,8 +124,9 @@ Open means outstanding or no implementation evidence. Built means integrated wit
 |Monitor selection|Built|
 |Application audio capture where supported|Open|
 |System audio sharing where supported|Partial|
-|Configurable resolution|Built|
-|Configurable frame rate|Built|
+|Configurable resolution|Tested|
+|Configurable frame rate|Tested|
+|Per-viewer screen video bitrate ceiling|Tested|
 |Adaptive bitrate|Partial|
 |Low-latency streaming|Partial|
 |Multiple simultaneous streams|Partial|
@@ -184,6 +185,7 @@ Open means outstanding or no implementation evidence. Built means integrated wit
 |Community onboarding|Open|
 |Scheduled events|Open|
 |Invite management|Tested|
+|Public Network landing page links and standalone HTML|Tested|
 |Network analytics with privacy protections|Open|
 
 ## Friends and Social Features

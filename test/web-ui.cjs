@@ -183,6 +183,30 @@ async function run() {
       process.env.GNODE_WEB_TEST_URL ||
         'http://127.0.0.1:' + server.address().port + '/app/',
     )
+    const pageTools = require('../core/public-page.cjs')
+    const pageData = {
+      v: 1,
+      name: 'Open <Room>',
+      key: Buffer.alloc(32, 5).toString('base64url'),
+      description: 'A friendly place',
+      rules: 'Be kind',
+      events: [{ title: 'Game night', at: Date.now() + 60000 }],
+    }
+    const publicURL = web.url() + pageTools.fragment(pageData)
+    await web.goto(publicURL)
+    await web.reload()
+    await web.locator('.gnLanding h1').waitFor()
+    assert.equal(await web.locator('.gnLanding h1').innerText(), pageData.name)
+    assert.equal(
+      await web.locator('.glActions a').first().getAttribute('href'),
+      pageTools.link(pageData),
+    )
+    await web.getByText('Join in browser', { exact: true }).click()
+    await web.locator('.pairBox').waitFor()
+    assert(web.url().includes('#join/'))
+    await web.goto(publicURL.split('#')[0])
+    await web.reload()
+    console.log('PASS public Network page, native link and browser handoff')
     async function checkCard(screen) {
       await web.locator('.pairBox').waitFor()
       const original = web.viewportSize()
@@ -392,6 +416,60 @@ async function run() {
           true,
         )
         console.log('PASS LAN stays offline and desktop web access defaults on')
+        await host.locator('.networkTitle').click()
+        await click(host, 'Access')
+        await click(host, 'List publicly')
+        await click(host, 'Confirm')
+        await host
+          .getByRole('button', { name: 'Make invite-only', exact: true })
+          .waitFor()
+        await click(host, 'Public page')
+        const htmlFile = path.resolve(dir, 'network-page.html')
+        await app.evaluate(({ dialog }, file) => {
+          dialog.savedOriginal = dialog.showSaveDialog
+          dialog.showSaveDialog = async () => ({
+            canceled: false,
+            filePath: file,
+          })
+        }, htmlFile)
+        await host
+          .locator('.nsContent textarea')
+          .fill('Open <script>example</script>')
+        await click(host, 'Save HTML')
+        await host.getByText(/Save requested/).waitFor()
+        await app.evaluate(({ dialog }) => {
+          dialog.showSaveDialog = dialog.savedOriginal
+          delete dialog.savedOriginal
+        })
+        const html = fs.readFileSync(htmlFile, 'utf8')
+        assert(
+          html.includes('gnode://join/') &&
+            html.includes('#join/') &&
+            !html.includes('<script>'),
+        )
+        await click(host, 'Copy page link')
+        await host.getByText('Public page link copied.').waitFor()
+        const share = await app.evaluate(({ clipboard }) =>
+          clipboard.readText(),
+        )
+        const ownerPage = pageTools.read(new URL(share).hash)
+        assert.equal(ownerPage.description, 'Open <script>example</script>')
+        assert.equal(
+          ownerPage.key,
+          await host.evaluate(
+            async () => (await gnode.call('state')).networks[0].key,
+          ),
+        )
+        await click(host, 'Access')
+        await click(host, 'Make invite-only')
+        await click(host, 'Confirm')
+        await host
+          .getByRole('button', { name: 'List publicly', exact: true })
+          .waitFor()
+        await click(host, 'Close')
+        console.log(
+          'PASS public Network editor, standalone HTML escaping and portable link',
+        )
         await web.getByLabel('Display name').fill('Nova')
         const password = 'temporary web test password'
         await web.getByLabel('Password', { exact: true }).fill(password)
@@ -572,6 +650,47 @@ async function run() {
             null,
             { timeout: 16000 },
           )
+        await click(web, 'Call tools')
+        const voice = web
+          .locator('.ctSheet')
+          .getByRole('checkbox', { name: /RNNoise/ })
+        await voice.click()
+        await web.waitForFunction(
+          () =>
+            document.querySelector('.ctSheet input[type=checkbox]')?.checked,
+        )
+        await click(web.locator('.ctSheet'), 'Close')
+        console.log('PASS local voice isolation over web call')
+        await click(web, 'Call tools')
+        await click(web.locator('.gnCallWindow'), 'Watch together')
+        await web
+          .getByLabel('Choose local video')
+          .setInputFiles('test/watch-fixture.webm')
+        await click(host.locator('.gnWatchInvite'), 'Watch together')
+        await host
+          .getByLabel('Choose local video')
+          .setInputFiles('test/watch-fixture.webm')
+        await web
+          .locator('.gnFileInfo')
+          .getByText(/Watching with/)
+          .waitFor()
+        await click(web.locator('.gnCallWindow'), 'Play together')
+        await host.waitForFunction(
+          () => document.querySelector('.gnFilm video')?.currentTime > 0.25,
+          null,
+          { timeout: 9000 },
+        )
+        await click(host.locator('.gnCallWindow'), 'Pause all')
+        await web.waitForFunction(
+          () => document.querySelector('.gnFilm video')?.paused,
+          null,
+          { timeout: 9000 },
+        )
+        for (const target of [host, web]) {
+          await click(target.locator('.gnCallWindow'), 'Stop watching')
+          await click(target.locator('.gnCallWindow'), 'Close')
+        }
+        console.log('PASS synchronized local video over web to desktop DM call')
         await click(web, 'Disconnect')
         await click(host, 'Disconnect')
         assert.equal(

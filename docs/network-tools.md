@@ -4,7 +4,7 @@ Use updated hosts and clients together. Old hosts can reject new administrative 
 
 ## Activity and chat
 
-Open **Activity inbox** next to Direct messages. Mentions, replies, DMs, friend requests, missed calls and upcoming events are derived from local data. Calls ring while the client is running, subject to notification settings, presence and browser audio restrictions. Decline dismisses the ring locally. A missed call is recorded on the device that saw it. Joining an existing DM call may still require TURN or consent to connect directly. No central push service wakes a closed app.
+Open **Activity inbox** next to Direct messages. Filter the feed by Messages, Calls, Requests or Events. The settings button opens streamer mode, the current conversation’s mute timer and missed-call history controls. Mentions, replies, DMs, friend requests, missed calls and upcoming events are derived from local data. Calls ring while the client is running, subject to notification settings, presence and browser audio restrictions. Decline dismisses the ring locally. A missed call is recorded on the device that saw it. Joining an existing DM call may still require TURN or consent to connect directly. No central push service wakes a closed app.
 
 Use the Network context menu to pause notifications, or open Activity to set a conversation timer. Streamer mode silences notifications and conceals the invite, QR and recovery phrase displays. Check the shared window before broadcasting. Neither ordinary conversation text nor every account identifier is concealed.
 
@@ -13,6 +13,16 @@ The **Aa +** menu offers selection formatting, attachment management and a one-m
 Use Network search for combinations such as `from:"Mia K" in:general has:image after:2026-06-01`. Dates use local midnight and the before date is exclusive. Other filters include has:poll, has:file, has:link, has:video, is:pinned and is:reply. Search reads local history and cannot retrieve previously inaccessible channels.
 
 Multiple attachments and files up to 64 MiB each use an updated primary. The message text acts as a caption. The sender encrypts 256 KiB chunks for existing recipients. A retry with the same file, account, app data and channel can continue an incomplete upload. Downloads verify the file hash before saving. Storage is bounded and files expire after seven days. Recipients joining later are not added to the encryption envelopes. An online volunteer may opt into **Volunteer file cache** under **Safety & access**. This covers new transfers visible to that volunteer, subject to bandwidth and disk limits. Other volunteers can lack the file. Use a Network conversation for large transfers.
+
+## Public Network landing pages
+
+Open **Network settings → Public page** as the owner. Preview the introduction, then select any rules and event titles you want to show. Nothing is published automatically. You must be connected to the primary and have Internet invites and public listing enabled to export. Check **Access** before you proceed. Listing allows anyone with the Network key to request membership.
+
+- **Copy page link** puts a snapshot in the fragment of a Gnode Web URL. You can choose any trusted HTTPS deployment of the updated client. The default is `https://gnode.chat/app/`. Shared links carry text, accent color and the public Network key. If the URL is too long, remove details or use the HTML file.
+- **Save HTML** creates a standalone `index.html` with no scripts or external resources. You can include the Network icon and banner. Upload the file to a static site you control. Check for an existing index file before uploading.
+- **Join in Gnode** opens the native app. **Join in browser** continues through account setup or unlock, then asks for confirmation. Both require clients with public page support. Browser membership also needs a reachable web-enabled host. The host checks the current public listing. No private invite code is generated.
+
+A link or file is a snapshot. Anyone can forward or edit it. Verify the Network key separately and treat every included field as public. Rules and events can change. Share a new snapshot after edits. Unlisting stops new public admissions on the primary. Offline volunteers may temporarily retain older policies. It cannot recall copies or remove existing members.
 
 ## Device access and recovery
 
@@ -31,7 +41,15 @@ Under **Account & recovery**, choose scheduled backup and select a writable fold
 - **Safety & access** includes a local estimate of remaining ready hosts, a privacy summary, permission preview, join protection and bot controls. Automatic lockdown is based on recent primary joins. An offline volunteer can still use an earlier signed admission policy. Inspect before and after values on supported entries in the audit log.
 - Use a separate non-admin account for each bot. Select allowed channels and enter command names without slashes. The host enforces access. Compatible Gnode bot clients enforce command lists. Command suggestions use the advertised names. Never paste credentials into command arguments.
 - **Voice rooms** contains stage controls, server mute and deafen, moving and disconnecting members, and AFK routing. Updated clients enforce stage and audio rules. Moderator moves start muted. A modified client may ignore local media controls. Disconnect a participant to remove them from a call.
-- **Call tools** displays live traffic estimates and microphone levels and offers noise suppression, an activation threshold, adaptive video, supported picture-in-picture and **Watch together**. Pick your own copy of a video and use Play together, Pause all or Sync to me. Playback commands are live. Files and paths stay local. No remote video service is required.
+- **Call tools** has separate pages for Microphone, Camera, Screen share, People, Connection and Watch together. Connection shows each participant’s latency, packet loss and traffic estimates. Adaptive video adjusts camera quality during a call.
+- **Watch together** works with local copies. During a supported call, choose a video to invite the other participants. Each viewer opens the same cut on their own device. Use Play together, Pause all and the seek bar to control the group. New viewers request the current position when their file opens. Use Sync to me if playback drifts. Theater mode expands the player. Closing the window keeps a mini player available until you leave the session or call. Muting the movie affects your device only. The app sends live playback commands without sending file names, paths or video bytes. Browser playback restrictions may require pressing Play. Network calls need the primary host for this feature.
 - On native desktop, background push to talk temporarily registers an optional F6–F9 shortcut while calling. It uses system key repeat and a release timeout. A brief audio tail is possible. Use right Ctrl in the focused app for exact release handling.
+
+### Call tools on desktop, Android and web
+
+- **Camera background** lets you blur your surroundings, use the Aurora backdrop or choose a JPEG, PNG or WebP up to 10 MB. Choose before enabling the camera or switch during the call. The preview is live. The local person mask can miss edges and is unsuitable for hiding sensitive information. If processing fails, video switches off.
+- **Voice isolation** uses RNNoise on this device, on top of any capture processing already enabled. It can affect music and quiet speech. Turn it off for the regular microphone. Effects and voice isolation apply only to this call and require compatible WebAssembly and browser media APIs.
+- **People** remembers playback volume by participant on this device. The same level controls their microphone, shared audio and soundboard. Return to 100% to clear the override.
+- **Screen share quality** sets the target resolution, frame rate and maximum video bitrate for each viewer. A call with three viewers can use three times that bitrate, plus audio and protocol overhead. Desktop and web offer up to 2160p and 60 fps where supported. Android projection supports up to 960 pixels on the long edge and 8 fps. Connection conditions, capture hardware and browser limits can lower actual quality. Camera adaptation remains separate.
 
 For separate hosting instructions see [Community deployment](community-deployment.md).

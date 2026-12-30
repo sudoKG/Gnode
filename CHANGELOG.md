@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.26 | Call tools, Watch Together and public Network pages
+
+- **Find call controls faster.** Switch between dedicated microphone, camera, screen sharing, participant volume, connection and playback pages. Check latency, packet loss and traffic by participant.
+- **Tune audio and video.** Try local RNNoise voice isolation, blur or replace your camera background, remember volume by person and set screen resolution, frame rate and maximum bitrate per viewer. Camera masking can miss details around you.
+- **Watch Together.** Invite call participants to open the same video on their own devices. Share play, pause and seek controls, join a video already in progress, or switch between theater and mini player views. Android now opens the video picker. Network calls require the primary host. Update all viewers for the new controls.
+- **Filter Activity.** Browse messages, calls, friend requests and events separately. Manage mute timers, streamer mode and missed-call history in inbox settings.
+- **Share a public Network page.** Owners can preview and export a public introduction with selected rules and events. Visitors can open the app or join through a web-enabled host. Only include information you want to make public. See the [Network tools guide](https://github.com/sudoKG/Gnode/blob/v0.4.26/docs/network-tools.md).
+
 ## 0.4.25 | Activity inbox, encrypted transfers and voice tools
 
 - **Catch up in one place.** Open Activity for mentions, replies, DMs, friend requests, missed calls and upcoming events. Pause notifications temporarily or use Streamer mode.

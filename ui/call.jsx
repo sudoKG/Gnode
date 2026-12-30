@@ -1,3 +1,5 @@
+import { useMix, QualityControls } from './media-tools'
+import media from '../core/call-media.cjs'
 import { CallTools, policyFor } from './call-tools'
 import { useState, useEffect, useRef } from 'react'
 import { capturePhone } from '../android/screen'
@@ -217,7 +219,17 @@ export function Call(props) {
     />
   )
 }
-function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
+function ConnectedCall({
+  move,
+  call,
+  exit,
+  net,
+  me,
+  prefs,
+  mobile,
+  path,
+  saveMedia,
+}) {
   const { api, on } = mobile || { api: desktopApi, on: desktopOn }
   const { key, room } = call,
     people = net?.meta?.members || {}
@@ -225,7 +237,9 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
   const [localDeaf, D] = useState(false),
     deaf = !!(localDeaf || rule.deaf)
   const [board, showBoard] = useState(false),
-    [volume, adjust] = useState({}),
+    [mode, setMode] = useState('none'),
+    [filter, setFilter] = useState(false),
+    [working, setWorking] = useState(false),
     [sounds, enable] = useState(true),
     [suppression, suppress] = useState(null)
   const sound = useRef(),
@@ -238,8 +252,16 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
           (x) => x.kind === 'sound' && /^data:audio\//.test(x.src),
         )),
   ]
+  const {
+    levels: volume,
+    setLevel,
+    quality,
+    setQuality,
+  } = useMix({ me, prefs, mobile, api, saveMedia })
   const level = (u) => volume[u] ?? 1
-  const setLevel = (u) => (v) => adjust((old) => ({ ...old, [u]: v }))
+  const fx = useRef({ version: 0, mode: 'none' }).current
+  const qualityRef = useRef(quality)
+  qualityRef.current = quality
   function play(from, id) {
     const clip = library.find((x) => x.id === id)
     const now = Date.now()
@@ -321,18 +343,63 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
   }
   function streams() {
     return [
-      tracks.mic?.getAudioTracks()[0],
+      tracks.gated
+        ? null
+        : (tracks.filtered || tracks.mic)?.getAudioTracks()[0],
       tracks.camera?.getVideoTracks()[0],
       tracks.screen?.getVideoTracks()[0],
       tracks.screen?.getAudioTracks()[0],
     ]
   }
+  function cap(p) {
+    const sender = p.getTransceivers()[2]?.sender,
+      track = tracks.screen?.getVideoTracks()[0]
+    if (!sender || !track || p.connectionState !== 'connected') return
+    sender.limiting = (sender.limiting || Promise.resolve())
+      .then(() =>
+        media.limitScreen(
+          sender,
+          tracks.screen?.getVideoTracks()[0],
+          qualityRef.current,
+        ),
+      )
+      .catch(() => {
+        if (!sender.warned && alive.current && tracks.screen) {
+          sender.warned = true
+          notice('This device could not apply the screen share limit.')
+        }
+      })
+  }
+  useEffect(() => {
+    let disposed = false
+    const track = tracks.screen?.getVideoTracks()[0]
+    async function apply() {
+      if (track && !mobile && track.applyConstraints) {
+        try {
+          await track.applyConstraints({
+            frameRate: { ideal: quality.fps },
+            width: { ideal: quality.width },
+          })
+        } catch {
+          /* Capture constraints are optional. The sender caps still apply. */
+        }
+      }
+      if (!disposed) for (const p of pcs.values()) cap(p)
+    }
+    apply()
+    return () => {
+      disposed = true
+    }
+  }, [quality, local.screen])
   function update() {
     setLocal({ ...tracks })
     for (const [u, p] of pcs) {
       p.getTransceivers().forEach((t, i) =>
         t.sender
           .replaceTrack(streams()[i] || null)
+          .then(() => {
+            if (i === 2) cap(p)
+          })
           .catch(() => notice('Could not switch media track')),
       )
       signal(u, { state: state() }).catch(() => {})
@@ -429,6 +496,7 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
         clearTimeout(p.fallback)
         p.fallback = null
         p.route = ''
+        cap(p)
         showRoute(p).catch(() => {})
       } else if (p.connectionState === 'disconnected') armFallback(p, u)
       refresh()
@@ -510,7 +578,11 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
       }
       pcs.clear()
       projection.current?.close()
-      Object.values(tracks).forEach(stop)
+      fx.version++
+      fx.effect?.close()
+      fx.audio?.close()
+      stop(fx.raw)
+      for (const t of [tracks.mic, tracks.camera, tracks.screen]) stop(t)
       mobile?.calling(false)
       ask('voice', {}).catch(() => {})
     }
@@ -619,6 +691,7 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
                   }),
                 )
                 await p.setLocalDescription(await p.createAnswer())
+                cap(p)
                 await signal(from, {
                   sdp: p.localDescription.toJSON(),
                   state: state(),
@@ -680,6 +753,13 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
     }
   }, [ready, mute, deaf, prefs.ptt, prefs.talkKey])
   const off = (key) => {
+    if (key === 'camera') {
+      fx.version++
+      fx.effect?.close()
+      fx.effect = null
+      stop(fx.raw)
+      fx.raw = null
+    }
     if (key === 'screen') projection.current?.close()
     stop(tracks[key])
     delete tracks[key]
@@ -688,11 +768,101 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
   useEffect(() => {
     if (!mobile) return
     const background = () => {
-      if (tracks.camera) off('camera')
+      if (fx.raw) off('camera')
     }
     window.addEventListener('background', background)
     return () => window.removeEventListener('background', background)
   }, [])
+  async function setCameraTrack() {
+    const raw = fx.raw
+    if (!raw) return
+    const version = ++fx.version
+    fx.effect?.close()
+    fx.effect = null
+    if (fx.mode === 'none') {
+      tracks.camera = raw
+      update()
+      return
+    }
+    // Detach the unprocessed feed while preparing a replacement.
+    delete tracks.camera
+    update()
+    try {
+      const { cameraEffect } = await import('./media-effects')
+      if (!alive.current || fx.version !== version) return
+      fx.effect = cameraEffect(raw, fx.mode, fx.image, () => {
+        if (alive.current && version === fx.version) {
+          off('camera')
+          notice('Camera effect stopped. Video is off.')
+        }
+      })
+      const output = await fx.effect.ready
+      if (!alive.current || fx.version !== version) return stop(output)
+      tracks.camera = output
+      update()
+    } catch {
+      if (alive.current && version === fx.version) {
+        off('camera')
+        notice('Camera effect unavailable. Video is off.')
+      }
+    }
+  }
+  const changeMode = safe(async (id, file) => {
+    setWorking(true)
+    try {
+      if (file) {
+        if (
+          file.size > 10 * 1024 * 1024 ||
+          !/^image\/(jpeg|png|webp)$/.test(file.type)
+        )
+          throw Error('Select a JPEG, PNG or WebP up to 10 MB.')
+        const img = new Image(),
+          url = URL.createObjectURL(file)
+        try {
+          img.src = url
+          await img.decode()
+        } finally {
+          URL.revokeObjectURL(url)
+        }
+        fx.image = img
+      } else fx.image = null
+      fx.mode = id
+      setMode(id)
+      await setCameraTrack()
+    } finally {
+      setWorking(false)
+    }
+  })
+  function clearFilter() {
+    fx.audio?.close()
+    fx.audio = null
+    delete tracks.filtered
+    setFilter(false)
+    update()
+  }
+  const toggleFilter = safe(async (on) => {
+    if (!on) return clearFilter()
+    setWorking(true)
+    try {
+      const { voiceFilter } = await import('./media-effects')
+      if (!alive.current) return
+      const audio = await voiceFilter(tracks.mic, () => {
+        if (alive.current && fx.audio === audio) {
+          clearFilter()
+          notice('Voice isolation stopped. Using the regular microphone.')
+        }
+      })
+      if (!alive.current) return audio.close()
+      fx.audio = audio
+      tracks.filtered = audio.stream
+      setFilter(true)
+      update()
+    } catch {
+      notice('Voice isolation unavailable. Using the regular microphone.')
+    } finally {
+      setWorking(false)
+    }
+  })
   const camera = safe(async () => {
     if (tracks.camera) return off('camera')
     setOpening(true)
@@ -705,9 +875,9 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
         },
       })
       if (!alive.current || (mobile && document.hidden)) return stop(stream)
-      tracks.camera = stream
+      fx.raw = stream
       stream.getVideoTracks()[0].onended = () => off('camera')
-      update()
+      await setCameraTrack()
     } catch (e) {
       if (alive.current)
         notice(
@@ -723,7 +893,7 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
     setOpening(true)
     const capture = capturePhone(() => {
       if (alive.current && tracks.screen) off('screen')
-    })
+    }, qualityRef)
     projection.current = capture
     try {
       const stream = await capture.ready
@@ -742,13 +912,15 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
   const share = safe(async (src) => {
     P(null)
     await api('pick', { id: src.id, audio })
-    tracks.screen = await navigator.mediaDevices.getDisplayMedia({
+    const stream = await navigator.mediaDevices.getDisplayMedia({
       video: {
-        width: { ideal: Number(prefs.width) || 1920 },
-        frameRate: { ideal: Number(prefs.fps) || 30 },
+        width: { ideal: quality.width },
+        frameRate: { ideal: quality.fps },
       },
       audio,
     })
+    if (!alive.current || recovery.current.needed) return stop(stream)
+    tracks.screen = stream
     tracks.screen.getVideoTracks()[0].onended = () => off('screen')
     update()
   })
@@ -860,9 +1032,25 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
       )}
       <div className="line callbar">
         <CallTools
+          key={key + ':' + room}
           {...{ pcs, tracks, ready, call, me, net, on, ask, mobile, move }}
           muted={mute || deaf}
           ptt={prefs.ptt}
+          media={{
+            quality,
+            setQuality,
+            mobile,
+            peers,
+            level,
+            setLevel,
+            people,
+            mode,
+            changeMode,
+            filter,
+            toggleFilter,
+            busy: opening || working,
+            camera: local.camera,
+          }}
         />
         <Privacy net={net} route={path} call />
         <span>
@@ -898,7 +1086,7 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
         />
         <Icon
           label="Camera"
-          disabled={opening || !ready}
+          disabled={opening || working || !ready}
           aria-pressed={!!local.camera}
           icon={local.camera ? VideoOff : Video}
           active={!!local.camera}
@@ -933,6 +1121,7 @@ function ConnectedCall({ move, call, exit, net, me, prefs, mobile, path }) {
       </div>
       {pick && (
         <Modal wide title="Share a screen or window" close={() => P(null)}>
+          <QualityControls {...{ quality, setQuality }} />
           <Toggle checked={audio} onChange={A}>
             Include system audio on Windows
           </Toggle>

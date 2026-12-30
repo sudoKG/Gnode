@@ -182,11 +182,103 @@ async function test() {
         for (let i = 0; i < 100 && !friend.meta.members[friend.user].voice; i++)
           await page.waitForTimeout(30)
         assert.equal(friend.meta.members[friend.user].voice, friend.room)
+        await click('Call tools')
+        const callTools = page.getByRole('dialog', { name: 'Call tools' })
+        for (const section of [
+          'Camera',
+          'People',
+          'Connection',
+          'Watch together',
+          'Microphone',
+          'Screen share',
+        ]) {
+          await callTools
+            .getByRole('button', { name: section, exact: true })
+            .click()
+          assert(
+            await callTools.evaluate((el) =>
+              [
+                el,
+                el.querySelector('nav'),
+                el.querySelector('.gnCallBody'),
+              ].every((node) => node.scrollWidth <= node.clientWidth + 1),
+            ),
+          )
+        }
+        await callTools
+          .getByRole('button', { name: 'Watch together', exact: true })
+          .click()
+        await callTools
+          .getByLabel('Choose local video')
+          .setInputFiles('test/watch-fixture.webm')
+        await callTools.getByRole('button', { name: 'Play together' }).click()
+        await page.waitForFunction(
+          () => document.querySelector('.gnFilm video')?.currentTime > 0.2,
+          null,
+          { timeout: 9000 },
+        )
+        await callTools.getByRole('button', { name: 'Pause all' }).click()
+        assert.deepEqual(errors, [])
+        const commands = []
+        friend.on('activity', (data) => {
+          if (data.type === 'watch') commands.push(data.command)
+        })
+        await friend.request('voice', { room: friend.room })
+        for (let i = 0; i < 100 && !commands.includes('start'); i++)
+          await page.waitForTimeout(50)
+        assert(
+          commands.includes('start'),
+          'Joining friend should receive the watch invitation',
+        )
+        await friend.request('watch', {
+          command: 'play',
+          time: 3,
+          room: friend.room,
+        })
+        await page.waitForFunction(
+          () => {
+            const el = document.querySelector('.gnFilm video')
+            return el && !el.paused && el.currentTime >= 3
+          },
+          null,
+          { timeout: 8000 },
+        )
+        await callTools.getByRole('button', { name: 'Pause all' }).click()
+        for (let i = 0; i < 100 && !commands.includes('pause'); i++)
+          await page.waitForTimeout(50)
+        assert(commands.includes('pause'), 'Remote friend should receive pause')
+        await callTools.getByRole('button', { name: 'Stop watching' }).click()
+        await friend.request('voice', {})
+        console.log(
+          'PASS mobile preview before friend joins, invite on entry and two-way playback controls',
+        )
+        await callTools
+          .getByRole('button', { name: 'Screen share', exact: true })
+          .click()
+        console.log('PASS phone-sized tool panels and local video playback')
+        await callTools.getByLabel('Share long edge').selectOption('720')
+        await callTools.getByLabel('Share frame rate').selectOption('6')
+        await callTools.getByLabel('Share per viewer').selectOption('750')
+        await callTools
+          .getByRole('button', { name: 'Close', exact: true })
+          .click()
         await click('Share screen')
         await page
           .getByRole('button', { name: 'Stop sharing screen' })
           .waitFor()
         assert(await page.evaluate(() => window.projecting))
+        for (
+          let i = 0;
+          i < 60 && peer.prefs.callMedia?.quality.kbps !== 750;
+          i++
+        )
+          await page.waitForTimeout(50)
+        assert.deepEqual(peer.prefs.callMedia?.quality, {
+          width: 720,
+          fps: 6,
+          kbps: 750,
+        })
+        console.log('PASS remembered Android screen quality')
         await click('Stop sharing screen')
         assert.equal(await page.evaluate(() => window.projecting), false)
         console.log(

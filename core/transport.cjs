@@ -52,6 +52,8 @@ function parse(str) {
         /^gnode:\/\/join\/[\w-]+\/?$/.test(str),
     )
     const a = JSON.parse(decode(str.slice(13).replace(/\/$/, '')))
+    const publicNetwork = require('./public-page.cjs').publicRoute(a, isKey)
+    if (publicNetwork) return publicNetwork
     check(
       isKey(a.key) &&
         /^[\w-]{24}$/.test(a.code) &&
