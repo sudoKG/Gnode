@@ -398,6 +398,33 @@
 .gnScrub span {
   flex: none;
 }
+.gnWindow .gnMovieVolume {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 4ch;
+  align-items: center;
+  gap: 12px;
+  padding-right: 6px;
+  color: var(--cyan);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.gnWindow .gnMovieVolume input[type='range'] {
+  width: 100%;
+  height: 40px;
+  touch-action: pan-y;
+}
+.gnWindow.ctSheet .gnMovieVolume button {
+  padding: 0;
+  width: 42px;
+  height: 40px;
+  color: var(--cyan);
+  background: var(--wash);
+}
+.gnWindow .gnMovieVolume svg {
+  width: 19px;
+  height: 19px;
+}
 .gnWindow .gnButtons {
   flex-wrap: wrap;
   justify-content: flex-start;
@@ -420,10 +447,40 @@
 .gnFileInfo button {
   flex: none;
 }
-.gnToolTrigger {
+section.call {
+  container: gnCall / inline-size;
+  anchor-name: --gnode-call;
+}
+.callbar .callStatus {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.callbar .gnWatchShortcut {
   position: relative;
 }
-.gnToolTrigger i,
+@container gnCall (max-width: 530px) {
+  .call .line.callbar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    justify-items: center;
+    gap: 4px;
+  }
+  .callbar .callStatus {
+    grid-column: 2 / -2;
+    justify-self: stretch;
+  }
+  .call .line.callbar > button {
+    width: min(100%, 44px);
+    min-width: 0;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+.gnWatchShortcut i,
 .gnCallLayout nav i {
   position: absolute;
   right: 6px;
@@ -438,7 +495,10 @@
   background: none;
   backdrop-filter: none;
   place-items: start end;
-  padding: calc(env(safe-area-inset-top) + 56px) 12px 0;
+  /* Let the call bar move with the tiles without covering its controls. */
+  top: 52%;
+  top: anchor(--gnode-call bottom, 52%);
+  padding: 8px 12px;
 }
 .gnMini .gnWindow {
   pointer-events: auto;
@@ -710,12 +770,12 @@
   display: none;
 }
 .gnTheater .gnFilm video {
-  height: calc(100dvh - 248px);
+  height: calc(100dvh - 300px);
   min-height: 140px;
 }
 @media (max-width: 520px) {
   .gnTheater .gnFilm video {
-    height: calc(100dvh - 270px);
+    height: calc(100dvh - 322px);
   }
   .gnWindow .gnWatch .gnButtons {
     gap: 5px;

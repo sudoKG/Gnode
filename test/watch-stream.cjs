@@ -55,9 +55,8 @@ async function join(page) {
   return panel
 }
 async function share(page) {
-  await click(page, 'Call tools')
+  await click(page.locator('.callbar'), 'Watch together')
   const panel = page.locator('.gnCallWindow')
-  await click(panel, 'Watch together')
   await panel
     .getByLabel('Choose local video')
     .setInputFiles('test/watch-fixture.webm')
@@ -69,4 +68,55 @@ async function share(page) {
   )
   return panel
 }
-module.exports = { frame, join, share }
+// Observe the decoded audio after Android's local gain stage. The analyser
+// has no output connection, so the test never creates another playback path.
+async function observeMix(phone) {
+  await phone.evaluate(() => {
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (destination, ...args) {
+      const result = connect.call(this, destination, ...args)
+      if (
+        this instanceof MediaStreamAudioSourceNode &&
+        destination instanceof GainNode
+      ) {
+        const analyser = this.context.createAnalyser()
+        destination.connect(analyser)
+        window.movieMeter = () => {
+          const samples = new Float32Array(analyser.fftSize)
+          analyser.getFloatTimeDomainData(samples)
+          return Math.max(...samples)
+        }
+      }
+      return result
+    }
+  })
+}
+async function checkMix(phone, panel) {
+  await phone.waitForFunction(() => window.movieMeter?.() > 0.03, null, {
+    timeout: 5000,
+  })
+  const peak = await phone.evaluate(() => window.movieMeter())
+  const slider = panel.getByLabel('Movie volume')
+  await slider.fill('25')
+  await phone.waitForFunction(
+    (original) => {
+      const ratio = window.movieMeter() / original
+      return ratio > 0.16 && ratio < 0.34
+    },
+    peak,
+    { timeout: 5000 },
+  )
+  await click(panel, 'Mute movie')
+  await phone.waitForFunction(() => window.movieMeter() === 0, null, {
+    timeout: 5000,
+  })
+  await click(panel, 'Unmute movie')
+  assert.equal(await slider.inputValue(), '25')
+  await phone.waitForFunction(() => window.movieMeter() > 0.005, null, {
+    timeout: 5000,
+  })
+  console.log(
+    'PASS Android movie playback measured at full volume, 25 percent, mute and unmute',
+  )
+}
+module.exports = { frame, join, share, observeMix, checkMix }

@@ -18,6 +18,11 @@ function quality(value = {}, mobile = false) {
     ),
   }
 }
+function movieVolume(percent) {
+  return Number.isInteger(percent) && percent >= 0 && percent <= 100
+    ? percent
+    : 100
+}
 function volumes(input) {
   return Object.fromEntries(
     Object.entries(input || {})
@@ -41,4 +46,4 @@ async function limitScreen(sender, track, quality) {
   }
   await sender.setParameters(params)
 }
-module.exports = { quality, volumes, limitScreen }
+module.exports = { quality, volumes, movieVolume, limitScreen }

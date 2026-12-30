@@ -683,6 +683,7 @@ class Peer {
         const media = require('../core/call-media.cjs')
         const callMedia = {
           levels: media.volumes(args?.levels),
+          movieVolume: media.movieVolume(args?.movieVolume),
           quality: media.quality(args?.quality, true),
         }
         this.prefs = { ...this.prefs, callMedia }

@@ -280,18 +280,26 @@ export function CallTools({
       <button
         aria-label="Call tools"
         title="Call tools"
-        className="gnToolTrigger"
+        className="icon gnToolTrigger"
         onClick={() => {
-          if (watch.invited || watch.active) expand()
-          else show(true)
+          if (panel === 'watch') select('mic')
+          show(true)
         }}
       >
-        <Activity />
-        {(watch.invited || watch.active) && <i />}
+        <Activity size={19} />
       </button>
-      {rule.muted && (
-        <small>{rule.listener ? 'Audience' : 'Server muted'}</small>
-      )}
+      <button
+        type="button"
+        aria-label="Watch together"
+        title="Watch together"
+        aria-haspopup="dialog"
+        aria-expanded={open && panel === 'watch'}
+        className={'icon gnWatchShortcut' + (watch.active ? ' active' : '')}
+        onClick={expand}
+      >
+        <Clapperboard size={19} />
+        {watch.invited && <i />}
+      </button>
       {watch.invited &&
         !open &&
         createPortal(

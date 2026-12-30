@@ -735,7 +735,13 @@ async function run() {
             .getByRole('button', { name: 'Disconnect', exact: true })
             .waitFor()
           const sender = await stream.share(web)
+          await stream.observeMix(android)
           const receiver = await stream.join(android)
+          await stream.checkMix(android, receiver)
+          assert.equal(
+            await sender.getByLabel('Movie volume').inputValue(),
+            '100',
+          )
           await click(sender, 'Pause all')
           await receiver.getByText('Paused', { exact: true }).waitFor()
           await sender.getByLabel('Seek together').fill('16')
@@ -747,6 +753,10 @@ async function run() {
           await click(receiver, 'Close')
           await click(sender, 'Close')
           const phoneSender = await stream.share(android)
+          assert.equal(
+            await phoneSender.getByLabel('Movie volume').inputValue(),
+            '25',
+          )
           await click(phoneSender, 'Mute movie')
           const webViewer = await stream.join(web)
           await click(webViewer, 'Stop watching')

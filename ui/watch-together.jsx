@@ -42,6 +42,7 @@ function capture(el) {
     const source = audio.createMediaElementSource(el)
     const output = audio.createMediaStreamDestination()
     const gain = audio.createGain()
+    gain.gain.value = 0
     source.connect(output)
     source.connect(gain).connect(audio.destination)
     stream.addTrack(output.stream.getAudioTracks()[0])
@@ -58,6 +59,26 @@ function capture(el) {
   }
 }
 
+// On Android, mix the received audio in Web Audio so the range control
+// doesn't depend on WebView honoring HTMLMediaElement.volume for WebRTC.
+function phoneMixer(stream) {
+  if (!stream.getAudioTracks().length) return null
+  let audio
+  try {
+    audio = new AudioContext()
+    const gain = audio.createGain()
+    gain.gain.value = 0
+    audio
+      .createMediaStreamSource(stream)
+      .connect(gain)
+      .connect(audio.destination)
+    return { audio, gain }
+  } catch {
+    audio?.close().catch(() => {})
+    return null
+  }
+}
+
 export function useWatch({
   on,
   room,
@@ -70,6 +91,7 @@ export function useWatch({
 }) {
   const { peers, people, remotes, signal, setMovie, deaf, level, output } =
     media
+  const { movieVolume, setMovieVolume } = media
   const [file, load] = useState(null),
     [accepted, accept] = useState(null),
     [dismissed, dismiss] = useState(null),
@@ -81,7 +103,8 @@ export function useWatch({
     [duration, setDuration] = useState(0),
     [at, position] = useState(0),
     [theater, enlarge] = useState(false),
-    [quiet, mute] = useState(false),
+    lastVolume = useRef(movieVolume || 100),
+    receiver = useRef(null),
     video = useRef(),
     picker = useRef(),
     source = useRef()
@@ -105,11 +128,13 @@ export function useWatch({
   ).length
   const active = !!file || joined
   const volume =
-    quiet || deaf || (joined && mutedByHost(host))
+    deaf || (joined && mutedByHost(host))
       ? 0
-      : joined
-        ? level(host)
-        : 1
+      : (movieVolume / 100) * (joined ? level(host) : 1)
+  function adjustVolume(percent) {
+    if (percent > 0) lastVolume.current = percent
+    setMovieVolume(percent)
+  }
 
   function reset() {
     enlarge(false)
@@ -118,7 +143,6 @@ export function useWatch({
     play(false)
     block(false)
     fail('')
-    mute(false)
   }
   function leave() {
     if (file) {
@@ -194,7 +218,8 @@ export function useWatch({
     return () => clearTimeout(timer)
   }, [joined, remote?.connected, playing, blocked])
   function startViewer(el) {
-    el.play()
+    const audio = receiver.current?.audio
+    Promise.all([el.play(), audio?.resume()])
       .then(() => {
         if (video.current === el) block(false)
       })
@@ -206,22 +231,32 @@ export function useWatch({
     if (!joined) return
     const el = video.current
     play(false)
+    const mix = media.mobile ? phoneMixer(remote.screen) : null
+    receiver.current = mix
+    el.muted = !!mix || !volume
     el.srcObject = remote.screen
     startViewer(el)
     return () => {
       el.srcObject = null
+      receiver.current = null
+      mix?.audio.close().catch(() => {})
     }
   }, [joined, remote?.screen])
   useEffect(() => {
-    if (joined) {
+    const mix = joined ? receiver.current : source.current
+    if (mix) {
+      mix.gain.gain.value = volume
+    } else if (joined) {
       video.current.muted = !volume
       video.current.volume = volume
-    } else if (source.current) source.current.gain.gain.value = volume
-  }, [volume, joined, duration])
+    }
+  }, [volume, joined, duration, remote?.screen])
   useEffect(() => {
-    const target = joined ? video.current : source.current?.audio
+    const target = joined
+      ? receiver.current?.audio || video.current
+      : source.current?.audio
     if (target?.setSinkId) target.setSinkId(output || '').catch(() => {})
-  }, [output, joined, duration])
+  }, [output, joined, duration, remote?.screen])
 
   function ready(e) {
     const el = e.currentTarget
@@ -404,6 +439,29 @@ export function useWatch({
                 <span>{stamp(duration)}</span>
               </div>
             )}
+            <div className="gnMovieVolume">
+              <button
+                type="button"
+                title={movieVolume ? 'Mute movie' : 'Unmute movie'}
+                aria-label={movieVolume ? 'Mute movie' : 'Unmute movie'}
+                onClick={() =>
+                  adjustVolume(movieVolume ? 0 : lastVolume.current)
+                }
+              >
+                {movieVolume ? <Volume2 /> : <VolumeX />}
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                aria-label="Movie volume"
+                aria-valuetext={movieVolume + '%'}
+                value={movieVolume}
+                onChange={(e) => adjustVolume(+e.target.value)}
+              />
+              <span>{movieVolume}%</span>
+            </div>
             <div className="gnButtons">
               {file ? (
                 <button
@@ -431,13 +489,6 @@ export function useWatch({
                       : 'Paused'}
                 </small>
               )}
-              <button
-                title={quiet ? 'Unmute movie' : 'Mute movie'}
-                aria-label={quiet ? 'Unmute movie' : 'Mute movie'}
-                onClick={() => mute(!quiet)}
-              >
-                {quiet ? <VolumeX /> : <Volume2 />}
-              </button>
               {mini ? (
                 <button aria-label="Expand player" onClick={expand}>
                   <Maximize2 />

@@ -560,6 +560,7 @@ aside {
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
   max-height: 45vh;
+  overflow-y: auto;
 }
 .tiles {
   display: flex;

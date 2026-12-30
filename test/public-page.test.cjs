@@ -86,6 +86,10 @@ test('Screen limits apply to the screen sender alone, retaining orientation and 
     fps: 8,
     kbps: 1500,
   })
+  assert.equal(media.movieVolume(0), 0)
+  assert.equal(media.movieVolume(36), 36)
+  for (const value of [undefined, null, '45', -5, 101, NaN])
+    assert.equal(media.movieVolume(value), 100)
   assert.deepEqual(media.volumes({ bad: 1, [key]: 0 }), { [key]: 0 })
   assert.deepEqual(media.volumes({ [key]: 1 }), {})
 })

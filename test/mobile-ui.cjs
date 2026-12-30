@@ -206,8 +206,29 @@ async function test() {
           )
         }
         await callTools
-          .getByRole('button', { name: 'Watch together', exact: true })
+          .getByRole('button', { name: 'Close', exact: true })
           .click()
+        for (const width of [320, 360]) {
+          await page.setViewportSize({ width, height: 740 })
+          assert(
+            await page.locator('.callbar').evaluate((bar) => {
+              const watch = bar
+                .querySelector('.gnWatchShortcut')
+                .getBoundingClientRect()
+              const end = bar.lastElementChild.getBoundingClientRect()
+              return (
+                bar.scrollWidth <= bar.clientWidth + 1 &&
+                watch.width >= 38 &&
+                watch.top === end.top
+              )
+            }),
+            'Movie shortcut and disconnect should fit on one row',
+          )
+        }
+        await page
+          .locator('.callbar')
+          .getByRole('button', { name: 'Watch together' })
+          .tap()
         await callTools
           .getByLabel('Choose local video')
           .setInputFiles('test/watch-fixture.webm')
@@ -217,8 +238,42 @@ async function test() {
           null,
           { timeout: 9000 },
         )
+        const movieVolume = callTools.getByLabel('Movie volume')
+        await movieVolume.tap()
+        assert(
+          Math.abs(Number(await movieVolume.inputValue()) - 50) < 3,
+          'Tap the slider midpoint for half volume',
+        )
+        await callTools
+          .getByRole('button', { name: 'Close', exact: true })
+          .tap()
+        const mini = page.locator('.gnMini')
+        await mini.getByLabel('Movie volume').fill('23')
+        assert(
+          await mini
+            .locator('.gnWindow')
+            .evaluate(
+              (win) =>
+                win.getBoundingClientRect().top >=
+                document.querySelector('.callbar').getBoundingClientRect()
+                  .bottom,
+            ),
+          'Mini player must clear the mobile call controls',
+        )
+        await page
+          .locator('.callbar')
+          .getByRole('button', { name: 'Watch together' })
+          .tap()
+        assert.equal(await movieVolume.inputValue(), '23')
+        await callTools.getByRole('button', { name: 'Mute movie' }).tap()
+        assert.equal(await movieVolume.inputValue(), '0')
+        await callTools.getByRole('button', { name: 'Unmute movie' }).tap()
+        assert.equal(await movieVolume.inputValue(), '23')
         await callTools.getByRole('button', { name: 'Pause all' }).click()
         assert.deepEqual(errors, [])
+        const pausedTime = await callTools
+          .locator('.gnFilm video')
+          .evaluate((el) => el.currentTime)
         await friend.request('voice', { room: friend.room })
         await friend.request('watch', {
           command: 'play',
@@ -229,7 +284,10 @@ async function test() {
         assert(
           await callTools
             .locator('.gnFilm video')
-            .evaluate((el) => el.paused && el.currentTime < 3),
+            .evaluate(
+              (el, at) => el.paused && Math.abs(el.currentTime - at) < 0.1,
+              pausedTime,
+            ),
         )
         await callTools.getByRole('button', { name: 'Stop sharing' }).click()
         await friend.request('voice', {})
@@ -260,7 +318,10 @@ async function test() {
           fps: 6,
           kbps: 750,
         })
-        console.log('PASS remembered Android screen quality')
+        assert.equal(peer.prefs.callMedia.movieVolume, 23)
+        console.log(
+          'PASS Android call shortcut at 320 and 360, movie volume, mute restore and remembered screen quality',
+        )
         await click('Stop sharing screen')
         assert.equal(await page.evaluate(() => window.projecting), false)
         console.log(

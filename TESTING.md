@@ -2,6 +2,12 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.28 | Watch Together volume and quick access
+
+The web and hosting suites and all 95 unit and integration tests passed in the offline VM. Web-to-Android playback tests measured the received test tone at full volume, 25%, mute and unmute. Muting the movie on the sharing device left the remote audio playing. The first desktop run caught the mini player covering the new shortcut. After moving the player below the call controls, the desktop and mobile suites passed separately. Tests covered touch input, the mini player, remembered volume and the call bar at 320 and 360 pixels wide. Android UI tests used the bundled Android renderer and engine with phone-sized Edge. Physical phone audio was not tested.
+
+The Windows upgrade test verified the update signature, silent installation from 0.4.27 and restart. The Android certificate matched 0.4.27. AppImage and Debian package contents matched the Windows app.asar. The embedded APK assets and staged web client matched their builds.
+
 ## 0.4.27 | Watch Together streaming
 
 The final source run in the isolated Windows VM passed the web, desktop, mobile and hosting suites plus all 95 unit and integration tests. The WebM fixture switches from red to green at 12 seconds and contains a 440 Hz test tone. Only the sender selects it. Tests checked decoded pixels and audio on the receiving device, including web to desktop, web to the Android renderer and Android back to web with the sender muted locally. The web and Android test used a one-time direct call with approval on both sides. Desktop coverage included a paused seek, theater mode, the mini player, leaving and rejoining, and returning to screen sharing. Android UI testing used phone-sized Edge and the Android engine in the lab. Physical device codecs and cellular connectivity were not tested.

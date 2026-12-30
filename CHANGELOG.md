@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.28 | Watch Together volume and quick access
+
+- **Open Watch Together in one tap.** Look for the clapperboard beside the soundboard on desktop, Android and web. Use it to start sharing or reopen the player during a call.
+- **Turn down the movie and keep hearing your friends.** Set movie playback from 0 to 100% in the full player or mini player. Gnode remembers the level on this device. Tap the speaker to mute and restore the previous level during a call. Your adjustments leave voice chat and other viewers' audio unchanged.
+- **Keep the call controls within reach.** The mini player sits below the controls, and narrow screens put call status and tools on a separate row.
+
+Update your installed app or reload [Gnode Web](https://gnode.chat/app/). See the [Watch Together guide](https://github.com/sudoKG/Gnode/blob/v0.4.28/docs/network-tools.md) for connection requirements.
+
 ## 0.4.27 | Watch Together streaming
 
 - **Share one video.** Open Call tools, select Watch together and choose a video. Gnode streams the picture and sound through the existing encrypted call to people who accept the invitation.

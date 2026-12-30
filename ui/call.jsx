@@ -254,6 +254,8 @@ function ConnectedCall({
   ]
   const {
     levels: volume,
+    movieVolume,
+    setMovieVolume,
     setLevel,
     quality,
     setQuality,
@@ -1084,6 +1086,21 @@ function ConnectedCall({
         </div>
       )}
       <div className="line callbar">
+        <Privacy net={net} route={path} call />
+        <span className="callStatus">
+          {net?.status !== 'Connected'
+            ? 'Reconnecting call…'
+            : ready
+              ? prefs.ptt
+                ? 'Hold ' + (prefs.talkKey || 'right Ctrl')
+                : mobile
+                  ? call.name
+                  : 'Voice connected'
+              : 'Connecting'}
+          {rule.muted && (
+            <small> · {rule.listener ? 'Audience' : 'Server muted'}</small>
+          )}
+        </span>
         <CallTools
           key={key + ':' + room}
           {...{ pcs, tracks, ready, call, me, net, on, ask, mobile, move }}
@@ -1096,6 +1113,8 @@ function ConnectedCall({
             peers,
             level,
             setLevel,
+            movieVolume,
+            setMovieVolume,
             people,
             mode,
             changeMode,
@@ -1110,19 +1129,6 @@ function ConnectedCall({
             deaf,
           }}
         />
-        <Privacy net={net} route={path} call />
-        <span>
-          {net?.status !== 'Connected'
-            ? 'Reconnecting call…'
-            : ready
-              ? prefs.ptt
-                ? 'Hold ' + (prefs.talkKey || 'right Ctrl')
-                : mobile
-                  ? call.name
-                  : 'Voice connected'
-              : 'Connecting'}
-        </span>
-        <div className="grow" />
         <Icon
           icon={AudioLines}
           label="Soundboard and voice levels"

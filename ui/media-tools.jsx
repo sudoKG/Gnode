@@ -14,6 +14,7 @@ export function useMix({ me, prefs, mobile, api, saveMedia }) {
       } catch {}
     return {
       levels: media.volumes(stored?.levels),
+      movieVolume: media.movieVolume(stored?.movieVolume),
       quality: media.quality(
         {
           width: mobile || paired ? stored?.quality?.width : prefs.width,
@@ -63,7 +64,12 @@ export function useMix({ me, prefs, mobile, api, saveMedia }) {
   }
   const setLevel = (id) => (v) =>
     update({ levels: media.volumes({ ...latest.current.levels, [id]: v }) })
-  return { ...mix, setLevel, setQuality: (quality) => update({ quality }) }
+  return {
+    ...mix,
+    setLevel,
+    setMovieVolume: (movieVolume) => update({ movieVolume }),
+    setQuality: (quality) => update({ quality }),
+  }
 }
 
 export function QualityControls({ quality, setQuality, mobile }) {
