@@ -2,6 +2,12 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.27 | Watch Together streaming
+
+The final source run in the isolated Windows VM passed the web, desktop, mobile and hosting suites plus all 95 unit and integration tests. The WebM fixture switches from red to green at 12 seconds and contains a 440 Hz test tone. Only the sender selects it. Tests checked decoded pixels and audio on the receiving device, including web to desktop, web to the Android renderer and Android back to web with the sender muted locally. The web and Android test used a one-time direct call with approval on both sides. Desktop coverage included a paused seek, theater mode, the mini player, leaving and rejoining, and returning to screen sharing. Android UI testing used phone-sized Edge and the Android engine in the lab. Physical device codecs and cellular connectivity were not tested.
+
+The release VM verified the app update signature, silent installation from 0.4.26 and restart. Both Linux packages contained the same app.asar as Windows. The APK certificate matched 0.4.26. The packaged Android and website assets matched their build outputs.
+
 ## 0.4.26 • Activity inbox and Watch Together
 
 The release upgrade test installed 0.4.25 in the offline VM, clicked Update now, verified the publisher signature and installed 0.4.26 silently. The restarted Windows app matched the packaged payload. The AppImage and Debian packages contained the same app.asar as Windows. The Android APK passed signature verification with the same certificate as 0.4.25. Extracted Android and web bundles matched the release build.

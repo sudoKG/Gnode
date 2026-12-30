@@ -201,7 +201,8 @@ export function CallTools({
             for (const sender of pc.getSenders()) {
               if (
                 sender.track?.kind !== 'video' ||
-                sender.track === tracks.screen?.getVideoTracks()[0]
+                sender.track === tracks.screen?.getVideoTracks()[0] ||
+                sender.track === tracks.movie?.stream.getVideoTracks()[0]
               )
                 continue
               const params = sender.getParameters(),
@@ -252,16 +253,16 @@ export function CallTools({
   )
   const watch = useWatch({
     on,
-    ask,
     room,
     network: key,
     me,
-    peers: media.peers,
-    people: media.people,
-    enabled: ready && !m?.standby,
+    tracks,
+    media,
+    mutedByHost: (id) => policyFor(m, id, room).muted,
+    enabled: ready && !m?.standby && net?.status === 'Connected',
   })
-  const mini = !!watch.file && !open
-  const theater = watch.theater && open && panel === 'watch' && !!watch.file
+  const mini = watch.active && !open
+  const theater = watch.theater && open && panel === 'watch' && watch.active
   const sections = [
     ['mic', 'Microphone', Mic],
     ['camera', 'Camera', Video],
@@ -281,12 +282,12 @@ export function CallTools({
         title="Call tools"
         className="gnToolTrigger"
         onClick={() => {
-          if (watch.invited || watch.file) expand()
+          if (watch.invited || watch.active) expand()
           else show(true)
         }}
       >
         <Activity />
-        {(watch.invited || watch.file) && <i />}
+        {(watch.invited || watch.active) && <i />}
       </button>
       {rule.muted && (
         <small>{rule.listener ? 'Audience' : 'Server muted'}</small>
@@ -297,7 +298,13 @@ export function CallTools({
           <aside className="gnRinging gnWatchInvite" role="status">
             <strong>{watch.inviter} invited you to watch</strong>
             <div>
-              <button className="primary" onClick={expand}>
+              <button
+                className="primary"
+                onClick={() => {
+                  watch.join()
+                  expand()
+                }}
+              >
                 Watch together
               </button>
               <button onClick={watch.dismiss}>Dismiss</button>

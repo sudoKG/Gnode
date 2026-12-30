@@ -38,7 +38,12 @@ function observeRTC() {
     }
   }
 }
-module.exports = async function phoneHost(browser, link, endpoint) {
+module.exports = async function phoneHost(
+  browser,
+  link,
+  endpoint,
+  volunteer = true,
+) {
   // Keep WebRTC endpoints in separate browser processes as on actual devices.
   const phoneBrowser = await require('playwright').chromium.launch({
     ...(process.env.GNODE_BROWSER
@@ -105,6 +110,7 @@ module.exports = async function phoneHost(browser, link, endpoint) {
     await page.locator('.status.online').waitFor()
     assert.equal(c.status, 'Connected')
     assert(!peer.web.enabled())
+    if (!volunteer) return { page, close, c, steps }
     await peer.run({
       op: 'settings',
       settings: { webMembers: true, discovery: true, checkUpdates: false },

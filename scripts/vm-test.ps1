@@ -68,7 +68,7 @@ function New-GnodeDisc {
     # Only the release, test fixtures and required dependency directories go on the ISO.
     $deps=@((Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable).packages.GetEnumerator()|Where-Object {$_.Key -match '^node_modules/(@[^/]+/)?[^/]+$' -and !$_.Value.dev -and (Test-Path -LiteralPath $_.Key)}|ForEach-Object {$_.Key})
     $files=@('core','desktop','test/hosting-ui.cjs','package.json','test/web-ui.cjs','test/web-phone.cjs','web/standbys.cjs','test/vm-update.cjs','test/ui.cjs','test/gif-fixture.cjs','test/poll-ui.cjs','test/role-editor.cjs','test/mobile-ui.cjs','android/peer.cjs','android/store.cjs','dist','.cache/mobile/assets','node_modules/sharp','node_modules/@img/colour','node_modules/@img/sharp-win32-x64','node_modules/detect-libc','node_modules/semver','node_modules/playwright','node_modules/playwright-core','node_modules/axe-core')
-    if($Suite -in @('all','desktop','mobile','web')){ $files+='test/watch-fixture.webm' }
+    if($Suite -in @('all','desktop','mobile','web')){ $files+=@('test/watch-fixture.webm','test/watch-stream.cjs') }
     if($Suite -in @('all','web','unit')){
         $files+=@('host/manager.cjs','host/manager.html','host/manager.js','host/manager.css')
     }

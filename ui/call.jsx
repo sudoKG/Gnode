@@ -332,6 +332,7 @@ function ConnectedCall({
         user,
         cam: p.cam,
         screen: p.screen,
+        watching: p.watching,
         state: p.state,
         connected: p.connectionState === 'connected',
         route: p.route,
@@ -339,32 +340,48 @@ function ConnectedCall({
     )
   }
   function state() {
-    return { camera: !!tracks.camera, screen: !!tracks.screen }
+    const movie = tracks.movie
+    return {
+      camera: !!tracks.camera,
+      screen: !!tracks.screen,
+      watchVersion: 1,
+      movie: movie ? { id: movie.id, playing: movie.playing } : null,
+    }
   }
-  function streams() {
+  // The call already has a second video/audio pair for presentation media.
+  // Never attach a film to a peer until they accept this particular invitation.
+  function presentation(p) {
+    return (
+      tracks.screen ||
+      (tracks.movie && p.watching === tracks.movie.id
+        ? tracks.movie.stream
+        : null)
+    )
+  }
+  function streams(p) {
     return [
       tracks.gated
         ? null
         : (tracks.filtered || tracks.mic)?.getAudioTracks()[0],
       tracks.camera?.getVideoTracks()[0],
-      tracks.screen?.getVideoTracks()[0],
-      tracks.screen?.getAudioTracks()[0],
+      presentation(p)?.getVideoTracks()[0],
+      presentation(p)?.getAudioTracks()[0],
     ]
   }
   function cap(p) {
     const sender = p.getTransceivers()[2]?.sender,
-      track = tracks.screen?.getVideoTracks()[0]
+      track = presentation(p)?.getVideoTracks()[0]
     if (!sender || !track || p.connectionState !== 'connected') return
     sender.limiting = (sender.limiting || Promise.resolve())
       .then(() =>
         media.limitScreen(
           sender,
-          tracks.screen?.getVideoTracks()[0],
+          presentation(p)?.getVideoTracks()[0],
           qualityRef.current,
         ),
       )
       .catch(() => {
-        if (!sender.warned && alive.current && tracks.screen) {
+        if (!sender.warned && alive.current && presentation(p)) {
           sender.warned = true
           notice('This device could not apply the screen share limit.')
         }
@@ -391,19 +408,40 @@ function ConnectedCall({
       disposed = true
     }
   }, [quality, local.screen])
+  function replace(p, presentationOnly = false) {
+    const next = streams(p)
+    p.getTransceivers().forEach((t, i) => {
+      if (presentationOnly && i < 2) return
+      t.sender
+        .replaceTrack(next[i] || null)
+        .then(() => {
+          if (i === 2) cap(p)
+        })
+        .catch(() => notice('Could not switch media track'))
+    })
+  }
   function update() {
     setLocal({ ...tracks })
     for (const [u, p] of pcs) {
-      p.getTransceivers().forEach((t, i) =>
-        t.sender
-          .replaceTrack(streams()[i] || null)
-          .then(() => {
-            if (i === 2) cap(p)
-          })
-          .catch(() => notice('Could not switch media track')),
-      )
+      replace(p)
       signal(u, { state: state() }).catch(() => {})
     }
+  }
+  function setMovie(movie) {
+    if (!alive.current || (movie && (tracks.screen || recovery.current.needed)))
+      return false
+    const changed = tracks.movie?.id !== movie?.id
+    tracks.movie = movie
+    if (changed) setLocal({ ...tracks })
+    for (const [u, p] of pcs) {
+      if (changed) {
+        p.watching = null
+        replace(p, true)
+      }
+      signal(u, { state: state() }).catch(() => {})
+    }
+    if (changed) refresh()
+    return true
   }
   function remove(u) {
     const p = pcs.get(u)
@@ -473,7 +511,7 @@ function ConnectedCall({
     if (me < u)
       ['audio', 'video', 'video', 'audio'].forEach((kind, i) => {
         const tx = p.addTransceiver(kind, { direction: 'sendrecv' })
-        if (streams()[i]) tx.sender.replaceTrack(streams()[i])
+        if (streams(p)[i]) tx.sender.replaceTrack(streams(p)[i])
       })
     p.ontrack = (e) => {
       const pos = p.getTransceivers().indexOf(e.transceiver)
@@ -666,6 +704,20 @@ function ConnectedCall({
                 play(from, v.board)
               return
             }
+            if (v?.watch) {
+              const peer = pcs.get(from)
+              if (
+                !peer ||
+                !tracks.movie ||
+                people[from].voice !== room ||
+                v.watch.id !== tracks.movie.id
+              )
+                return
+              peer.watching = v.watch.join === true ? tracks.movie.id : null
+              replace(peer, true)
+              refresh()
+              return
+            }
             const p = make(from)
             if (v.state) {
               p.state = v.state
@@ -687,7 +739,7 @@ function ConnectedCall({
                 await Promise.all(
                   p.getTransceivers().map((t, i) => {
                     t.direction = 'sendrecv'
-                    return t.sender.replaceTrack(streams()[i] || null)
+                    return t.sender.replaceTrack(streams(p)[i] || null)
                   }),
                 )
                 await p.setLocalDescription(await p.createAnswer())
@@ -897,7 +949,7 @@ function ConnectedCall({
     projection.current = capture
     try {
       const stream = await capture.ready
-      if (!alive.current || projection.current !== capture)
+      if (!alive.current || tracks.movie || projection.current !== capture)
         return capture.close()
       tracks.screen = stream
       stream.getVideoTracks()[0].onended = () => off('screen')
@@ -919,7 +971,8 @@ function ConnectedCall({
       },
       audio,
     })
-    if (!alive.current || recovery.current.needed) return stop(stream)
+    if (!alive.current || tracks.movie || recovery.current.needed)
+      return stop(stream)
     tracks.screen = stream
     tracks.screen.getVideoTracks()[0].onended = () => off('screen')
     update()
@@ -1050,6 +1103,11 @@ function ConnectedCall({
             toggleFilter,
             busy: opening || working,
             camera: local.camera,
+            remotes,
+            signal,
+            setMovie,
+            output: prefs.output,
+            deaf,
           }}
         />
         <Privacy net={net} route={path} call />
@@ -1096,14 +1154,14 @@ function ConnectedCall({
           <Icon
             label={local.screen ? 'Stop sharing screen' : 'Share screen'}
             active={!!local.screen}
-            disabled={!ready || opening}
+            disabled={!ready || opening || !!local.movie}
             icon={local.screen ? ScreenShareOff : ScreenShare}
             onClick={() => (local.screen ? off('screen') : shareMobile())}
           />
         ) : (
           (!window.gnode?.web || navigator.mediaDevices?.getDisplayMedia) && (
             <Icon
-              disabled={net?.status !== 'Connected'}
+              disabled={net?.status !== 'Connected' || !!local.movie}
               label={local.screen ? 'Stop sharing screen' : 'Share screen'}
               icon={local.screen ? ScreenShareOff : ScreenShare}
               active={!!local.screen}

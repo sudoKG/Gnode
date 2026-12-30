@@ -219,39 +219,21 @@ async function test() {
         )
         await callTools.getByRole('button', { name: 'Pause all' }).click()
         assert.deepEqual(errors, [])
-        const commands = []
-        friend.on('activity', (data) => {
-          if (data.type === 'watch') commands.push(data.command)
-        })
         await friend.request('voice', { room: friend.room })
-        for (let i = 0; i < 100 && !commands.includes('start'); i++)
-          await page.waitForTimeout(50)
-        assert(
-          commands.includes('start'),
-          'Joining friend should receive the watch invitation',
-        )
         await friend.request('watch', {
           command: 'play',
           time: 3,
           room: friend.room,
         })
-        await page.waitForFunction(
-          () => {
-            const el = document.querySelector('.gnFilm video')
-            return el && !el.paused && el.currentTime >= 3
-          },
-          null,
-          { timeout: 8000 },
+        await page.waitForTimeout(500)
+        assert(
+          await callTools
+            .locator('.gnFilm video')
+            .evaluate((el) => el.paused && el.currentTime < 3),
         )
-        await callTools.getByRole('button', { name: 'Pause all' }).click()
-        for (let i = 0; i < 100 && !commands.includes('pause'); i++)
-          await page.waitForTimeout(50)
-        assert(commands.includes('pause'), 'Remote friend should receive pause')
-        await callTools.getByRole('button', { name: 'Stop watching' }).click()
+        await callTools.getByRole('button', { name: 'Stop sharing' }).click()
         await friend.request('voice', {})
-        console.log(
-          'PASS mobile preview before friend joins, invite on entry and two-way playback controls',
-        )
+        console.log('PASS mobile host ignores legacy remote playback commands')
         await callTools
           .getByRole('button', { name: 'Screen share', exact: true })
           .click()

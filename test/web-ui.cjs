@@ -661,36 +661,21 @@ async function run() {
         )
         await click(web.locator('.ctSheet'), 'Close')
         console.log('PASS local voice isolation over web call')
-        await click(web, 'Call tools')
-        await click(web.locator('.gnCallWindow'), 'Watch together')
-        await web
-          .getByLabel('Choose local video')
-          .setInputFiles('test/watch-fixture.webm')
-        await click(host.locator('.gnWatchInvite'), 'Watch together')
-        await host
-          .getByLabel('Choose local video')
-          .setInputFiles('test/watch-fixture.webm')
-        await web
-          .locator('.gnFileInfo')
-          .getByText(/Watching with/)
-          .waitFor()
-        await click(web.locator('.gnCallWindow'), 'Play together')
-        await host.waitForFunction(
-          () => document.querySelector('.gnFilm video')?.currentTime > 0.25,
-          null,
-          { timeout: 9000 },
-        )
-        await click(host.locator('.gnCallWindow'), 'Pause all')
-        await web.waitForFunction(
-          () => document.querySelector('.gnFilm video')?.paused,
-          null,
-          { timeout: 9000 },
-        )
+        const stream = require('./watch-stream.cjs')
+        const sourcePanel = await stream.share(web)
+        const viewerPanel = await stream.join(host)
+        await click(sourcePanel, 'Pause all')
+        await viewerPanel.getByText('Paused', { exact: true }).waitFor()
         for (const target of [host, web]) {
-          await click(target.locator('.gnCallWindow'), 'Stop watching')
+          await click(
+            target.locator('.gnCallWindow'),
+            target === web ? 'Stop sharing' : 'Stop watching',
+          )
           await click(target.locator('.gnCallWindow'), 'Close')
         }
-        console.log('PASS synchronized local video over web to desktop DM call')
+        console.log(
+          'PASS web to desktop live video and audio with only one file',
+        )
         await click(web, 'Disconnect')
         await click(host, 'Disconnect')
         assert.equal(
@@ -703,6 +688,85 @@ async function run() {
         console.log(
           'PASS one-call web to desktop audio with both approvals and no persistent direct access',
         )
+        const phoneLink = await host.evaluate(async () =>
+          gnode.call('request', {
+            key: (await gnode.call('state')).networks[0].key,
+            op: 'invite',
+            args: {},
+          }),
+        )
+        const phone = await require('./web-phone.cjs')(
+          browser,
+          phoneLink,
+          'http://127.0.0.1:' + server.address().port + '/app/connect.php',
+          false,
+        )
+        try {
+          const android = phone.page
+          android.setDefaultTimeout(15000)
+          await phone.c.request('friend', { action: 'add', user: me })
+          await web.evaluate(
+            async (user) =>
+              gnode.call('request', {
+                key: (await gnode.call('state')).networks[0].key,
+                op: 'friend',
+                args: { action: 'accept', user },
+              }),
+            phone.c.me,
+          )
+          await click(android, 'Direct messages')
+          for (const [target, who] of [
+            [web, 'Mobile'],
+            [android, 'Nova'],
+          ]) {
+            await click(target, 'New conversation')
+            await target
+              .locator('.dmChoices .dmItem')
+              .filter({ hasText: who })
+              .click()
+            await click(target, 'Open conversation')
+          }
+          await click(android, 'Stay connected')
+          await android.getByLabel(/I trust Nova for this call only/).check()
+          await click(web, 'Start or join call')
+          await click(privacy, 'Allow direct access for this call')
+          await click(android, 'Start one-time direct call')
+          await android
+            .getByRole('button', { name: 'Disconnect', exact: true })
+            .waitFor()
+          const sender = await stream.share(web)
+          const receiver = await stream.join(android)
+          await click(sender, 'Pause all')
+          await receiver.getByText('Paused', { exact: true }).waitFor()
+          await sender.getByLabel('Seek together').fill('16')
+          await stream.frame(android, true)
+          await click(sender, 'Stop sharing')
+          await receiver
+            .getByRole('button', { name: 'Share a video' })
+            .waitFor()
+          await click(receiver, 'Close')
+          await click(sender, 'Close')
+          const phoneSender = await stream.share(android)
+          await click(phoneSender, 'Mute movie')
+          const webViewer = await stream.join(web)
+          await click(webViewer, 'Stop watching')
+          await phoneSender
+            .getByText('Waiting for viewers', { exact: true })
+            .waitFor()
+          await click(phoneSender, 'Stop sharing')
+          await click(phoneSender, 'Close')
+          await click(webViewer, 'Close')
+          console.log(
+            'PASS Android renderer to web: host local mute preserves outgoing video audio',
+          )
+          await click(android, 'Disconnect')
+          await click(web, 'Disconnect')
+          console.log(
+            'PASS web to Android renderer: remote video pixels, audio tone, pause, seek and host stop',
+          )
+        } finally {
+          await phone.close()
+        }
         await web.locator('button.network[title="Local Web Test"]').click()
         console.log('PASS standalone Web explains direct DM requirements')
         await click(web, 'Settings')

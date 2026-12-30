@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.27 | Watch Together streaming
+
+- **Share one video.** Open Call tools, select Watch together and choose a video. Gnode streams the picture and sound through the existing encrypted call to people who accept the invitation.
+- **Join from another device.** Tap Watch together to see the current scene without selecting a second file. The person sharing controls playback. Viewers can mute locally, switch to the mini player, leave and rejoin.
+- **Update both sides.** Earlier versions only synchronized playback commands. Update your apps and reload [Gnode Web](https://gnode.chat/app/). A working media connection is required. Network calls need the primary host online. Stop sharing your screen before sharing a video. [See the guide](https://github.com/sudoKG/Gnode/blob/v0.4.27/docs/network-tools.md).
+
 ## 0.4.26 | Call tools, Watch Together and public Network pages
 
 - **Find call controls faster.** Switch between dedicated microphone, camera, screen sharing, participant volume, connection and playback pages. Check latency, packet loss and traffic by participant.

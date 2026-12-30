@@ -975,34 +975,14 @@ async function test() {
   await a.waitForFunction(
     () => document.querySelector('.gnFilm video')?.currentTime > 1,
   )
-  await click(b, 'Watch together')
-  const viewerPanel = b.locator('.gnCallWindow')
-  await viewerPanel
-    .getByLabel('Choose local video')
-    .setInputFiles('test/watch-fixture.webm')
-  await b.waitForFunction(
-    () => {
-      const el = document.querySelector('.gnFilm video')
-      return el && !el.paused && el.currentTime > 1
-    },
-    {},
-    { timeout: 9000 },
-  )
-  const positions = await Promise.all(
-    [mediaPanel, viewerPanel].map((panel) =>
-      panel.locator('.gnFilm video').evaluate((el) => el.currentTime),
-    ),
-  )
-  assert(
-    Math.abs(positions[0] - positions[1]) < 1,
-    'late join should follow existing playback',
-  )
-  await click(viewerPanel, 'Pause all')
-  await a.waitForFunction(() => document.querySelector('.gnFilm video')?.paused)
-  await viewerPanel.getByLabel('Seek together').press('Home')
-  await a.waitForFunction(
-    () => document.querySelector('.gnFilm video')?.currentTime < 0.2,
-  )
+  const watchStream = require('./watch-stream.cjs')
+  const viewerPanel = await watchStream.join(b)
+  await click(mediaPanel, 'Pause all')
+  await viewerPanel.getByText('Paused', { exact: true }).waitFor()
+  await mediaPanel.getByLabel('Seek together').fill('15')
+  await watchStream.frame(b, true)
+  await click(viewerPanel, 'Mute movie')
+  assert(await viewerPanel.locator('video').evaluate((el) => el.muted))
   await click(viewerPanel, 'Theater mode')
   await viewerPanel.locator('.gnFilm video').waitFor()
   assert.equal(await viewerPanel.locator('nav').isVisible(), false)
@@ -1014,10 +994,16 @@ async function test() {
     () => document.querySelector('.gnMini video')?.currentTime > 0.45,
   )
   await click(b, 'Expand player')
-  await click(viewerPanel, 'Pause all')
+  await viewerPanel.getByText('Live', { exact: true }).waitFor()
   await click(viewerPanel, 'Stop watching')
+  await viewerPanel.getByRole('button', { name: 'Join stream' }).waitFor()
+  assert.equal(await viewerPanel.getByLabel('Choose local video').count(), 0)
+  await mediaPanel.getByText('Waiting for viewers', { exact: true }).waitFor()
+  await click(viewerPanel, 'Join stream')
+  await watchStream.frame(b, true)
+  await click(mediaPanel, 'Stop sharing')
+  await viewerPanel.getByRole('button', { name: 'Share a video' }).waitFor()
   await click(viewerPanel, 'Close')
-  await click(mediaPanel, 'Stop watching')
   console.log(
     'PASS watch invitation, late join, play, pause, seek and minimized playback on two devices',
   )

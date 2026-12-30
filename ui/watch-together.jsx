@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   FileVideo,
-  FileLock2,
   Maximize2,
   Expand,
   Shrink,
   Pause,
   Play,
-  RefreshCw,
   Volume2,
   VolumeX,
   X,
@@ -22,269 +20,417 @@ const stamp = (n) =>
     .map((v, i) => (i ? String(v).padStart(2, '0') : v))
     .join(':')
 
-// Keep the element mounted across tabs and minimization. Only explicit controls
-// send commands. Native media events also fire for remote changes.
+// Draw just the decoded video. Keep sending a still while paused so that
+// someone joining mid-pause also receives a frame. The local volume control
+// sits after the audio split, leaving the outgoing mix untouched.
+function capture(el) {
+  const canvas = document.createElement('canvas')
+  const scale = Math.min(1, 1280 / Math.max(el.videoWidth, el.videoHeight))
+  canvas.width = Math.max(2, 2 * Math.round((el.videoWidth * scale) / 2))
+  canvas.height = Math.max(2, 2 * Math.round((el.videoHeight * scale) / 2))
+  const ctx = canvas.getContext('2d', { alpha: false })
+  if (!ctx) throw Error('Video canvas unavailable')
+  const stream = canvas.captureStream(30)
+  let timer, audio
+  function close() {
+    clearTimeout(timer)
+    stream.getTracks().forEach((t) => t.stop())
+    audio?.close().catch(() => {})
+  }
+  try {
+    audio = new AudioContext()
+    const source = audio.createMediaElementSource(el)
+    const output = audio.createMediaStreamDestination()
+    const gain = audio.createGain()
+    source.connect(output)
+    source.connect(gain).connect(audio.destination)
+    stream.addTrack(output.stream.getAudioTracks()[0])
+    function draw() {
+      if (el.readyState >= 2)
+        ctx.drawImage(el, 0, 0, canvas.width, canvas.height)
+      timer = setTimeout(draw, el.paused ? 250 : 1000 / 30)
+    }
+    draw()
+    return { stream, audio, gain, close }
+  } catch (e) {
+    close()
+    throw e
+  }
+}
+
 export function useWatch({
   on,
-  ask,
   room,
   network,
   me,
-  peers,
-  people,
+  tracks,
+  media,
+  mutedByHost,
   enabled,
 }) {
+  const { peers, people, remotes, signal, setMovie, deaf, level, output } =
+    media
   const [file, load] = useState(null),
-    [invite, offer] = useState(null),
+    [accepted, accept] = useState(null),
+    [dismissed, dismiss] = useState(null),
+    [legacy, legacyFrom] = useState(null),
     [error, fail] = useState(''),
+    [blocked, block] = useState(false),
+    [delayed, delay] = useState(false),
     [playing, play] = useState(false),
     [duration, setDuration] = useState(0),
     [at, position] = useState(0),
     [theater, enlarge] = useState(false),
     [quiet, mute] = useState(false),
-    [source, setSource] = useState(''),
     video = useRef(),
     picker = useRef(),
-    active = useRef(null),
-    members = useRef(new Set()),
-    playId = useRef(0)
-  const valid = enabled && peers.includes(invite)
+    source = useRef()
+  // Resolve competing offers consistently, including simultaneous file picks.
+  const remote = remotes
+    .filter(
+      (p) =>
+        peers.includes(p.user) &&
+        !p.state.screen &&
+        typeof p.state.movie?.id === 'string' &&
+        /^[a-f0-9]{32}$/.test(p.state.movie.id),
+    )
+    .sort((a, b) => (a.user < b.user ? -1 : 1))[0]
+  const host = remote?.user,
+    id = remote?.state.movie.id
+  const offer = host && host + ':' + id
+  const joined = enabled && !!offer && accepted === offer
+  const inviter = people[host]?.name || 'A participant'
+  const viewers = remotes.filter(
+    (p) => p.watching && p.watching === file?.id,
+  ).length
+  const active = !!file || joined
+  const volume =
+    quiet || deaf || (joined && mutedByHost(host))
+      ? 0
+      : joined
+        ? level(host)
+        : 1
+
   function reset() {
-    ++playId.current
     enlarge(false)
-    active.current = null
-    video.current?.pause()
     setDuration(0)
     position(0)
     play(false)
-    setSource('')
+    block(false)
     fail('')
-    offer(null)
-  }
-  function send(command, time = video.current?.currentTime || 0) {
-    const current = active.current
-    // Local preview is usable while waiting for someone to join the call.
-    if (!current || !peers.length) return
-    ask('watch', { command, room, time }).catch((e) => {
-      if (active.current === current)
-        fail(
-          e.message || 'Playback could not sync. Check your call connection.',
-        )
-    })
+    mute(false)
   }
   function leave() {
-    send('stop')
+    if (file) {
+      video.current?.pause()
+      setMovie(null)
+      load(null)
+    }
+    if (joined) dismiss(offer)
+    accept(null)
     reset()
-    load(null)
   }
-  function apply(command, time, local = false) {
-    const el = video.current
-    if (!el || !active.current || !Number.isFinite(time) || time < 0) return
-    const id = ++playId.current
-    fail('')
-    if (time > el.duration + 0.5) {
-      fail(
-        'The playback position is outside this video. Check that everyone chose the same cut.',
-      )
-      return
-    }
-    if (command !== 'play' || Math.abs(el.currentTime - time) > 0.18)
-      el.currentTime = Math.min(time, el.duration)
-    if (command === 'play') {
-      el.play()
-        .then(() => {
-          if (local && id === playId.current) send('play')
-        })
-        .catch(() => {
-          if (id === playId.current)
-            fail(
-              'Playback blocked. Press Play together or choose a supported video.',
-            )
-        })
-    } else {
-      if (command === 'pause') el.pause()
-      if (local) send(command, time)
-    }
+  function join() {
+    if (!enabled || !offer || file) return
+    reset()
+    accept(offer)
   }
-  const receive = useRef()
-  receive.current = ({ key, data: d }) => {
+  // Older builds only send playback commands. Never apply them to a file.
+  useEffect(
+    () =>
+      on('activity', ({ key, data: d }) => {
+        if (
+          key !== network ||
+          d?.room !== room ||
+          d.type !== 'watch' ||
+          d.from === me
+        )
+          return
+        if (d.command === 'start') legacyFrom(d.from)
+        if (d.command === 'stop') legacyFrom((v) => (v === d.from ? null : v))
+      }),
+    [on, network, room, me],
+  )
+  useEffect(() => {
     if (
       !enabled ||
-      key !== network ||
-      d?.room !== room ||
-      d.type !== 'watch' ||
-      d.from === me ||
-      !peers.includes(d.from)
+      (file && (tracks.screen || (host && host < me))) ||
+      (accepted && !joined)
     )
-      return
-    if (d.command === 'stop') {
-      members.current.delete(d.from)
-      offer((v) => (v === d.from ? null : v))
-      if (!members.current.size) setSource('')
-      return
-    }
-    const el = video.current
-    members.current.add(d.from)
-    if (!active.current || !el) {
-      if (d.command === 'start') offer(d.from)
-      return
-    }
-    if (d.command === 'start') {
-      // A new participant announces readiness after metadata is available.
-      // Choose one responder by member ID across existing viewers.
-      if ([...members.current].every((id) => id === d.from || me < id))
-        send(el.paused ? 'pause' : 'play')
-    } else if (['seek', 'play', 'pause'].includes(d.command)) {
-      apply(d.command, d.time)
-    }
-    setSource(d.from)
-  }
-  useEffect(() => on('activity', (payload) => receive.current(payload)), [on])
+      leave()
+    if (!peers.includes(legacy)) legacyFrom(null)
+  }, [enabled, offer, accepted, file, tracks.screen, peers.join(), legacy])
   useEffect(
     () => () => {
-      if (file) URL.revokeObjectURL(file.url)
+      if (file) {
+        source.current?.close()
+        source.current = null
+        URL.revokeObjectURL(file.url)
+      }
     },
     [file],
   )
-  const peerKey = peers.join(',')
-  const previous = useRef(peers)
+
   useEffect(() => {
-    for (const id of members.current)
-      if (!peers.includes(id)) members.current.delete(id)
-    if (!peers.includes(invite)) offer(null)
-    if (!members.current.has(source)) setSource([...members.current][0] || '')
-    if (
-      enabled &&
-      active.current &&
-      peers.some((id) => !previous.current.includes(id))
-    )
-      send('start')
-    previous.current = peers
-    if (!enabled) {
-      reset()
-      load(null)
-      members.current.clear()
+    // An invitation can arrive over signaling before the media route is usable.
+    if (!joined || !remote.connected) return
+    let live = true
+    signal(host, { watch: { id, join: true } }).catch(() => {
+      if (!live) return
+      leave()
+      fail(
+        'Could not join the stream. Check your call connection and try again.',
+      )
+    })
+    return () => {
+      live = false
+      signal(host, { watch: { id, join: false } }).catch(() => {})
     }
-  }, [enabled, peerKey])
+  }, [joined, offer, remote?.connected])
+  useEffect(() => {
+    delay(false)
+    if (!joined || blocked || (remote.connected && playing)) return
+    const timer = setTimeout(() => delay(true), 10000)
+    return () => clearTimeout(timer)
+  }, [joined, remote?.connected, playing, blocked])
+  function startViewer(el) {
+    el.play()
+      .then(() => {
+        if (video.current === el) block(false)
+      })
+      .catch(() => {
+        if (video.current === el && el.srcObject) block(true)
+      })
+  }
+  useEffect(() => {
+    if (!joined) return
+    const el = video.current
+    play(false)
+    el.srcObject = remote.screen
+    startViewer(el)
+    return () => {
+      el.srcObject = null
+    }
+  }, [joined, remote?.screen])
+  useEffect(() => {
+    if (joined) {
+      video.current.muted = !volume
+      video.current.volume = volume
+    } else if (source.current) source.current.gain.gain.value = volume
+  }, [volume, joined, duration])
+  useEffect(() => {
+    const target = joined ? video.current : source.current?.audio
+    if (target?.setSinkId) target.setSinkId(output || '').catch(() => {})
+  }, [output, joined, duration])
+
   function ready(e) {
     const el = e.currentTarget
-    if (
-      !Number.isFinite(el.duration) ||
-      el.duration <= 0 ||
-      el.duration > 604800
-    ) {
+    if (source.current || !file) return
+    if (!el.videoWidth || !Number.isFinite(el.duration) || el.duration <= 0) {
+      leave()
       fail('Choose a playable video with a fixed duration.')
-      load(null)
       return
     }
-    active.current = file
-    setDuration(el.duration)
-    send('start')
-  }
-  const pick = (
-    <input
-      type="file"
-      accept="video/*"
-      ref={picker}
-      hidden
-      aria-label="Choose local video"
-      onChange={(e) => {
-        const f = e.target.files[0]
-        e.target.value = ''
-        if (!f) return
-        if (active.current) send('stop')
-        reset()
-        load({ url: URL.createObjectURL(f), name: f.name })
-      }}
-    />
-  )
-  function player(mini, expand) {
-    const toggle = () =>
-      apply(
-        playing ? 'pause' : 'play',
-        !playing && video.current.ended ? 0 : video.current.currentTime,
-        true,
+    try {
+      source.current = capture(el)
+      if (
+        !setMovie({
+          id: file.id,
+          stream: source.current.stream,
+          playing: false,
+        })
+      ) {
+        leave()
+        fail('Stop sharing your screen before starting a video.')
+        return
+      }
+      setDuration(el.duration)
+    } catch {
+      leave()
+      fail(
+        'Video sharing is unavailable on this device. Try sharing from an updated desktop or browser.',
       )
+    }
+  }
+  function playback(value) {
+    if (!file || tracks.movie?.id !== file.id || tracks.movie.playing === value)
+      return
+    play(value)
+    setMovie({ ...tracks.movie, playing: value })
+  }
+  async function toggle() {
+    const el = video.current
+    if (!el.paused) return el.pause()
+    fail('')
+    try {
+      await Promise.all([source.current.audio.resume(), el.play()])
+    } catch {
+      if (video.current === el)
+        fail('Playback blocked. Press Play together to retry.')
+    }
+  }
+  function player(mini, expand) {
     return (
       <div className="gnWatch">
-        {pick}
-        {!file ? (
+        {!active ? (
           <div className="gnChoose">
             <FileVideo />
-            <strong>
-              {valid
-                ? (people[invite]?.name || 'A participant') +
-                  ' invited you to watch'
-                : 'Pick the same video on each device'}
-            </strong>
-            <p>
-              Everyone who joins can play, pause and seek. Only playback
-              commands are shared. Your file stays on this device.
-            </p>
-            <button className="primary" onClick={() => picker.current.click()}>
-              <FileLock2 /> Choose video
-            </button>
-            <small>
-              {peers.length
-                ? 'Others will see an invitation in the call.'
-                : 'You can set up a video before others join.'}
-            </small>
+            {offer ? (
+              <>
+                <strong>{inviter} invited you to watch</strong>
+                <p>
+                  Join the live video and audio in this call. {inviter} controls
+                  playback.
+                </p>
+                <button className="primary" disabled={!enabled} onClick={join}>
+                  <Play /> Join stream
+                </button>
+              </>
+            ) : legacy && peers.includes(legacy) ? (
+              <>
+                <strong>Update needed</strong>
+                <p>
+                  {people[legacy]?.name || 'A participant'} is using an older
+                  version of Watch Together. Ask them to update Gnode and share
+                  again.
+                </p>
+                <button onClick={() => legacyFrom(null)}>Dismiss</button>
+              </>
+            ) : (
+              <>
+                <strong>Share one video with the call</strong>
+                <p>
+                  Everyone who joins will see and hear your video. You control
+                  playback. Your screen and other apps stay private.
+                </p>
+                <input
+                  type="file"
+                  accept="video/*"
+                  ref={picker}
+                  hidden
+                  aria-label="Choose local video"
+                  onChange={(e) => {
+                    const f = e.target.files[0]
+                    e.target.value = ''
+                    if (
+                      !f ||
+                      !enabled ||
+                      tracks.screen ||
+                      offer ||
+                      !picker.current
+                    )
+                      return
+                    reset()
+                    load({
+                      url: URL.createObjectURL(f),
+                      name: f.name,
+                      id: Array.from(
+                        crypto.getRandomValues(new Uint8Array(16)),
+                        (n) => n.toString(16).padStart(2, '0'),
+                      ).join(''),
+                    })
+                  }}
+                />
+                <button
+                  className="primary"
+                  disabled={!enabled || !!tracks.screen}
+                  onClick={() => picker.current.click()}
+                >
+                  <FileVideo /> Share a video
+                </button>
+                <small>
+                  {tracks.screen
+                    ? 'Stop screen sharing to share a video.'
+                    : peers.length
+                      ? 'Viewers need an updated version of Gnode.'
+                      : 'You can set up a video before others join.'}
+                </small>
+              </>
+            )}
           </div>
         ) : (
           <>
             <div className="gnFilm">
-              <video
-                key={file.url}
-                src={file.url}
-                ref={video}
-                playsInline
-                preload="auto"
-                muted={quiet}
-                onLoadedMetadata={ready}
-                onTimeUpdate={(e) => position(e.currentTarget.currentTime)}
-                onPlaying={() => play(true)}
-                onPause={() => play(false)}
-                onEnded={() => play(false)}
-                onError={() => {
-                  send('stop')
-                  reset()
-                  load(null)
-                  fail(
-                    'This video could not be opened. Try a WebM or MP4 supported by your device.',
-                  )
-                }}
-              />
+              {file ? (
+                <video
+                  key={file.url}
+                  src={file.url}
+                  ref={video}
+                  playsInline
+                  preload="auto"
+                  onLoadedData={ready}
+                  onTimeUpdate={(e) => position(e.currentTarget.currentTime)}
+                  onPlaying={() => playback(true)}
+                  onPause={() => playback(false)}
+                  onEnded={() => playback(false)}
+                  onError={() => {
+                    leave()
+                    fail(
+                      'This video could not be opened. Try a WebM or MP4 supported by your device.',
+                    )
+                  }}
+                />
+              ) : (
+                <video
+                  key={offer}
+                  ref={video}
+                  playsInline
+                  autoPlay
+                  onPlaying={() => {
+                    block(false)
+                    play(true)
+                  }}
+                  onPause={() => block(true)}
+                />
+              )}
             </div>
-            <div className="gnScrub">
-              <span>{stamp(at)}</span>
-              <input
-                type="range"
-                aria-label="Seek together"
-                disabled={!duration}
-                min={0}
-                max={duration}
-                step=".1"
-                value={at}
-                onChange={(e) => {
-                  const value = +e.target.value
-                  position(value)
-                  video.current.currentTime = value
-                }}
-                onPointerUp={() => send('seek')}
-                onKeyUp={() => send('seek')}
-              />
-              <span>{stamp(duration)}</span>
-            </div>
+            {file && (
+              <div className="gnScrub">
+                <span>{stamp(at)}</span>
+                <input
+                  type="range"
+                  aria-label="Seek together"
+                  disabled={!duration}
+                  min={0}
+                  max={duration}
+                  step=".1"
+                  value={at}
+                  onChange={(e) => {
+                    const value = +e.target.value
+                    position(value)
+                    video.current.currentTime = value
+                  }}
+                />
+                <span>{stamp(duration)}</span>
+              </div>
+            )}
             <div className="gnButtons">
-              <button
-                className="primary"
-                disabled={!duration}
-                onClick={toggle}
-                aria-label={playing ? 'Pause all' : 'Play together'}
-              >
-                {playing ? <Pause /> : <Play />}
-                {!mini && (playing ? 'Pause all' : 'Play together')}
-              </button>
+              {file ? (
+                <button
+                  className="primary"
+                  disabled={!duration}
+                  onClick={toggle}
+                  aria-label={playing ? 'Pause all' : 'Play together'}
+                >
+                  {playing ? <Pause /> : <Play />}
+                  {!mini && (playing ? 'Pause all' : 'Play together')}
+                </button>
+              ) : blocked ? (
+                <button
+                  className="primary"
+                  onClick={() => startViewer(video.current)}
+                >
+                  <Play /> Tap to play
+                </button>
+              ) : (
+                <small>
+                  {!playing || !remote.connected
+                    ? 'Connecting…'
+                    : remote.state.movie.playing
+                      ? 'Live'
+                      : 'Paused'}
+                </small>
+              )}
               <button
                 title={quiet ? 'Unmute movie' : 'Mute movie'}
                 aria-label={quiet ? 'Unmute movie' : 'Mute movie'}
@@ -298,15 +444,6 @@ export function useWatch({
                 </button>
               ) : (
                 <button
-                  disabled={!duration}
-                  onClick={() => send(video.current.paused ? 'pause' : 'play')}
-                >
-                  <RefreshCw />
-                  Sync to me
-                </button>
-              )}
-              {!mini && (
-                <button
                   aria-label={theater ? 'Exit theater mode' : 'Theater mode'}
                   title={theater ? 'Exit theater mode' : 'Theater mode'}
                   onClick={() => enlarge(!theater)}
@@ -315,33 +452,40 @@ export function useWatch({
                 </button>
               )}
               <button
-                aria-label="Stop watching"
-                title="Stop watching"
+                aria-label={file ? 'Stop sharing' : 'Stop watching'}
+                title={file ? 'Stop sharing for everyone' : 'Leave stream'}
                 onClick={leave}
               >
                 <X />
-                {!mini && 'Leave'}
+                {!mini && (file ? 'Stop sharing' : 'Leave')}
               </button>
             </div>
             {!mini && (
               <div className="gnFileInfo">
                 <div>
-                  <strong>{file.name}</strong>
+                  <strong>{file ? file.name : inviter + ' is sharing'}</strong>
                   <small>
-                    {!duration
-                      ? 'Opening video…'
-                      : source
-                        ? 'Watching with ' +
-                          (people[source]?.name || 'another participant')
-                        : 'Waiting for someone to open their copy'}
+                    {!file
+                      ? 'Playback controlled by ' + inviter
+                      : !duration
+                        ? 'Opening video…'
+                        : viewers
+                          ? viewers + ' watching · You control playback'
+                          : remotes.some((p) => p.state.watchVersion !== 1)
+                            ? 'Waiting for viewers · Older apps need an update'
+                            : 'Waiting for viewers'}
                   </small>
                 </div>
-                <button onClick={() => picker.current.click()}>
-                  Change video
-                </button>
               </div>
             )}
           </>
+        )}
+        {joined && delayed && !mini && (
+          <p role="status">
+            {remote.connected
+              ? 'Waiting for video. Leave and rejoin the stream if playback does not start.'
+              : 'The call media connection is unavailable. For web calls, check TURN settings or use a one-time direct call with a trusted friend.'}
+          </p>
         )}
         {error && <p role="alert">{error}</p>}
       </div>
@@ -351,10 +495,10 @@ export function useWatch({
     player,
     theater,
     enlarge,
-    leave,
-    file,
-    invited: valid && !file,
-    inviter: people[invite]?.name || 'A participant',
-    dismiss: () => offer(null),
+    active,
+    join,
+    invited: enabled && !!offer && !active && dismissed !== offer,
+    inviter,
+    dismiss: () => dismiss(offer),
   }
 }

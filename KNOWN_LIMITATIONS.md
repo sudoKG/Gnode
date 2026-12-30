@@ -1,10 +1,12 @@
-# Release boundaries • 0.4.26
+# Release boundaries • 0.4.27
 
 See [Network tools and compatibility](docs/network-tools.md) before enabling per-Network device approval. It excludes browser and legacy clients and leaves the shared identity key intact. Offline volunteers may retain old grants. Message timers cannot erase other copies or expire files early. Uploaded files have a seven-day retention limit. Background push to talk uses key repeat and can have a short audio tail. The container deployment still needs runtime testing.
 
 This is a functional test release. It does not meet the production or full feature-parity criteria in the original brief. The inventory in FEATURE_PARITY.md lists individual gaps. A tested subset does not establish production security, uptime or scale.
 
 ## Trust and connectivity
+
+- Watch Together requires updated participants, an active media connection and, for Network calls, an online primary host. Video sharing and screen sharing use the same pair of media tracks. The sender needs upload bandwidth for each viewer. The original file stays on the sender's device. Viewers can still record what they see and hear.
 
 - Community uses the same limits as other Networks, with 96 member accounts and 80 concurrent connections. A device can hold 32 Networks. Directory searches are limited to 160 results. Some hosts or connections may be offline, incompatible or too slow to respond. Public results can briefly outlive a listing, but the primary checks access again when someone joins.
 
