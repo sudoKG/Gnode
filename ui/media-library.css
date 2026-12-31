@@ -1,0 +1,269 @@
+.networkSettings .ml {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  container-type: inline-size;
+  --mlAccent: var(--accent, var(--cyan, #64daff));
+}
+.ml * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ml .mlTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--nsPane);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.networkSettings .ml .mlTabs button {
+  background: transparent;
+  min-height: 44px;
+  padding: 6px;
+  color: var(--muted);
+}
+.networkSettings .ml .mlTabs button[aria-pressed='true'] {
+  color: var(--mlAccent);
+  background: var(--nsTint);
+}
+.mlTabs button span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: #8196ac24;
+}
+.mlStorage,
+.mlLine,
+.mlActions,
+.mlSection,
+.mlSearch {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.mlStorage {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mlStorage meter {
+  flex: 1;
+  height: 12px;
+  border: 0;
+}
+.mlStorage meter::-webkit-meter-bar {
+  background: #8298b630;
+  border: none;
+}
+.mlStorage meter::-webkit-meter-optimum-value {
+  background: var(--mlAccent);
+  border-radius: 10px;
+}
+.mlDrop,
+.mlDraft,
+.mlList {
+  border-radius: 16px;
+  background: var(--nsWell);
+  border: 1px solid var(--line);
+}
+.networkSettings .ml label.mlDrop {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 5px;
+  cursor: pointer;
+  border: 1px dashed #779ab380;
+  background:
+    linear-gradient(120deg, var(--nsTint), transparent), var(--nsWell);
+  padding: 24px 15px;
+  position: relative;
+  overflow: hidden;
+}
+.mlDrop span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--nsTint);
+  color: var(--mlAccent);
+  border-radius: 14px;
+  margin-bottom: 5px;
+}
+.networkSettings .mlDrop span svg {
+  width: 23px;
+  height: 23px;
+}
+.mlDrop:hover,
+.mlDrop:focus-within {
+  outline: 2px solid var(--mlAccent);
+}
+.networkSettings .mlDrop input[type='file'] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  height: 100%;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.mlSection {
+  justify-content: space-between;
+}
+.networkSettings .ml .mlSection h4 {
+  margin: 0;
+  color: inherit;
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.networkSettings .ml .mlSection label.mlSearch {
+  position: relative;
+  display: flex;
+  width: min(40%, 180px);
+  flex: none;
+}
+.mlSearch svg {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+}
+.networkSettings .ml .mlSearch input {
+  padding-left: 34px;
+}
+.ml .mlList {
+  overflow: hidden;
+}
+.networkSettings .mlList > p {
+  text-align: center;
+  padding: 24px 8px;
+  margin: 0;
+}
+.mlItem,
+.mlDraft {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.mlItem + .mlItem {
+  border-top: 1px solid var(--line);
+}
+.mlLine > div,
+.mlLine > label,
+.mlLine > input {
+  flex: 1;
+}
+.mlLine img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex: none;
+}
+.networkSettings .ml .mlLine label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.networkSettings .ml .mlLine button {
+  height: 42px;
+  min-width: 42px;
+  padding: 0;
+  flex: none;
+  background: transparent;
+  color: var(--muted);
+}
+.networkSettings .ml .mlLine button:hover {
+  color: var(--mlAccent);
+  background: var(--nsTint);
+}
+.networkSettings .ml .mlLine .mlPlay {
+  border-radius: 14px;
+  color: var(--mlAccent);
+  background: var(--nsTint);
+}
+.mlPlay svg {
+  fill: currentColor;
+}
+.mlActions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.networkSettings .ml input {
+  margin: 0;
+  width: 100%;
+}
+.mlTrim {
+  display: grid;
+  gap: 5px;
+}
+.mlWave {
+  height: 66px;
+  background: var(--nsPane);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.mlWave i {
+  flex: 1;
+  background: #8193ab55;
+  border-radius: 2px;
+}
+.mlWave i[data-selected='true'] {
+  background: var(--mlAccent);
+}
+.networkSettings .ml label.mlSlider {
+  display: grid;
+  grid-template-columns: 50px 1fr 55px;
+  align-items: center;
+  font-size: 13px;
+  gap: 8px;
+}
+.mlSlider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.networkSettings .ml .mlSlider input {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  height: 32px;
+  accent-color: var(--mlAccent);
+}
+@container (max-width:460px) {
+  .networkSettings .ml .mlTabs button {
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 2px;
+  }
+  .mlTabs span {
+    display: none;
+  }
+  .ml .mlLine {
+    gap: 5px;
+  }
+  .mlItem,
+  .mlDraft {
+    padding: 10px;
+  }
+  .mlStorage {
+    gap: 6px;
+    font-size: 11px;
+  }
+  .mlSection {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .networkSettings .ml .mlSection label.mlSearch {
+    width: 100%;
+  }
+  .networkSettings .ml .mlLine button {
+    min-width: 40px;
+  }
+  .networkSettings .ml .mlActions button {
+    min-height: 44px;
+  }
+}

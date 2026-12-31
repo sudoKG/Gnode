@@ -131,7 +131,7 @@ export function MentionInput({
                 <Hash size={15} /> Channels
               </>
             ) : match.trigger === ':' ? (
-              'Network expressions'
+              'Network emoji and stickers'
             ) : (
               <>
                 <AtSign size={15} /> Mentions

@@ -9,6 +9,7 @@ import { Privacy } from './insights'
 import policy from '../core/call-policy.cjs'
 import VoiceCues from '../core/voice-cues.cjs'
 import { clips, playVoiceCue } from './tones'
+import { Soundboard, playClip, effects } from './soundboard'
 import {
   Mic,
   MicOff,
@@ -243,17 +244,14 @@ function ConnectedCall({
     [filter, setFilter] = useState(false),
     [working, setWorking] = useState(false),
     [sounds, enable] = useState(true),
-    [suppression, suppress] = useState(null)
-  const sound = useRef(),
-    cooldown = useRef(new Map()).current
-  const library = [
-    ...Object.entries(clips).map(([id, src]) => ({ id, name: id, src })),
-    ...(room.startsWith('dm:')
-      ? []
-      : (net?.meta?.community?.assets || []).filter(
-          (x) => x.kind === 'sound' && /^data:audio\//.test(x.src),
-        )),
-  ]
+    [previewOnly, setPreviewOnly] = useState(false),
+    [boardVolume, setBoardVolume] = useState(55)
+  const playing = useRef(new Map()).current
+  const library = room.startsWith('dm:')
+    ? []
+    : (net?.meta?.community?.assets || []).filter(
+        (x) => x.kind === 'sound' && /^data:audio\//.test(x.src),
+      )
   const {
     levels: volume,
     movieVolume,
@@ -267,33 +265,45 @@ function ConnectedCall({
   const qualityRef = useRef(quality)
   qualityRef.current = quality
   function play(from, id) {
-    const clip = library.find((x) => x.id === id)
-    const now = Date.now()
+    // Earlier clients send the old tone IDs. Keep those playable on receipt.
+    const clip =
+      effects.find((x) => x.id === id) ||
+      library.find((x) => x.id === id) ||
+      (Object.hasOwn(clips, id) && { src: clips[id] })
     if (
       !clip ||
       policyFor(net?.meta, from, room).muted ||
       deaf ||
       !sounds ||
-      !level(from) ||
-      now - (cooldown.get(from) || 0) < 2500
+      !level(from)
     )
-      return
-    cooldown.set(from, now)
-    sound.current?.pause()
-    const audio = (sound.current = new Audio(
-      clip.src.replace(/^data:audio\/wave;/, 'data:audio/wav;'),
-    ))
-    audio.volume = 0.55 * level(from)
-    if (prefs.output && audio.setSinkId)
-      audio.setSinkId(prefs.output).catch(() => {})
-    audio.play().catch(() => {})
-    setTimeout(() => audio.pause(), 4500)
+      return false
+    // Always play the newest tap. Retire the oldest voice in a dense overlap
+    // so a burst cannot leave unbounded audio players on a phone.
+    if (playing.size >= 10) {
+      const oldest = playing.keys().next().value
+      oldest.pause()
+      playing.delete(oldest)
+    }
+    const audio = playClip(
+      clip,
+      prefs.output,
+      (boardVolume / 100) * level(from),
+      (a) => playing.delete(a),
+    )
+    playing.set(audio, from)
     return true
   }
   useEffect(() => {
-    if (deaf || !sounds) sound.current?.pause()
-    return () => sound.current?.pause()
-  }, [deaf, sounds])
+    return () => {
+      for (const audio of playing.keys()) audio.pause()
+      playing.clear()
+    }
+  }, [deaf, sounds, room, key])
+  useEffect(() => {
+    for (const [audio, sender] of playing)
+      audio.volume = (boardVolume / 100) * (volume[sender] ?? 1)
+  }, [boardVolume, volume])
   const pcs = useRef(new Map()).current
   const tracks = useRef({}).current
   const projection = useRef()
@@ -802,7 +812,7 @@ function ConnectedCall({
           })()
         },
       ),
-    [net, ready, sounds, deaf, volume],
+    [net, ready, sounds, deaf, volume, boardVolume],
   )
   useEffect(() => {
     const mic = tracks.mic?.getAudioTracks()[0]
@@ -1097,63 +1107,32 @@ function ConnectedCall({
         ])}
       </div>
       {board && (
-        <div className="boardTools">
-          <div className="boardButtons">
-            <b>Soundboard</b>
-            <button aria-pressed={sounds} onClick={() => enable(!sounds)}>
-              {sounds ? 'Mute sounds' : 'Enable sounds'}
-            </button>
-            {library.map((x) => (
-              <button
-                key={x.id}
-                disabled={!ready || mute || deaf || !sounds}
-                title={'Play for the call · ' + x.name}
-                onClick={() => {
-                  if (play(me, x.id))
-                    for (const u of peers)
-                      signal(u, { board: x.id }).catch(() => {})
-                }}
-              >
-                {x.name}
-              </button>
-            ))}
-          </div>
-          {peers.map((u) => (
-            <label key={u}>
-              {people[u].name}
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step=".05"
-                value={level(u)}
-                onChange={(e) => setLevel(u)(+e.target.value)}
-              />{' '}
-              {Math.round(level(u) * 100)}%
-            </label>
-          ))}
-          {navigator.mediaDevices?.getSupportedConstraints?.()
-            .noiseSuppression &&
-            tracks.mic && (
-              <button
-                onClick={safe(async () => {
-                  const track = tracks.mic.getAudioTracks()[0],
-                    next = !track.getSettings().noiseSuppression
-                  await track.applyConstraints({
-                    ...track.getConstraints(),
-                    noiseSuppression: next,
-                  })
-                  suppress(!!track.getSettings().noiseSuppression)
-                })}
-              >
-                Noise suppression ·{' '}
-                {(suppression ??
-                tracks.mic.getAudioTracks()[0].getSettings().noiseSuppression)
-                  ? 'On'
-                  : 'Off'}
-              </button>
-            )}
-        </div>
+        <Soundboard
+          close={() => showBoard(false)}
+          {...{
+            library,
+            sounds,
+            enable,
+            previewOnly,
+            setPreviewOnly,
+            boardVolume,
+            setBoardVolume,
+            mute,
+            deaf,
+            peers,
+            people,
+            level,
+            setLevel,
+          }}
+          ready={ready && net?.status === 'Connected'}
+          mic={tracks.mic?.getAudioTracks()[0]}
+          output={prefs.output}
+          send={(id) => {
+            if (!play(me, id)) return false
+            for (const u of peers) signal(u, { board: id }).catch(() => {})
+            return true
+          }}
+        />
       )}
       <div className="line callbar">
         <Privacy net={net} route={path} call />
@@ -1197,7 +1176,8 @@ function ConnectedCall({
           icon={AudioLines}
           label="Soundboard and voice levels"
           active={board}
-          aria-pressed={board}
+          aria-expanded={board}
+          aria-haspopup="dialog"
           onClick={() => showBoard(!board)}
         />
         <Icon

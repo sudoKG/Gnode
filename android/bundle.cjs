@@ -64,6 +64,9 @@ async function build() {
         '-latin-wght-normal.woff2',
       out + '/' + font + '.woff2',
     )
+  fs.cpSync('android/res/drawable', '.cache/mobile/res/drawable', {
+    recursive: true,
+  })
   const sharp = require('sharp')
   fs.mkdirSync('.cache/mobile/res/drawable-xxxhdpi', { recursive: true })
   await sharp('dist/icon.png')

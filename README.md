@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-Setup-0.4.31.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-Android-0.4.31.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-0.4.31-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-desktop-0.4.31-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.31](https://github.com/sudoKG/Gnode/releases/tag/v0.4.31) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.32/gnode-Setup-0.4.32.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.32/gnode-Android-0.4.32.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.32/gnode-0.4.32-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.32/gnode-desktop-0.4.32-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.32](https://github.com/sudoKG/Gnode/releases/tag/v0.4.32) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.31 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.32 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -26,7 +26,15 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-## New in 0.4.31
+## New in 0.4.32
+
+**Ten new sound effects.** Open the soundboard during a call. Preview a clip privately or tap to play it for everyone. You can repeat sounds immediately, mix overlapping effects and adjust your own soundboard volume.
+
+**Network media library.** Browse emoji, stickers and sounds in separate tabs. Use the waveform to trim an audio clip, adjust gain and preview it before sharing. Edit saved clips in place on an updated primary host.
+
+**Android notifications.** A server icon indicates hosting, a connection icon indicates background messaging and a speech bubble indicates a message.
+
+## Public pages and profiles
 
 **Public Network pages.** Preview the page on desktop or mobile, share a portable link or save a standalone HTML file. Owners can also reserve an optional custom address like `gnode.chat/n/my-club` under **Network settings → Public page**.
 
@@ -106,7 +114,9 @@ Open **Network settings** from the Network name on desktop or the channel drawer
 - **Onboarding** lets administrators write a welcome, select a starting channel, require rules acceptance and limit rapid posting across channels. The owner can offer optional interest roles to ordinary members. Eligible roles must have normal posting and voice rights, no group mentions and no restricted channel access. Administrator accounts and DMs are exempt from the posting limit. Reviewing changed rules requires the primary host.
 - **Expressions** lets administrators upload small emoji, stickers and short sound effects. Pick an image in the emoji menu or type `:` followed by its name in a channel. The Network stores these assets with its settings. Removing an asset leaves the plain text name in earlier messages.
 
-During a call, open **Soundboard and voice levels** to play a clip for everyone, mute incoming sounds, adjust each person's volume or change noise suppression on supported microphones. Voice levels and mute controls here last for this call. The soundboard uses the existing encrypted call signaling path.
+During a call, open **Soundboard and voice levels** to play an effect or a custom Network clip. Turn on **Preview only** to listen locally. Each tap plays immediately. Up to ten effects can overlap, with the newest replacing the oldest. Each listener can mute the soundboard or set its volume independently. **Voice levels** controls individual voices and noise suppression on supported microphones.
+
+The soundboard sends clip IDs through the encrypted call connection. Everyone needs an updated app to hear the new built-in effects. Older clients may still apply a cooldown.
 
 ### Mention a member, a role or the channel
 
@@ -160,7 +170,7 @@ For Network messages, each account syncs encrypted read positions through that N
 
 - In **Settings → Profile**, add an emoji to your status and choose when it clears. Updated clients hide it at the selected time. Older hosts and clients may keep displaying it as plain text.
 - In **Network settings → My profile**, preview your banner, bio, pronouns, up to six interests and an HTTPS website. The address is selectable text and opens no external connection.
-- In **Network settings → Expressions**, administrators can upload and rename emoji. Members can search the Network library in the composer and reaction picker. Renaming keeps existing reactions attached to the same artwork.
+- In **Network settings → Media library**, administrators manage emoji, stickers and soundboard clips in separate tabs. Under **Sounds**, choose an audio file up to 4 MiB and 60 seconds long, trim it to four seconds or less, adjust gain and preview it locally. Saving sends the selected clip to members and volunteer hosts. Use the scissors button to edit an existing sound on an updated primary host. Members can search the Network library in the composer and reaction picker. Renaming keeps existing reactions attached to the same artwork.
 
 ## The people are the network
 
@@ -197,7 +207,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.31 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.32 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.

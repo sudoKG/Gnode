@@ -85,8 +85,7 @@
   border-color: #53e8c5;
   box-shadow: 0 0 24px #40e1c81a;
 }
-.mapNode small,
-.expressionRow small {
+.mapNode small {
   display: block;
   font-weight: 400;
 }
@@ -153,25 +152,15 @@
   font-size: 1.15em;
   margin-top: 6px;
 }
-.expressionRow,
 .networkExpressions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.expressionRow span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.expressionRow img,
 .networkExpressions img {
   width: 38px;
   height: 38px;
   object-fit: contain;
-}
-.expressionRow audio {
-  width: 40%;
 }
 .networkExpressions {
   overflow: auto;
@@ -208,38 +197,6 @@ img.customExpression.sticker {
   font: inherit;
 }
 
-.boardTools {
-  padding: 10px;
-  background: #8797ad16;
-  border-radius: 12px;
-  max-height: 18vh;
-  overflow: auto;
-  margin: 6px 0;
-}
-.boardTools label,
-.boardButtons {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 13px;
-}
-.boardTools input[type='range'] {
-  width: 94px;
-  padding: 0;
-}
-.boardTools button {
-  color: inherit;
-  padding: 6px 10px;
-  background: #849ab429;
-  border-radius: 8px;
-  text-transform: capitalize;
-  font-size: 13px;
-  min-height: 32px;
-}
-.call:has(.boardTools) {
-  overflow: auto;
-}
 @media (max-width: 440px) {
   .callbar:has(button[aria-label='Soundboard and voice levels']) {
     gap: 3px;
@@ -284,13 +241,6 @@ img.customExpression.sticker {
   background: #20c28b22;
 }
 
-.expressionRow {
-  flex-wrap: wrap;
-}
-.expressionRow input {
-  flex: 1;
-  min-width: 110px;
-}
 img.reactionGlyph {
   width: 1.45em;
   height: 1.45em;

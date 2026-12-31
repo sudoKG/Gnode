@@ -2,6 +2,12 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.32 | Soundboard and Network media library
+
+All 107 unit and integration tests passed in the headless Windows VM. The VM installed 0.4.31, verified the signed 0.4.32 update through Update now and checked the installed app after restart. Before the version bump, the desktop and phone-sized Edge suites covered soundboard controls, private preview, six rapid remote plays and Network media editing, including trimming, previewing, sharing, renaming and deleting a clip.
+
+Both Linux packages were extracted and their app resources matched Windows. The Android APK certificate matched 0.4.31, with both new status icons present. Local PHP tests covered public page registration, updates and browser handoff. Physical Android devices and a Linux desktop were not tested for this release.
+
 ## 0.4.31 | Public pages and Network reliability
 
 The headless Windows VM exercised the public page at 320, 390 and 1,201 pixels, the desktop and mobile settings preview, long names and descriptions, browser handoff, portable links and standalone HTML. The web, desktop, phone-sized Edge and hosting suites passed before the version bump. A separate VM run verified the signed in-app update from the 0.4.30 installer to the packaged 0.4.31 build and checked the installed payload.

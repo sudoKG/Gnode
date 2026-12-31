@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { activeInvite } from '../core/invites.cjs'
 import {
   SlidersHorizontal,
+  LibraryBig,
   Users,
   Shield,
   Hash,
@@ -29,11 +30,12 @@ import { MemberRoles, roleColor, roleIds, builtIn } from './roles'
 import { RoleSettings } from './role-settings'
 import { channelGroups } from './reorder'
 import './network-settings.css'
-import { Health, Setup, Library, NetworkProfile } from './community'
+import { Health, Setup, NetworkProfile } from './community'
+import { Library } from './media-library'
 
 const actions = {
   community: 'Updated onboarding and spam protection',
-  expression: 'Updated Network expressions',
+  expression: 'Updated media library',
   joined: 'Joined the Network',
   invite: 'Created an invite',
   revoke: 'Revoked an invite',
@@ -144,7 +146,7 @@ export function NetworkSettings({
           ...(m.community
             ? [
                 ['Onboarding', SlidersHorizontal],
-                ['Expressions', Plus],
+                ['Media library', LibraryBig],
               ]
             : []),
           ['Invites', Link2, invites.length],
@@ -446,7 +448,7 @@ export function NetworkSettings({
             {page === 'Onboarding' && (
               <Setup me={me} m={m} save={send} disabled={!ready || busy} />
             )}
-            {page === 'Expressions' && (
+            {page === 'Media library' && (
               <Library m={m} save={send} disabled={!ready || busy} />
             )}
             {page === 'My profile' && (

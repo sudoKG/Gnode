@@ -1,0 +1,233 @@
+.gnWindow.ctSheet.boardTools {
+  width: min(556px, 100%);
+  height: auto;
+  max-height: min(640px, 100%);
+  --inset: clamp(14px, 4vw, 22px);
+}
+.boardTools .sbTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 14px var(--inset) 0;
+  border-radius: 13px;
+  padding: 4px;
+  gap: 4px;
+  background: #0e131b;
+}
+.gnWindow.boardTools .sbTabs button {
+  background: transparent;
+  color: var(--sub);
+  min-height: 40px;
+  padding-inline: 4px;
+}
+.gnWindow.boardTools .sbTabs button[aria-pressed='true'] {
+  background: #213747;
+  color: var(--cyan);
+  box-shadow: 0 1px 4px #0002;
+}
+.sbScroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px var(--inset) 21px;
+  scrollbar-width: thin;
+}
+.sbMix {
+  display: grid;
+  gap: 14px;
+}
+.boardTools .gnSwitch span,
+.sbFooter label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.boardTools .gnSwitch svg,
+.sbFooter svg {
+  color: var(--cyan);
+}
+.gnWindow.boardTools .sbMode .gnSwitch {
+  background: none;
+  padding: 0;
+  border: none;
+  min-height: 32px;
+  cursor: pointer;
+}
+.gnWindow.boardTools .sbMode p {
+  margin: 2px 0 0 27px;
+}
+.gnWindow.boardTools .sbGroup h4 {
+  margin: 19px 0 10px;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  font-weight: 750;
+  text-transform: uppercase;
+  color: var(--sub);
+}
+.sbPads {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.gnWindow.boardTools .sbPads .sbPad {
+  position: relative;
+  flex-direction: column;
+  gap: 9px;
+  overflow: hidden;
+  padding: 15px 5px 13px;
+  border-radius: 15px;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--tone) 10%, #19202b),
+    #1c2330
+  );
+  border: 1px solid color-mix(in srgb, var(--tone) 18%, transparent);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.sbDisc {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.sbDisc svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.8;
+}
+.sbLabel {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-transform: capitalize;
+  max-width: 100%;
+}
+.sbPad .sbPlay {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+  color: var(--tone);
+  opacity: 0;
+}
+.gnWindow.boardTools .sbPads .sbPad:is(:hover, :focus-visible):not(:disabled),
+.gnWindow.boardTools .sbPads .sbPad[data-active='true'] {
+  border-color: var(--tone);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--tone) 10%, transparent);
+}
+.sbPad:is(:hover, :focus-visible):not(:disabled) .sbPlay {
+  opacity: 1;
+}
+.gnWindow.boardTools .sbPads .sbPad:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.sbPad[data-active='true'] .sbDisc {
+  color: #101720;
+  background: var(--tone);
+}
+.sbFooter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px var(--inset);
+  background: #10151d;
+  border-top: 1px solid var(--edge);
+  font-size: 13px;
+  font-weight: 600;
+  flex: none;
+}
+.boardTools .sbFooter label {
+  display: flex;
+  flex: none;
+}
+.gnWindow.boardTools input[type='range'] {
+  height: 32px;
+  width: 100%;
+  min-width: 0;
+}
+.sbFooter input {
+  flex: 1;
+}
+.boardTools output {
+  width: 5ch;
+  flex: none;
+  color: var(--cyan);
+  text-align: right;
+}
+.boardTools label.sbPerson {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+.sbPerson .avatar {
+  grid-row: span 2;
+}
+.sbPerson strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sbPerson input {
+  grid-column: 2/-1;
+}
+.sbEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 18px 0;
+}
+.gnWindow.boardTools .sbEmpty p {
+  text-align: center;
+}
+.sbEmpty svg {
+  color: var(--cyan);
+  width: 30px;
+  height: 30px;
+  margin-bottom: 6px;
+}
+@media (max-width: 510px) {
+  .sbPads {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gnWindow.boardTools .sbTabs button {
+    min-height: 44px;
+    gap: 5px;
+  }
+  .gnWindow.boardTools .sbPads .sbPad {
+    padding: 12px 4px;
+    gap: 6px;
+  }
+  .gnWindow.boardTools .gnWindowTop button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .boardTools .sbFooter {
+    gap: 9px;
+  }
+}
+@media (max-height: 440px) {
+  .gnWindow.boardTools .gnWindowTop {
+    padding-block: 3px;
+  }
+  .boardTools .sbTabs {
+    margin-top: 5px;
+  }
+  .boardTools .sbFooter {
+    padding-block: 3px;
+  }
+  .sbScroll {
+    padding-block: 9px;
+  }
+}

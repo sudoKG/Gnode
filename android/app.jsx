@@ -351,6 +351,13 @@ function App() {
     if (panel === 'join') allowInternet(prefs.discovery)
   }, [panel, prefs.discovery])
   window.goBack = () => {
+    const boardClose = document.querySelector(
+      '.boardTools .gnWindowTop button[aria-label="Close"]',
+    )
+    if (boardClose) {
+      boardClose.click()
+      return true
+    }
     if (memberMenu.at) {
       memberMenu.close()
       return true

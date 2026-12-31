@@ -74,9 +74,23 @@ function expression(m, r) {
   if (r.remove) {
     check(
       assets.some((x) => x.id === r.remove),
-      'Expression already removed',
+      'Media item already removed',
     )
     m.community = { ...cfg, assets: assets.filter((x) => x.id !== r.remove) }
+    return
+  }
+  if (r.kind === 'editSound') {
+    const previous = assets.find((a) => a.id === r.id && a.kind === 'sound')
+    check(previous, 'Sound already removed')
+    media('sound', r.src)
+    const updated = assets.map((a) =>
+      a === previous ? { ...a, src: r.src } : a,
+    )
+    check(
+      updated.reduce((n, a) => n + a.src.length, 0) <= 262144,
+      'Library full. Shorten your sound.',
+    )
+    m.community = { ...cfg, assets: updated }
     return
   }
   const { kind, src } = r,
@@ -89,7 +103,7 @@ function expression(m, r) {
   if (r.rename) {
     check(
       assets.some((x) => x.id === r.rename),
-      'Expression already removed',
+      'Media item already removed',
     )
     m.community = {
       ...cfg,
@@ -101,7 +115,7 @@ function expression(m, r) {
   check(
     assets.length < 32 &&
       assets.reduce((n, x) => n + x.src.length, src.length) <= 262144,
-    'Network expression library full. Remove an item first.',
+    'Network media library full. Remove an item first.',
   )
   m.community = {
     ...cfg,

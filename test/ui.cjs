@@ -368,16 +368,42 @@ async function test() {
         (await gnode.call('state')).me
       ].flair?.motto === 'Fresh water',
   )
-  await click(a, 'Expressions')
-  await a
-    .locator('.nsContent')
-    .getByLabel('Name', { exact: true })
-    .fill('wavetest')
-  await a
-    .locator('.nsContent input[type=file]')
+  await click(a, 'Media library')
+  const library = a.locator('.ml')
+  await library
+    .getByLabel('Upload emoji')
     .setInputFiles({ name: 'wave.gif', mimeType: 'image/gif', buffer: bytes })
-  await click(a, 'Add to Network')
-  await a.locator('.expressionRow').filter({ hasText: 'wavetest' }).waitFor()
+  await library.getByLabel('Name', { exact: true }).fill('wavetest')
+  await click(library, 'Add emoji')
+  await library.locator('.mlItem').filter({ hasText: 'wavetest' }).waitFor()
+  await click(library, 'Sounds')
+  await library.getByLabel('Upload sound').setInputFiles({
+    name: 'my-clip.wav',
+    mimeType: 'audio/wav',
+    buffer: fs.readFileSync('assets/board/toot.wav'),
+  })
+  await library.getByLabel('Start', { exact: true }).fill('0.15')
+  await library.getByLabel('Length', { exact: true }).fill('0.6')
+  await library.getByLabel('Gain', { exact: true }).fill('75')
+  await click(library, 'Preview sound')
+  await click(library, 'Add sound')
+  await click(library, 'Rename my-clip')
+  await library.getByLabel('New name').fill('wavetest')
+  assert(await btn(library, 'Save').isDisabled())
+  await library.getByLabel('New name').fill('toot-test')
+  await click(library, 'Save')
+  await click(library, 'Edit sound toot-test')
+  await library.getByLabel('Length', { exact: true }).fill('0.2')
+  await click(library, 'Save sound')
+  await click(library, 'Preview toot-test')
+  await click(library, 'Remove toot-test')
+  await click(library, 'Cancel')
+  await click(library, 'Remove toot-test')
+  await click(library, 'Remove')
+  await library.getByText('No custom sounds yet.').waitFor()
+  console.log(
+    'PASS Network media library trim, preview, share, rename and removal',
+  )
   await click(a, 'Onboarding')
   await a.getByLabel('Community rules').fill('Be kind')
   await click(a, 'Save onboarding')
@@ -412,7 +438,7 @@ async function test() {
   console.log('PASS rule acceptance and Network emoji upload, send and receive')
   await click(a, 'Overview')
   console.log(
-    'PASS desktop health map, Network profile, expressions and onboarding',
+    'PASS desktop health map, Network profile, media library and onboarding',
   )
   const joinSwitch = a.getByRole('switch', { name: 'Join notifications' })
   assert(await joinSwitch.isChecked())
@@ -948,15 +974,43 @@ async function test() {
   await b.evaluate(() => {
     const play = HTMLAudioElement.prototype.play
     HTMLAudioElement.prototype.play = function () {
-      if (this.volume === 0.55) window.receivedBoard = true
+      if (this.volume === 0.55)
+        window.receivedBoard = (window.receivedBoard || 0) + 1
       return play.call(this)
     }
   })
   await click(a, 'Soundboard and voice levels')
-  await click(a.locator('.boardTools'), 'bubble')
-  await b.waitForFunction(() => window.receivedBoard)
-  await click(a, 'Soundboard and voice levels')
-  console.log('PASS in-call soundboard reaches the other member')
+  const soundboard = a.getByRole('dialog', { name: 'Soundboard' })
+  const previewOnly = soundboard.getByLabel('Preview only')
+  await previewOnly.check()
+  await click(soundboard, 'Boing')
+  await a.waitForTimeout(300)
+  assert.equal(await b.evaluate(() => !!window.receivedBoard), false)
+  await previewOnly.uncheck()
+  await click(soundboard, 'Mute sounds')
+  assert(await btn(soundboard, 'Boing').isDisabled())
+  await click(soundboard, 'Enable sounds')
+  await soundboard.getByLabel('Soundboard volume').fill('37')
+  assert.equal(await soundboard.locator('.sbPad').count(), 10)
+  await btn(soundboard, 'Boing').evaluate((button) => {
+    for (let i = 0; i < 6; i++) button.click()
+  })
+  await b.waitForFunction(() => window.receivedBoard >= 6)
+  assert(await btn(soundboard, 'Boing').isEnabled())
+  await click(soundboard, 'Voice levels')
+  await soundboard.getByLabel('Volume for Sky').fill('0.65')
+  await soundboard.getByText('65%', { exact: true }).waitFor()
+  await soundboard.getByLabel('Volume for Sky').fill('1')
+  await click(soundboard, 'Sounds')
+  assert.equal(
+    await soundboard.getByLabel('Soundboard volume').inputValue(),
+    '37',
+  )
+  await a.keyboard.press('Escape')
+  await soundboard.waitFor({ state: 'hidden' })
+  console.log(
+    'PASS soundboard private preview, levels, mute and six immediate remote plays',
+  )
   await rightClickMember(a, 'Sky', '.sideBody')
   await memberAction(a, 'Message').waitFor()
   await memberAction(a, 'Timeout 10 min').waitFor()

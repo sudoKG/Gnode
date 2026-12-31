@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.32 | Soundboard and Network media library
+
+- **Play ten new effects.** Open the soundboard in a call to try Boing, Huh?, Smack, Toot, Squawk, Bonk, Whoops, Scratch, Ba dum and Pew! Each tap plays immediately. Up to ten clips overlap. The newest tap replaces the oldest when all ten are playing.
+- **Listen privately.** Use Preview only before sharing a clip. Adjust soundboard volume or mute it locally. Voice levels and noise suppression have their own tab. Message notification tones stay separate.
+- **Manage Network media.** Open Network settings → Media library for separate Emoji, Stickers and Sounds tabs. Import up to 60 seconds of audio (4 MiB), trim it to four seconds or less, adjust gain and preview the result. Edit existing sounds in place, search, rename or remove items and see storage usage.
+- **Tell Android notifications apart.** Hosting and background connectivity have their own status icons. The chat bubble is reserved for messages.
+
+Update everyone in the call to hear the new built-in effects without the old cooldown. Update the primary host to edit saved sound clips in place.
+
 ## 0.4.31 | Public pages, profiles and more resilient Networks
 
 - **Share a public Network.** The settings preview, portable link and standalone HTML now share a responsive layout. Owners can use **Network settings → Public page → Check name** to publish an optional address like `gnode.chat/n/my-club`. Checking sends the name and Network key to gnode.chat. Publishing stores the selected public snapshot there. Each Network can reserve one name. Unpublishing hides the page and keeps the name reserved.

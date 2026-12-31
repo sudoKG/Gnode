@@ -224,6 +224,40 @@ async function test() {
             'Movie shortcut and disconnect should fit on one row',
           )
         }
+        await click('Soundboard and voice levels')
+        const board = page.getByRole('dialog', { name: 'Soundboard' })
+        for (const [width, height] of [
+          [320, 640],
+          [667, 320],
+          [360, 740],
+        ]) {
+          await page.setViewportSize({ width, height })
+          assert(
+            await board.evaluate((el) => {
+              const panel = el.querySelector('.sbScroll')
+              const rect = el.getBoundingClientRect()
+              return (
+                rect.top >= 0 &&
+                rect.bottom <= innerHeight + 1 &&
+                panel.clientHeight >= 80 &&
+                [el, panel].every((x) => x.scrollWidth <= x.clientWidth + 1) &&
+                [...el.querySelectorAll('.sbPad')].every(
+                  (x) => x.clientWidth >= 60 && x.clientHeight >= 44,
+                )
+              )
+            }),
+            'Soundboard must fit ' + width + 'x' + height,
+          )
+        }
+        await board.getByLabel('Preview only').check()
+        await board.getByRole('button', { name: 'Boing', exact: true }).tap()
+        await board.getByLabel('Soundboard volume').fill('29')
+        await board.getByRole('button', { name: 'Voice levels' }).tap()
+        assert(await page.evaluate(() => window.goBack()))
+        await board.waitFor({ state: 'hidden' })
+        console.log(
+          'PASS mobile soundboard sizing, preview controls and Android Back',
+        )
         const watchTile = await require('./watch-stream.cjs').share(page)
         const movieVolume = watchTile.getByLabel('Movie volume')
         await movieVolume.tap()
@@ -549,10 +583,28 @@ async function test() {
     await page.getByLabel('Tagline').waitFor()
     await click('Onboarding')
     await page.getByLabel('Community rules').waitFor()
-    await click('Expressions')
-    await page.getByText('Add to Network', { exact: true }).waitFor()
+    await click('Media library')
+    const mediaLibrary = page.locator('.ml')
+    await mediaLibrary
+      .getByRole('button', { name: 'Stickers', exact: true })
+      .tap()
+    await mediaLibrary.getByLabel('Upload sticker').waitFor()
+    await mediaLibrary
+      .getByRole('button', { name: 'Sounds', exact: true })
+      .tap()
+    await mediaLibrary.getByLabel('Upload sound').setInputFiles({
+      name: 'test.wav',
+      mimeType: 'audio/wav',
+      buffer: fs.readFileSync('assets/board/toot.wav'),
+    })
+    await mediaLibrary.getByLabel('Gain', { exact: true }).fill('65')
+    await mediaLibrary.getByRole('button', { name: 'Preview sound' }).tap()
+    assert(
+      await mediaLibrary.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+    await mediaLibrary.getByRole('button', { name: 'Cancel' }).tap()
     console.log(
-      'PASS Android live host map, profile banner, rules and expressions controls',
+      'PASS Android live host map, profile banner, rules and media library controls',
     )
     await click('Invites')
     await page

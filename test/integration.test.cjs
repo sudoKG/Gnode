@@ -546,6 +546,27 @@ test('Network guide, expressions, flair, rate limits and channel references are 
   )
   assert.equal(a.meta.members[b.me].flair.theme, 'tide')
   const asset = b.meta.community.assets[0]
+  await a.request('expression', {
+    kind: 'sound',
+    name: 'zap',
+    src: 'data:audio/wav;base64,YQ==',
+  })
+  const sound = h.m.community.assets.find((x) => x.name === 'zap')
+  const change = {
+    kind: 'editSound',
+    id: sound.id,
+    src: 'data:audio/wav;base64,Yg==',
+  }
+  await assert.rejects(b.request('expression', change))
+  await assert.rejects(a.request('expression', { ...change, id: asset.id }))
+  await assert.rejects(a.request('expression', { ...change, src: asset.src }))
+  await a.request('expression', change)
+  await wait(() =>
+    b.meta.community.assets.some(
+      (x) => x.id === sound.id && x.src === change.src && x.name === 'zap',
+    ),
+  )
+  await a.request('expression', { remove: sound.id })
   const draft = require('../ui/mention-draft.cjs')
   const context = { ...b.meta, channel: b.meta.channels[0], me: b.me, room }
   const target = draft.suggestions(context, 'gen', '#')[0]

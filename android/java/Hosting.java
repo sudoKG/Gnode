@@ -53,14 +53,19 @@ public final class Hosting extends Service {
 
     private void display(int mode) {
         NotificationManager nm=getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL,
-            "Background connection",NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel channel=new NotificationChannel(CHANNEL,
+            "Background connection",NotificationManager.IMPORTANCE_LOW);
+        channel.setShowBadge(false);
+        nm.createNotificationChannel(channel);
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Main.class),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         boolean hosting=(mode&HOST)!=0, messaging=(mode&CHAT)!=0;
         String title=hosting?(messaging?"Gnode messaging and hosting":"Gnode hosting is on"):"Gnode background messaging";
+        int statusIcon=getResources().getIdentifier(hosting?"ic_hosting":"ic_connected","drawable",getPackageName());
         Notification.Builder n=new Notification.Builder(this,CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(statusIcon!=0?statusIcon:android.R.drawable.stat_notify_sync)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setShowWhen(false)
             .setContentTitle(title)
             .setContentText(hosting?"Tap to manage this phone’s shared Networks.":"Listening for messages. Tap to open Gnode.")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
