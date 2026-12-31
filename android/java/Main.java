@@ -24,7 +24,6 @@ public final class Main extends Activity {
         sharing=false;waitingForShare=false;stopService(new Intent(this,ScreenService.class));
     }
     volatile boolean visible;
-    private static boolean serving;
     private String invite;
     private PermissionRequest pending;
     private volatile byte[][] exportParts;
@@ -202,6 +201,8 @@ public final class Main extends Activity {
     @Override public void onResume(){
         super.onResume();
         visible=true;
+        Hosting.resume(this);
+        Engine.post("{\"op\":\"background\",\"on\":false}");
         if(calling)protectCall();
         if(ready)Engine.post("{\"op\":\"refresh\"}");
     }
@@ -213,6 +214,7 @@ public final class Main extends Activity {
     @Override public void onStop(){
         if(ready)web.evaluateJavascript("window.dispatchEvent(new Event('background'))",null);
         if(calling&&!protectedCall)Engine.hangUp();
+        Engine.post("{\"op\":\"background\",\"on\":true}");
         super.onStop();
     }
     @Override public void onDestroy(){
@@ -236,7 +238,7 @@ public final class Main extends Activity {
             web.evaluateJavascript("window.receive?.(JSON.parse("+JSONObject.quote(data)+"))",null);
         });
     }
-    private void askNotifications(){
+    void askNotifications(){
         if(visible&&pending==null&&Build.VERSION.SDK_INT>=33
             &&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
             &&!getPreferences(0).getBoolean("asked",false)){
@@ -347,19 +349,12 @@ public final class Main extends Activity {
                 return false;
             }
         }
-        @JavascriptInterface public void hosting(boolean on){
+        @JavascriptInterface public void notificationSettings(){
             runOnUiThread(()->{
-                if(on==serving||isDestroyed()||(on&&!visible))return;
-                Intent service=new Intent(Main.this,Hosting.class);
-                if(on){
-                    try {startForegroundService(service);}
-                    catch(RuntimeException e){
-                        deliver("{\"notice\":\"Keep the app open. Background hosting unavailable.\"}");
-                        return;
-                    }
-                    askNotifications();
-                } else stopService(service);
-                serving=on;
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
+                } catch (ActivityNotFoundException ignored) {}
             });
         }
     }

@@ -1,3 +1,4 @@
+const capacity = require('./capacity.cjs')
 // A desktop standby only gets an authority-signed routing and access snapshot.
 // Offline members supply their own signatures under its admission policy.
 const net = require('node:net')
@@ -78,20 +79,22 @@ function snapshot(h) {
     publicCard: require('./directory.cjs').fallbackCard(h),
     hosts: sharing.hosts,
     members: Object.fromEntries(
-      Object.entries(members).map(([user, p]) => [
-        user,
-        {
-          name: p.name,
-          ...(p.nickname && { nickname: p.nickname }),
-          ...(p.bot && { bot: p.bot }),
-          ...(p.flair && { flair: p.flair }),
-          ...(p.acceptedGuide && { acceptedGuide: p.acceptedGuide }),
-          role: p.role,
-          ...(p.extraRoles?.length && { extraRoles: p.extraRoles }),
-          until: p.until || 0,
-          presence: p.presence === 'invisible' ? 'offline' : p.presence,
-        },
-      ]),
+      Object.entries(members)
+        .filter(([, p]) => !capacity.parked(p))
+        .map(([user, p]) => [
+          user,
+          {
+            name: p.name,
+            ...(p.nickname && { nickname: p.nickname }),
+            ...(p.bot && { bot: p.bot }),
+            ...(p.flair && { flair: p.flair }),
+            ...(p.acceptedGuide && { acceptedGuide: p.acceptedGuide }),
+            role: p.role,
+            ...(p.extraRoles?.length && { extraRoles: p.extraRoles }),
+            until: p.until || 0,
+            presence: p.presence === 'invisible' ? 'offline' : p.presence,
+          },
+        ]),
     ),
     // Do not publish restricted titles or topics to the hosting pool.
     channels: channels.map((c) =>
@@ -120,7 +123,7 @@ function settings(h, s, r) {
     const { mode } = policy(r.mode)
     check(
       Array.isArray(r.allowed) &&
-        r.allowed.length <= 96 &&
+        r.allowed.length <= capacity.members &&
         r.allowed.every((u) => isKey(u) && m.members[u] && u !== m.owner),
       'Invalid trusted member',
     )

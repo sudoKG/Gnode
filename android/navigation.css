@@ -627,3 +627,31 @@ article .dmStatus time {
     padding-inline: 2px;
   }
 }
+
+.settingsScreen .connectionPref {
+  padding: 14px 16px;
+  background: var(--tile);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 12px 0 18px;
+}
+.settingsScreen .connectionPref .switch {
+  font-weight: 650;
+  margin: 0;
+}
+.connectionPref input {
+  flex-shrink: 0;
+}
+.settingsScreen .connectionPref p,
+.connectionPref small {
+  display: block;
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+  font-size: 13px;
+}
+.connectionPref button {
+  color: var(--cyan);
+  font-size: 13px;
+  padding: 0;
+}

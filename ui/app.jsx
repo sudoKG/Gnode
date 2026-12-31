@@ -1,3 +1,4 @@
+import TestAccounts from './test-accounts.jsx'
 import { Guide } from './community'
 import { Rail, moveToFolder } from './community-tools'
 import { Privacy } from './insights'
@@ -891,6 +892,7 @@ function App() {
                         </div>
                       ) : null
                     })}
+                    <TestAccounts names={m.testAccounts} filter={person} />
                   </aside>
                 )}
               </div>

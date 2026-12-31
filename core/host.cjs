@@ -1,3 +1,5 @@
+const roster = require('./roster.cjs')
+const capacity = require('./capacity.cjs')
 const studio = require('./studio.cjs')
 const community = require('./community.cjs')
 const net = require('node:net')
@@ -122,13 +124,14 @@ class Host {
     check(Number.isSafeInteger(after) && after >= 0, 'Invalid replica cursor')
     s.mirror = false
     s.more = null
-    let bytes = 0,
+    let size = 0,
       count = 0
     for (const item of this.db.rows(this.scope, after)) {
       if (s.destroying || s.destroyed) return
-      send(s, { copy: this.forReplica(item) })
-      bytes += item.event.data.body.length
-      if (bytes >= 7000000 || ++count >= 128) {
+      const frame = { copy: this.forReplica(item) }
+      send(s, frame)
+      size += bytes(frame).length
+      if (size >= 7000000 || ++count >= 128) {
         s.more = item.seq
         return { more: item.seq }
       }
@@ -211,7 +214,7 @@ class Host {
       stream.addressSeen = raw.remoteAddress?.replace(/^::ffff:/, '')
       this.accept(stream)
     })
-    this.server.maxConnections = 80
+    this.server.maxConnections = capacity.sessions
     this.server.listen(this.opts.port || 0, this.opts.bind || '::')
     await once(this.server, 'listening')
     this.opts.port = this.server.address().port
@@ -373,7 +376,7 @@ class Host {
   }
   accept(s) {
     s.on('error', () => {})
-    if (this.clients.size >= 80) return s.destroy()
+    if (this.clients.size >= capacity.sessions) return s.destroy()
     this.clients.add(s)
     s.gnodeMeter = this.traffic
     s.setTimeout(15000)
@@ -384,7 +387,7 @@ class Host {
     s.on('close', () => {
       clearTimeout(login)
       this.clients.delete(s)
-      if (s.user && !this.stopping) this.broadcast()
+      if (s.user && !this.stopping) this.presence()
     })
     s.on('data', (buf) => {
       let rid
@@ -496,7 +499,7 @@ class Host {
     )
     if (m.members[user]) return
     check(
-      user !== m.owner && Object.keys(m.members).length < 96,
+      user !== m.owner && capacity.count(m.members) < capacity.members,
       'Network is full',
     )
     studio.admit(this)
@@ -509,6 +512,7 @@ class Host {
     const user = encode(s.remotePublicKey),
       m = this.m
     check(!m.bans[user], 'This identity is banned')
+    check(!capacity.parked(m.members[user]), 'Test account is parked')
     const p = validatedProfile(user, r.profile, r.stamp)
     check(Number.isSafeInteger(r.after) && r.after >= 0)
     if (!m.members[user]) {
@@ -520,7 +524,7 @@ class Host {
         )
         return
       }
-      check(Object.keys(m.members).length < 96, 'Network is full')
+      check(capacity.count(m.members) < capacity.members, 'Network is full')
       let role = 'member'
       if (user !== m.owner && r.publicJoin) {
         check(
@@ -551,44 +555,61 @@ class Host {
     this.save()
     s.user = user
     s.history = r.history === true
-    this.broadcast()
+    s.incremental = r.roster === 1
+    this.presence(s)
     const rebuild = !r.after && !this.historyIndex ? new Map() : null
-    for (const item of this.db.rows(this.scope, r.after)) {
+    // Index the last addressed sequence in memory during the first complete
+    // replay. A brand-new member can skip the entire encrypted event log.
+    const scan = !r.after && !this.deliveries ? new Map() : null
+    const caughtUp =
+      this.deliveries && (this.deliveries.get(user) || 0) <= r.after
+    for (const item of caughtUp ? [] : this.db.rows(this.scope, r.after)) {
       if (rebuild) history.record(rebuild, item)
+      if (scan) this.trackDelivery(scan, item)
       const e = item.event
       if (e.data.boxes[user] && this.allowed(user, e.data.room))
         this.send(s, { item })
     }
     if (rebuild) this.historyIndex = rebuild
+    if (scan) this.deliveries = scan
     this.send(s, {
       ready: true,
       mediaReady: true,
       reads: this.db.get('readState:' + this.key + ':' + user) || null,
     })
   }
+  trackDelivery(index, item) {
+    for (const user of Object.keys(item.event.data.boxes))
+      index.set(user, item.seq)
+  }
   allowed(user, room) {
     try {
-      return audience(this.m, room, user).includes(user)
+      if (room.startsWith('dm:'))
+        return audience(this.m, room, user).includes(user)
+      const channel = this.m.channels.find((c) => c.id === room)
+      return !!(
+        channel &&
+        this.m.members[user] &&
+        visible(this.m, channel, user)
+      )
     } catch {
       return false
     }
   }
-  view(user) {
+  view(user, index = roster.index(this)) {
     const { name, owner, members, channels, bans, invites, audit } = this.m
     const staff = admin(this.m, user)
     const social = (this.m.social || []).filter(
       (x) => x.from === user || x.to === user,
     )
     const people = {}
-    for (const [u, p] of Object.entries(members)) {
-      const live = [...this.clients].filter((c) => c.user === u)
-      const voice = live.find(
-        (c) => c.voice && this.allowed(user, c.voice),
-      )?.voice
+    const { live, profiles, testAccounts } = index
+    for (const [u, p] of profiles) {
+      const voice = live.get(u)?.find((room) => this.allowed(user, room))
       people[u] = {
         ...p,
         presence:
-          live.length && (p.presence !== 'invisible' || u === user)
+          live.has(u) && (p.presence !== 'invisible' || u === user)
             ? p.presence
             : 'offline',
         voice,
@@ -627,6 +648,7 @@ class Host {
       watchRoles: true,
       history: !!members[user]?.historyBefore && user !== owner,
       members: people,
+      ...(testAccounts.length && { testAccounts }),
       channels: channels.filter((c) => visible(this.m, c, user)),
       welcomes: (this.m.welcomes || []).filter(
         (x) =>
@@ -645,26 +667,46 @@ class Host {
         : {}),
     }
   }
-  broadcast() {
-    directory.announceRoutes(this)
+  presence(joining) {
+    // A reconnect burst should not trigger a full fan-out per socket.
+    // A login still gets its own state before any history or ready packet.
+    if (this.delegated || this.opts.secondary || this.clients.size < 24)
+      return this.broadcast()
+    if (joining) this.broadcast(joining)
+    if (!this.presenceTimer)
+      this.presenceTimer = setTimeout(() => {
+        this.presenceTimer = null
+        if (!this.stopping) this.broadcast()
+      }, 60)
+  }
+  broadcast(only) {
+    if (!only) {
+      clearTimeout(this.presenceTimer)
+      this.presenceTimer = null
+      directory.announceRoutes(this)
+    }
     for (const s of this.clients)
-      if (s.user && this.m.members[s.user]) {
-        if (
-          s.voice &&
-          (!this.allowed(s.user, s.voice) ||
-            !permission(this.m, s.user, 'voice') ||
-            this.m.members[s.user]?.until > Date.now())
-        )
-          s.voice = null
-        const state = this.view(s.user)
-        this.send(s, {
-          state,
-          sig: sign(this.opts.seed, state),
-          proof: this.m.sharing.hosts.length
-            ? (this.proof ??= hosting.snapshot(this))
-            : undefined,
-        })
-      }
+      if (
+        s.voice &&
+        (!this.m.members[s.user] ||
+          !this.allowed(s.user, s.voice) ||
+          !permission(this.m, s.user, 'voice') ||
+          this.m.members[s.user]?.until > Date.now())
+      )
+        s.voice = null
+    const idx = roster.index(this)
+    const proof = this.m.sharing.hosts.length
+      ? (this.proof ??= hosting.snapshot(this))
+      : undefined
+    for (const s of only ? [only] : this.clients) {
+      if (!s.user || !this.m.members[s.user]) continue
+      const state = this.view(s.user, idx)
+      roster.sendState(
+        this,
+        s,
+        roster.packet(this, s, state, idx.versions, proof),
+      )
+    }
   }
   log(user, op, target = '') {
     const actor = this.m.members[user]?.name
@@ -754,9 +796,9 @@ class Host {
       return
     }
     if (op === 'typing') {
-      const users = audience(m, r.room, u)
+      const users = new Set(audience(m, r.room, u))
       for (const c of this.clients)
-        if (c.user !== u && users.includes(c.user))
+        if (c.user !== u && users.has(c.user))
           send(c, { typing: u, room: r.room })
       return
     }
@@ -1059,11 +1101,12 @@ class Host {
     const users = audience(m, d.room, u)
     const channel = m.channels.find((c) => c.id === d.room)
     const recipients = Object.keys(d.boxes)
+    const allowedUsers = new Set(users)
     check(
       recipients.length &&
         recipients.every(
           (x) =>
-            users.includes(x) &&
+            allowedUsers.has(x) &&
             typeof d.boxes[x] === 'string' &&
             d.boxes[x].length === 107,
         ),
@@ -1190,14 +1233,18 @@ class Host {
     if (this.traffic.budget) this.traffic.budget.size = null
     item.seq = this.db.event(this.scope, d.uid).seq
     if (this.historyIndex) history.record(this.historyIndex, item)
+    if (this.deliveries) this.trackDelivery(this.deliveries, item)
     if (this.synced) send(this.secondary, { event: item })
     this.record?.(item)
+    let copy
     for (const c of this.clients) {
-      if (c.mirror && c.user) this.send(c, { copy: this.forReplica(item) })
-      if (recipients.includes(c.user)) this.send(c, { item })
+      if (c.mirror && c.user)
+        this.send(c, { copy: (copy ??= this.forReplica(item)) })
+      if (c.user && Object.hasOwn(d.boxes, c.user)) this.send(c, { item })
     }
   }
   async stop() {
+    clearTimeout(this.presenceTimer)
     clearInterval(this.cleaner)
     this.stopping = true
     shortLinks.stop(this)

@@ -1,3 +1,4 @@
+const capacity = require('./capacity.cjs')
 const {
   check,
   isKey,
@@ -34,7 +35,7 @@ function fallbackCard(h, limit = 32) {
     type: 'gnode-public-v2',
     key: h.key,
     name: h.m.name,
-    members: Object.keys(h.m.members).length,
+    members: capacity.count(h.m.members),
     expires: Date.now() + lease,
     routes,
   }
@@ -67,7 +68,7 @@ function card(host) {
     type: 'gnode-public-v1',
     key: host.key,
     name: host.m.name,
-    members: Object.keys(host.m.members).length,
+    members: capacity.count(host.m.members),
     expires: Date.now() + 60000,
   }
   return { data, sig: sign(host.opts.seed, data) }
@@ -91,7 +92,7 @@ function checked(value) {
       !name.trim() ||
       !Number.isInteger(members) ||
       members < 1 ||
-      members > 96 ||
+      members > capacity.members ||
       !Number.isSafeInteger(expires) ||
       expires <= now ||
       expires > now + (extended ? lease : 120000)

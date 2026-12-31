@@ -63,6 +63,11 @@ if((Get-FileHash "$env:LOCALAPPDATA\Programs\gnode\resources\app.asar").Hash -ne
     $env:GNODE_PACKAGE=$null
     if((Get-FileHash dist/app.js).Hash -ne $meta.hash){throw 'Bundle digest mismatch'}
 }
+if($meta.suite -eq 'scale'){
+    Invoke-GnodeCheck 'test/scale-ui.cjs'
+    Invoke-GnodeCheck 'test/mobile-ui.cjs'
+    Invoke-GnodeCheck '--require ./test/vm-network.cjs --test --test-concurrency=1 --test-reporter=tap test/*.test.cjs'
+}
 if($meta.suite -eq 'invites'){Invoke-GnodeCheck 'test/invites-ui.cjs'}
 $failures=@()
 foreach($suite in @('web','desktop','mobile','hosting','unit')){

@@ -46,11 +46,14 @@ test('Android storage authenticates state and replays ordered events after reope
 
 test('phone primary pauses and resumes, queued messages return, private replies survive restart', async (t) => {
   const db = storage()
-  let state, url
+  let state, url, service
+  const alerts = []
   const make = () =>
     new Peer(new MobileStore(db.root, db.key), (d) => {
       if (d.state) state = d.state
       if (d.invite) url = d.invite
+      if (d.service) service = d.service
+      if (d.alert) alerts.push(d.alert)
     })
   let phone = make()
   t.after(async () => {
@@ -59,6 +62,9 @@ test('phone primary pauses and resumes, queued messages return, private replies 
   })
   await phone.start()
   await phone.run({ op: 'identity', name: 'Test phone' })
+  assert.deepEqual(service, { serving: false, messaging: false })
+  await phone.run({ op: 'settings', settings: { keepConnected: true } })
+  assert.deepEqual(service, { serving: false, messaging: true })
   await phone.run({ op: 'create', name: 'Phone primary' })
   await wait(() => state.status === 'Connected')
   const { me, key, room } = state
@@ -82,6 +88,25 @@ test('phone primary pauses and resumes, queued messages return, private replies 
       (x) => x.room === dm && x.text === 'Private hello',
     ),
   )
+  assert.deepEqual(service, { serving: true, messaging: true })
+  await phone.run({ op: 'background', on: true })
+  const c = phone.clients.get(key)
+  const incoming = laptop.post(dm, { text: 'While the screen is locked' })
+  await wait(() => c.messages.has(incoming))
+  assert.deepEqual(alerts, ['direct'])
+  await phone.run({
+    op: 'markRead',
+    key,
+    room: dm,
+    account: me,
+    last: { [key]: incoming },
+  })
+  assert(c.reads.pending.has(incoming))
+  const ordinary = laptop.post(room, { text: 'No alert for a plain post' })
+  await wait(() => c.messages.has(ordinary))
+  assert.deepEqual(alerts, ['direct'])
+  await phone.run({ op: 'background', on: false })
+  assert(state.messages.some((m) => m.text === 'While the screen is locked'))
   await phone.run({ op: 'primary', key, on: false })
   assert(!state.serving)
   await wait(() => laptop.status !== 'Connected')
@@ -90,6 +115,7 @@ test('phone primary pauses and resumes, queued messages return, private replies 
   await phone.start()
   assert.equal(state.me, me)
   assert(state.paused)
+  assert.deepEqual(service, { serving: false, messaging: true })
   assert.equal(state.messages[0].text, 'Private hello')
   await phone.run({ op: 'primary', key, on: true })
   await wait(
@@ -97,6 +123,9 @@ test('phone primary pauses and resumes, queued messages return, private replies 
       laptop.messages.has(post) && phone.clients.get(key).messages.has(post),
   )
   assert(state.serving)
+  await phone.run({ op: 'stopMessaging' })
+  assert.deepEqual(service, { serving: true, messaging: false })
+  assert.equal(phone.db.get('mobilePrefs').keepConnected, false)
 })
 
 test('mobile settings stay local and call membership survives switching Networks', async (t) => {

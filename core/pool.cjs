@@ -162,8 +162,10 @@ class Pool {
         d.version === state.sharing.version && d.members[c.me],
         'Invalid Network checkpoint',
       )
-      this.proof = proof
-      this.db.set('proof:' + c.key, proof)
+      if (this.proof !== proof) {
+        this.proof = proof
+        this.db.set('proof:' + c.key, proof)
+      }
     } else {
       this.proof = null
       this.db.del('proof:' + c.key)

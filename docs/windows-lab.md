@@ -9,6 +9,7 @@ The Windows test runner uses VMware Workstation, PowerShell 7, Node.js, desktop 
 | `npm run test:vm` or `npm run e2e` | Build from source, pair a web client, test desktop chat, the Android renderer in Edge and community hosting |
 | `npm run test:vm -- -Suite desktop` | Windows UI only |
 | `npm run test:vm -- -Suite web` | Temporary pairing, standalone account creation, sealed WebRTC join, chat, JSON exports, desktop and Android backup imports, fresh browser recovery by file and phrase, failover to desktop and Android volunteers, opt-out and primary return |
+| `npm run test:vm -- -Suite scale -Packaged` | Install the local candidate from `release/scale`, test owner preservation across test-account enrollment and restart, exercise the phone UI and run all unit tests |
 | `npm run test:vm -- -Suite unit` | Node integration and unit tests inside the guest |
 | `npm run test:vm -- -Suite mobile` | Phone-sized Android UI with a temporary vault |
 | `npm run test:vm -- -Suite invites` | Standalone invite generator and recipient page from the sibling `../gnodeSite/join/index.html` on a guest-only loopback server |

@@ -1,3 +1,4 @@
+const capacity = require('./capacity.cjs')
 const Host = require('./host.cjs')
 const { encode, check, id } = require('./crypto.cjs')
 const { send } = require('./transport.cjs')
@@ -97,7 +98,7 @@ class Standby extends Host {
     check(
       u !== d.owner &&
         !this.m.members[u] &&
-        Object.keys(this.m.members).length < 96,
+        Object.keys(this.m.members).length < capacity.members,
       'Network is full',
     )
     this.m.members[u] = p
@@ -129,6 +130,7 @@ class Standby extends Host {
       this.savePending()
     }
     s.user = user
+    s.incremental = r.roster === 1
     this.broadcast()
     for (const item of this.db.rows(this.scope, r.after)) {
       if (s.destroying) break
@@ -154,7 +156,11 @@ class Standby extends Host {
                 ? c.voice
                 : live[c.user]?.voice || null,
           }
-      send(s, { proof: this.proof, live, joins: this.pending })
+      require('./roster.cjs').sendState(this, s, {
+        proof: this.proof,
+        live,
+        joins: this.pending,
+      })
     }
   }
   handle(s, r) {

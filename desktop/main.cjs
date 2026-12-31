@@ -310,6 +310,46 @@ async function start(n) {
       return
     }
     hosts.set(h.key, h)
+    // Local operator opt-in on initial launch only. Never accept this via
+    // invites, renderer IPC, shell links, or a second-instance command.
+    if (process.env.GNODE_ENROLL_TEST_ROSTER === h.key && identity) {
+      delete process.env.GNODE_ENROLL_TEST_ROSTER
+      let status
+      try {
+        const added = require('../core/load-accounts.cjs').enroll(
+          h,
+          id(identity.seed),
+        )
+        const saved = db.get(h.scope)
+        const names = Object.values(saved.members)
+          .filter(require('../core/capacity.cjs').parked)
+          .map((p) => p.name)
+        check(
+          names.length === 1000 &&
+            new Set(names).size === 1000 &&
+            saved.owner === id(identity.seed),
+        )
+        status = {
+          added,
+          retained: names.length,
+          unique: new Set(names).size,
+          ownerVerified: true,
+          port: h.opts.port,
+        }
+      } catch {
+        status = {
+          error:
+            'Enrollment failed. Check that the active account owns this primary.',
+        }
+      }
+      try {
+        fs.writeFileSync(
+          path.join(folder, 'test-roster-result.json'),
+          JSON.stringify(status),
+          { mode: 0o600 },
+        )
+      } catch {}
+    }
     h.onRouting = update
     n.route = h.route()
     save()

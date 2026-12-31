@@ -1,7 +1,7 @@
 # Use a clean, isolated clone. No guest credentials or VMware Tools required.
 [CmdletBinding()]
 param(
- [ValidateSet('all','desktop','web','mobile','hosting','unit','update','invites')][string]$Suite='all',
+ [ValidateSet('all','desktop','web','mobile','hosting','unit','update','invites','scale')][string]$Suite='all',
  [switch]$Packaged,
  [string]$UpgradeFrom,
  [switch]$LocalSignatures,
@@ -40,6 +40,10 @@ function New-GnodeDisc {
     $version=(Get-Content package.json -Raw|ConvertFrom-Json).version
     $installer="release\$version\gnode-Setup-$version.exe"
     $asar="release\$version\win-unpacked\resources\app.asar"
+    if($Suite -eq 'scale' -and $Packaged){
+        $installer="release\scale\gnode-Setup-$version.exe"
+        $asar="release\scale\win-unpacked\resources\app.asar"
+    }
     $meta=@{version=$version;suite=$Suite;packaged=[bool]($Packaged -or $UpgradeFrom);upgrade=$false}
     if($meta.packaged){
         $meta.hash=(Get-FileHash $installer).Hash
@@ -68,11 +72,12 @@ function New-GnodeDisc {
     # Only the release, test fixtures and required dependency directories go on the ISO.
     $deps=@((Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable).packages.GetEnumerator()|Where-Object {$_.Key -match '^node_modules/(@[^/]+/)?[^/]+$' -and !$_.Value.dev -and (Test-Path -LiteralPath $_.Key)}|ForEach-Object {$_.Key})
     $files=@('core','desktop','test/hosting-ui.cjs','package.json','test/web-ui.cjs','test/web-phone.cjs','web/standbys.cjs','test/vm-update.cjs','test/ui.cjs','test/gif-fixture.cjs','test/poll-ui.cjs','test/role-editor.cjs','test/mobile-ui.cjs','android/peer.cjs','android/store.cjs','dist','.cache/mobile/assets','node_modules/sharp','node_modules/@img/colour','node_modules/@img/sharp-win32-x64','node_modules/detect-libc','node_modules/semver','node_modules/playwright','node_modules/playwright-core','node_modules/axe-core')
-    if($Suite -in @('all','desktop','mobile','web')){ $files+=@('test/watch-fixture.webm','test/watch-stream.cjs','test/formatting.cjs') }
-    if($Suite -in @('all','web','unit')){
+    if($Suite -eq 'scale'){ $files+=@('test/scale-ui.cjs') }
+    if($Suite -in @('all','desktop','mobile','web','scale')){ $files+=@('test/watch-fixture.webm','test/watch-stream.cjs','test/formatting.cjs') }
+    if($Suite -in @('all','web','unit','scale')){
         $files+=@('host/manager.cjs','host/manager.html','host/manager.js','host/manager.css')
     }
-    if($Suite -in @('all','unit')){
+    if($Suite -in @('all','unit','scale')){
         $files+=@('test/vm-network.cjs','web/pool.cjs','examples/bot.cjs','ui/mention-draft.cjs','assets/community.webp','host/relay.cjs','host/replica.cjs','android/AndroidManifest.xml','android/node_modules/jsqr')
         $files+=@(Get-ChildItem test -File -Filter '*.test.cjs'|ForEach-Object {'test/'+$_.Name})
     }

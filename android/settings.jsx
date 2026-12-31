@@ -34,6 +34,7 @@ export const defaults = {
   reduced: false,
   raw: false,
   voiceSounds: true,
+  keepConnected: false,
   width: '640',
   facing: 'user',
   ice: '',
@@ -223,7 +224,36 @@ export function SettingsScreen({
         </>
       )}
       {page === 'Notifications' && (
-        <NotificationSettings networks={s.networks} value={v} change={change} />
+        <>
+          <section className="connectionPref">
+            {toggle('keepConnected', 'Stay connected in the background')}
+            <p>
+              Keep receiving messages when you switch apps or lock your phone.
+              This uses battery and data. Your phone only hosts Networks you
+              already enabled.
+            </p>
+            {v.keepConnected && (
+              <>
+                <small>
+                  Android shows an ongoing notification. Battery restrictions
+                  can delay messages. Force-stopping Gnode or restarting the
+                  phone requires reopening it.
+                </small>
+                <button
+                  type="button"
+                  onClick={() => window.Phone?.notificationSettings?.()}
+                >
+                  Android notification settings
+                </button>
+              </>
+            )}
+          </section>
+          <NotificationSettings
+            networks={s.networks}
+            value={v}
+            change={change}
+          />
+        </>
       )}
       {page === 'Profile' && (
         <>

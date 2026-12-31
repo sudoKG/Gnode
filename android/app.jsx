@@ -1,3 +1,4 @@
+import TestAccounts from '../ui/test-accounts.jsx'
 import { playTone } from '../ui/tones'
 import { useWebAccess } from '../ui/web-access'
 import { JoinNotice } from '../ui/join-notice'
@@ -308,7 +309,6 @@ function App() {
             : null,
         )
         S(d.state)
-        Phone.hosting(!!d.state.serving)
       }
       if (d.tone && (d.foreground !== false || document.hidden))
         playTone(d.tone)
@@ -1768,6 +1768,7 @@ function App() {
               </div>
             </div>
           ))}
+        <TestAccounts names={s.testAccounts} />
       </>,
     ],
     menu: [

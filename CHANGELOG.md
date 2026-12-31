@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.30 | Larger Networks and Android background messaging
+
+- **Grow your Network.** Updated hosts accept up to 1,024 members and 128 simultaneous connections. Compatible clients receive signed roster changes after the initial snapshot. Channel indexes and faster catch-up reduce work when switching rooms or reconnecting.
+- **Stay connected on Android.** Enable **Settings → Notifications → Stay connected in the background** and save. Your existing notification preferences still apply. You can turn it off from the ongoing notification without changing your hosting settings. Background connections use battery and data. Android power restrictions can delay alerts.
+- **Browse test accounts separately.** Gnode Community keeps its offline load-test accounts in a separate, searchable group. They receive no message keys and do not count toward public membership totals.
+
+Update the Network host and clients to use the larger limits and incremental updates. Open [Gnode Web](https://gnode.chat/app/) or reload an existing tab for the updated browser client.
+
 ## 0.4.29 | Watch Together in the call and shared playback
 
 - **Watch alongside your friends.** The video appears as a tile beside everyone in the call on desktop, Android and web. Choose the clapperboard to share a file or select **Join stream** on the tile. Tap the video to hide or show controls.

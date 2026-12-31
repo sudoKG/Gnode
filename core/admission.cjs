@@ -1,3 +1,4 @@
+const capacity = require('./capacity.cjs')
 // A volunteer can forward a signed application, never choose its role.
 // Reusable links prove possession without sharing the invite code with a host.
 const sodium = require('sodium-native')
@@ -99,13 +100,17 @@ function member(network, policy, host, request) {
 // Preserve the original signed checkpoint. Reconstruct the temporary roster
 // independently on every client before permitting encryption or delivery.
 function roster(d, host, joins = []) {
-  check(Array.isArray(joins) && joins.length <= 96)
+  check(Array.isArray(joins) && joins.length <= capacity.members)
   if (!joins.length) return d
   const members = { ...d.members }
   for (const request of joins) {
     const m = member(d.network, d.admission, host, request)
     const u = request.data.user
-    check(!members[u] && u !== d.owner && Object.keys(members).length < 96)
+    check(
+      !members[u] &&
+        u !== d.owner &&
+        Object.keys(members).length < capacity.members,
+    )
     members[u] = m
   }
   return { ...d, members }

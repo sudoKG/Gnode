@@ -85,7 +85,11 @@ function receive(c, room, { event, entries, before, more }) {
   }
   // Keep the order expected by search, replies and the scroll anchor. Never
   // advance an event cursor or emit a new-message notification for an excerpt.
-  if (verified.size) c.messages = new Map([...verified, ...c.messages])
+  if (verified.size)
+    c.messages = new (require('./message-index.cjs'))([
+      ...verified,
+      ...c.messages,
+    ])
   return { before, more: !!more }
 }
 function page(c, room, older = false) {

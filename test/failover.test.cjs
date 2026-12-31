@@ -31,7 +31,6 @@ test('authorized secondary promotes after primary loss, preserves state and resu
     bind: '127.0.0.1',
     secondary: id(mirror),
   }).start()
-  t.after(() => h.stop())
   const source = { host: '127.0.0.1', port: h.opts.port }
   const route = parse(h.makeInvite(1, 1))
   route.hosts = [source, { host: '127.0.0.1', port }]
@@ -40,6 +39,12 @@ test('authorized secondary promotes after primary loss, preserves state and resu
     primary: h.key,
     seed: mirror,
     options: { port, bind: '127.0.0.1' },
+  })
+  // Even if an assertion fails before promotion, stop the follower that
+  // starts listening as soon as the primary closes.
+  t.after(async () => {
+    await h.stop()
+    await (await next).stop()
   })
   await wait(() => h.synced)
   const a = new Client(db(), owner, { name: 'Owner' }, route).start()
@@ -61,7 +66,6 @@ test('authorized secondary promotes after primary loss, preserves state and resu
   await wait(() => b.messages.has(first) && a.pending.length === 0)
   await h.stop()
   const backup = await next
-  t.after(() => backup.stop())
   assert.equal(backup.m.invites[route.code].uses, 0)
   assert.ok(backup.db.event(backup.scope, first))
   await wait(

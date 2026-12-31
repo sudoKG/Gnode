@@ -2,6 +2,16 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.30 | Network size and background messaging
+
+The packaged development build passed 100 unit and integration tests in the offline Windows VM. The release upgrade check installed 0.4.29, verified the signed 0.4.30 update, restarted the app and matched the installed payload. Both x64 Linux packages were extracted and their app archives matched the Windows build. The Android version code increased to 33 and the APK certificate matched 0.4.29. Physical Android background delivery and the Linux GUI were not tested for this release.
+
+The loopback test in `test/scalability.test.cjs` starts a primary with 1,023 member profiles, admits the last member, connects 128 clients, and verifies decryption of the same channel message by every connected client. It compares a voice update to the observer’s full Network view. This test measures a short local burst. It does not establish sustained throughput on the Internet or on a phone.
+
+The separate roster test enrolls 1,000 offline identities. The primary holds their private seeds in its encrypted local database. They have no channels, DMs or hosting grants. They appear together under **Test accounts** on updated clients. The Windows VM test verifies the same owner, history and roster across restarts. The phone UI test browses the group and toggles background messaging. Android engine tests cover notification eligibility, unread state while hidden, preference persistence and independent hosting.
+
+Build a candidate with `npm run build`, `node android/bundle.cjs` and `npx --no-install electron-builder --win nsis --x64 --config.directories.output=release/scale --publish never`. Then run `npm run test:vm -- -Suite scale -Packaged`. For a separate signed Android APK use `pwsh -File android/build.ps1 -Candidate`. See [Android device checks](ANDROID.md#background-messaging) for lock-screen and carrier behavior beyond the offline Windows lab.
+
 ## 0.4.29 | Watch Together in the call and shared playback
 
 All 95 unit and integration tests passed in the offline VMware lab. The web suite verified playback between two browser members, cross-platform video frames and audio. The hosting suite passed. After correcting the role editor and isolating the formatting test from the emoji check, the desktop and mobile suites passed on separate runs. Tests covered live role changes during a video, local volume, joining again, the formatting toolbar and message expiration. The mobile suite used the Android renderer in Edge at phone widths, including 320 and 360 pixels. Physical devices were not tested.

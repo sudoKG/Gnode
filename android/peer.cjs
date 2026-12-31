@@ -215,6 +215,17 @@ class Peer {
     this.web.prune()
     clearTimeout(this.timer)
     this.timer = null
+    // The native service must not depend on an attached or running WebView.
+    const serving = [...this.clients.values()].some(
+      (x) => x.pool.report.enabled || this.hosts.has(x.key),
+    )
+    const messaging = !!this.identity && this.prefs.keepConnected === true
+    const mode = Number(serving) + 2 * Number(messaging)
+    if (mode !== this.serviceMode) {
+      this.serviceMode = mode
+      this.send({ service: { serving, messaging } })
+    }
+    if (this.background && !this.callKey && !this.web.enabled()) return
     const chats = this.allChats()
     const { key, room } =
       !this.clients.size &&
@@ -258,9 +269,7 @@ class Peer {
         publicDht: !!x.route.publicDht,
         internet: !!x.prefs.internet,
       })),
-      serving: [...this.clients.values()].some(
-        (x) => x.pool.report.enabled || this.hosts.has(x.key),
-      ),
+      serving,
     }
     const call = chats.get(this.callKey)
     if (call && call !== c) {
@@ -337,6 +346,7 @@ class Peer {
       Object.assign(state, {
         key: c.key,
         network: m?.name,
+        testAccounts: m?.testAccounts,
         independent: !!c.route.independent,
         listed: !!m?.listed,
         sharing: p,
@@ -544,6 +554,16 @@ class Peer {
         if (client.activeVoice) client.request('voice').catch(() => {})
       return
     }
+    if (op === 'background') {
+      this.background = !!on
+      if (!on) this.emit()
+      return
+    }
+    if (op === 'stopMessaging') {
+      this.prefs = { ...this.prefs, keepConnected: false }
+      this.db.set('mobilePrefs', this.prefs)
+      return this.emit()
+    }
     if (op === 'refresh') {
       this.web.clear()
       return this.emit()
@@ -607,6 +627,7 @@ class Peer {
       if (op === 'searchNetwork')
         return require('../core/chat-tools.cjs').results(c, text, this.prefs)
       if (op === 'markRead') {
+        if (this.background) return
         if (
           require('../core/unread.cjs').mark(
             this.allChats(),
@@ -710,6 +731,10 @@ class Peer {
           streamer: !!settings.streamer,
           mutedUntil: settings.mutedUntil || {},
           folders: settings.folders ?? this.prefs.folders,
+          keepConnected:
+            settings.keepConnected === undefined
+              ? this.prefs.keepConnected === true
+              : settings.keepConnected === true,
           alerts: settings.alerts !== false,
           dmAlerts: settings.dmAlerts !== false,
           channelAlerts: opt('channelAlerts', ['mentions', 'all', 'off']),

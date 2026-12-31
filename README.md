@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.29/gnode-Setup-0.4.29.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.29/gnode-Android-0.4.29.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.29/gnode-0.4.29-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.29/gnode-desktop-0.4.29-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.29](https://github.com/sudoKG/Gnode/releases/tag/v0.4.29) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-Setup-0.4.30.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-Android-0.4.30.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-0.4.30-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-desktop-0.4.30-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.30](https://github.com/sudoKG/Gnode/releases/tag/v0.4.30) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.29 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.30 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -26,7 +26,13 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-## New in 0.4.29
+## New in 0.4.30
+
+**Larger Networks.** Updated hosts accept up to 1,024 members and 128 simultaneous connections. After the first connection, compatible clients receive signed changes to the member list. Gnode also indexes messages by channel to make switching conversations faster.
+
+**Background messaging on Android.** Turn on **Settings → Notifications → Stay connected in the background** to keep listening for messages while the screen is locked. Hosting is optional. This uses extra battery and data, and Android power settings can delay delivery.
+
+## Watch Together and message tools
 
 Watch Together appears alongside participants in the call. In Network voice channels, viewers can play, pause and seek together. Owners can limit playback with **Network settings → Roles → Control Watch Together**. The message box also has an **Aa** toolbar for formatting, attachments and a one-message timer.
 
@@ -174,7 +180,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.29 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.30 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -265,7 +271,7 @@ On Android, long-press a message or tap **… → Copy text**. Copying preserves
 
 **Privacy boundaries.** Hosts can see membership, routing, timing and traffic sizes. The primary controls future membership. Direct calls can expose IP addresses to peers. A compromised account key can expose stored history. Gnode has no forward-secret message ratchet.
 
-**Current limits.** A Network supports up to 96 member accounts, 80 concurrent host sessions and 100 channels. Calls and independent groups are capped at eight people, Network group DMs at 16 and individual attachments at 4 MiB. These are software limits. See [known limitations](KNOWN_LIMITATIONS.md) for testing and reliability caveats.
+**Current limits.** A Network supports up to 1,024 member accounts, 128 concurrent host sessions and 100 channels. Older 0.4.29 hosts retain the earlier 96-account and 80-session limits. Updated primary hosts send signed roster changes to compatible clients. Android users can opt into [background messaging](ANDROID.md#background-messaging). Calls and independent groups are capped at eight people, Network group DMs at 16 and individual attachments at 4 MiB. These are software limits. See [known limitations](KNOWN_LIMITATIONS.md) for testing and reliability caveats.
 
 [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Threat model](THREAT_MODEL.md)
 

@@ -1,3 +1,4 @@
+const roster = require('./roster.cjs')
 const { EventEmitter } = require('node:events')
 const {
   id,
@@ -144,7 +145,7 @@ class Client extends EventEmitter {
     this.pending = db.get('pending:' + this.key) || []
     this.status = 'Offline'
     this.after = 0
-    this.messages = new Map()
+    this.messages = new (require('./message-index.cjs'))()
     this.pages = new Map()
     // Keep references to DMs so refreshing the inbox never scans channel history.
     this.directRooms = new Map()
@@ -241,6 +242,7 @@ class Client extends EventEmitter {
       authenticated = true
       send(s, {
         op: 'hello',
+        roster: 1,
         device: this.deviceSeed ? id(this.deviceSeed) : undefined,
         history: !host,
         rid: token(),
@@ -268,11 +270,16 @@ class Client extends EventEmitter {
       this.calls.clear()
       if (!this.closed && this.s === s) this.retry(targets.length)
     })
+    const assemble = roster.receiver()
+    let baseline
     s.on('data', (buf) => {
       this.traffic.rx += buf.length
+      let receivingState = true
       try {
         if (!authenticated || this.s !== s || this.closed) return s.destroy()
-        const r = read(buf)
+        let r = assemble(read(buf))
+        if (!r) return
+        receivingState = !!(r.state || r.delta)
         if (r.deviceChallenge && this.deviceSeed && !verified) {
           const p = r.deviceChallenge
           check(
@@ -319,13 +326,17 @@ class Client extends EventEmitter {
           this.media.prune()
           verified = true
           this.emit('change')
-        } else if (!host && r.state) {
-          check(
-            r.state.key === this.key && verify(this.key, r.state, r.sig),
-            'Network signature mismatch',
-          )
+        } else if (!host && (r.state || r.delta)) {
+          if (r.delta) r = roster.apply(this.key, this.me, baseline, r)
+          else
+            check(
+              r.state.key === this.key && verify(this.key, r.state, r.sig),
+              'Network signature mismatch',
+            )
           require('./community.cjs').validate(r.state.community)
           this.pool.primary(r.state, r.proof)
+          baseline = r
+          receivingState = false
           this.friends?.observe(this, r.state)
           const p = r.state.members[this.me]
           if (!p?.voice) this.activeVoice = null
@@ -436,7 +447,8 @@ class Client extends EventEmitter {
           })
         } else if (r.rid) this.calls.get(r.rid)?.(r)
       } catch (e) {
-        if (!verified || this.pool.syncing || host) s.destroy()
+        if (!verified || this.pool.syncing || host || receivingState)
+          s.destroy()
         this.emit('warning', 'Ignored malformed or unauthenticated packet')
       }
     })
@@ -561,7 +573,7 @@ class Client extends EventEmitter {
   // Only the signed Network state can add these rows. Chat payloads
   // cannot impersonate a join or trigger a new-message notification.
   timeline(room) {
-    const messages = [...this.messages.values()].filter((x) => x.room === room)
+    const messages = this.messages.inRoom(room)
     const welcomes = (this.meta?.welcomes || []).filter(
       (x) => x.room === room && this.meta.members[x.user],
     )

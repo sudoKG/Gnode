@@ -27,6 +27,7 @@ final class Engine {
     private static boolean started;
     private static volatile String fatal;
     private static volatile Main screen;
+    private static Context application;
     private static final String ALIAS = "gnode.vault.v1";
 
     private static byte[] key(Context ctx) throws Exception {
@@ -65,9 +66,16 @@ final class Engine {
 
     static synchronized void attach(Main activity) {
         screen=activity;
+        startRuntime(activity.getApplicationContext());
+    }
+    static Main foreground() {
+        Main target=screen;
+        return target!=null && target.visible && !target.isDestroyed() ? target : null;
+    }
+    static synchronized void startRuntime(Context ctx) {
         if (started) return;
         started=true;
-        Context ctx=activity.getApplicationContext();
+        application=ctx;
         output.execute(() -> {
             try {
                 System.loadLibrary("gnode");
@@ -91,7 +99,15 @@ final class Engine {
                 new Thread(() -> {
                     try (BufferedReader r=new BufferedReader(new InputStreamReader(input,"UTF-8"))) {
                         for(String line;(line=r.readLine())!=null;) {
-                            if(line.startsWith("{\"fatal\":")) fatal=line;
+                            if(line.startsWith("{\"service\":")){
+                                JSONObject mode=new JSONObject(line).getJSONObject("service");
+                                Hosting.configure(ctx,mode.optBoolean("serving"),mode.optBoolean("messaging"));
+                                continue;
+                            }
+                            if(line.startsWith("{\"fatal\":")){
+                                fatal=line;
+                                Hosting.configure(ctx,false,false);
+                            }
                             if (line.startsWith("{\"fileRequest\":")) {
                                 RecoveryFiles.request(ctx, screen, new JSONObject(line).getJSONObject("fileRequest"));
                                 continue;
@@ -147,6 +163,7 @@ final class Engine {
     }
     private static void fail(String error) {
         fatal="{\"fatal\":"+JSONObject.quote(error)+"}";
+        if(application!=null) Hosting.configure(application,false,false);
         deliver(fatal);
     }
     static void post(String payload) {
