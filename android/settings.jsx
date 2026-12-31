@@ -1,3 +1,4 @@
+import { Status, StatusEditor, editingProfile } from '../ui/status'
 import { NotificationSettings } from '../ui/notifications'
 import { UpdateSettings } from '../ui/update-banner'
 import { useEffect, useState } from 'react'
@@ -91,7 +92,9 @@ export function SettingsScreen({
   call,
 }) {
   const [v, set] = useState(() =>
-    page === 'Profile' ? { ...s.profile } : { ...defaults, ...s.prefs },
+    page === 'Profile'
+      ? { ...editingProfile(s.profile) }
+      : { ...defaults, ...s.prefs },
   )
   const [preparing, prepare] = useState(false)
   const [qr, showQr] = useState('')
@@ -188,7 +191,10 @@ export function SettingsScreen({
             <span className="grow">
               <b>{s.name}</b>
               <small>
-                {s.profile.status || presenceNames[s.profile.presence]}
+                <Status
+                  person={s.profile}
+                  fallback={presenceNames[s.profile.presence]}
+                />
               </small>
             </span>
             <ChevronRight />
@@ -278,7 +284,7 @@ export function SettingsScreen({
               onChange={(e) => change('bio', e.target.value)}
             />
           </label>
-          {field('status', 'Custom status', 64)}
+          <StatusEditor value={v} set={set} user={s.me} />
           {select('presence', 'Presence', {
             online: 'Online',
             idle: 'Idle',

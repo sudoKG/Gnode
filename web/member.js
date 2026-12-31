@@ -69,6 +69,7 @@ export function member(info, emit) {
         },
         meta: c?.meta,
         status: c?.status || 'Offline',
+        connectedAt: c?.connectedAt,
         pending: c?.pending.length || 0,
         via: c?.via,
         error:

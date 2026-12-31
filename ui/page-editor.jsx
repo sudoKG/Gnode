@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { PublicLanding } from './public-landing'
 import pageTools from '../core/public-page.cjs'
 import { api } from './shared'
+import { Globe2, Link2, Download } from 'lucide-react'
+import './page-editor.css'
 
 function localImage(url) {
   return typeof url === 'string' &&
@@ -38,7 +40,135 @@ async function exportHTML(props) {
       url: 'data:application/octet-stream;base64,' + data,
     })
 }
-export function PageEditor({ net, m, ready, access }) {
+async function copyLink(text) {
+  if (window.Phone) {
+    if (!Phone.copyMessage(text)) throw Error('Clipboard unavailable')
+  } else await api('copy', { text })
+}
+function CustomAddress({ page, fragment, allowed, ready, request }) {
+  const [name, change] = useState(() => pageTools.suggest(page.name))
+  const [state, update] = useState('')
+  const [busy, wait] = useState(false)
+  const [message, tell] = useState('')
+  const valid = pageTools.slug(name)
+  const active = state === 'published'
+  const owned = active || state === 'reserved'
+  const url = 'https://gnode.chat/n/' + name
+  async function run(action) {
+    wait(true)
+    tell('')
+    try {
+      if (action === 'copy') {
+        await copyLink(url)
+        tell('Custom link copied.')
+        return
+      }
+      const result = await request('pageAlias', {
+        action,
+        slug: name,
+        ...(action === 'publish' && { fragment }),
+      })
+      change(result.slug)
+      update(result.state)
+      tell(
+        action === 'publish'
+          ? 'Page published.'
+          : action === 'unpublish'
+            ? 'Page offline. Your name stays reserved.'
+            : {
+                available:
+                  'Available. Publish to reserve this name for this Network.',
+                reserved:
+                  'Reserved for this Network. The page is currently offline.',
+                published: 'This Network already has a published address.',
+                taken: 'This name is taken. Try another.',
+              }[result.state],
+      )
+    } catch (e) {
+      tell(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="gpAddress">
+      <h4>
+        <Globe2 size={17} />
+        Custom URL
+      </h4>
+      <label className="gpSlug">
+        <span>gnode.chat/n/</span>
+        <input
+          aria-label="Custom URL name"
+          value={name}
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="my-club"
+          disabled={busy || owned}
+          maxLength={36}
+          onChange={(e) => {
+            change(e.target.value.toLowerCase())
+            update('')
+            tell('')
+          }}
+        />
+      </label>
+      {!valid && (
+        <p>
+          Use 3–36 lowercase letters or numbers, separated by single hyphens.
+        </p>
+      )}
+      <p>
+        Checking sends your Network key and chosen name to gnode.chat.
+        Publishing saves a public copy of the selected details. Each Network can
+        reserve one name.
+      </p>
+      <div className="nsActions">
+        {!owned && (
+          <button
+            type="button"
+            disabled={!ready || busy || !valid}
+            onClick={() => run('check')}
+          >
+            Check name
+          </button>
+        )}
+        {(owned || state === 'available') && (
+          <button
+            type="button"
+            className="primary"
+            disabled={!allowed || busy || fragment.length > 7900}
+            onClick={() => run('publish')}
+          >
+            {active ? 'Update page' : 'Publish page'}
+          </button>
+        )}
+        {active && (
+          <>
+            <button type="button" disabled={busy} onClick={() => run('copy')}>
+              Copy custom link
+            </button>
+            <button
+              type="button"
+              disabled={busy || !ready}
+              onClick={() => run('unpublish')}
+            >
+              Unpublish
+            </button>
+          </>
+        )}
+      </div>
+      <div role="status">{busy ? 'Contacting gnode.chat…' : message}</div>
+      {active && (
+        <p>
+          Update after editing. Unpublish to hide this page, even if the Network
+          becomes invite-only. The address stays reserved.
+        </p>
+      )}
+    </div>
+  )
+}
+export function PageEditor({ net, m, ready, access, request }) {
   const x = m.studio || {}
   const [description, edit] = useState(x.description || '')
   const [rules, include] = useState(false),
@@ -86,10 +216,7 @@ export function PageEditor({ net, m, ready, access }) {
         await exportHTML({ page, web, photo, banner })
         set('Save requested. Host index.html on any static website.')
       } else {
-        const text = web + fragment
-        if (window.Phone) {
-          if (!Phone.copyMessage(text)) throw Error('Clipboard unavailable')
-        } else await api('copy', { text })
+        await copyLink(web + fragment)
         set('Public page link copied.')
       }
     } catch (e) {
@@ -97,25 +224,26 @@ export function PageEditor({ net, m, ready, access }) {
     }
   }
   return (
-    <div className="gnTools">
-      <h3>Public landing page</h3>
-      <p>
-        Share a snapshot by link or save a standalone page for your own website.
-        Nothing is uploaded here. Anyone with a copy can read these details,
-        even if you unlist later.
-      </p>
+    <div className="gnTools gpEditor">
+      <div>
+        <h3>Public landing page</h3>
+        <p>
+          Choose what people see before joining. Share a portable link, save the
+          page to your own site or reserve a custom address.
+        </p>
+      </div>
       {!allowed && (
         <p>
           Connect to the primary host and enable public listing under{' '}
           <button onClick={access}>Access</button> to share this page.
         </p>
       )}
-      <details open onChange={() => set('')}>
-        <summary>Choose public details</summary>
+      <div className="gpFields" onChange={() => set('')}>
         <label>
           Introduction
           <textarea
-            style={{ width: '100%', minHeight: 86 }}
+            placeholder="Tell people about your community…"
+            rows={3}
             value={description}
             maxLength={400}
             onChange={(e) => edit(e.target.value)}
@@ -148,6 +276,10 @@ export function PageEditor({ net, m, ready, access }) {
             {e.title} · {new Date(e.at).toLocaleString()}
           </label>
         ))}
+      </div>
+      <CustomAddress {...{ page, fragment, allowed, ready, request }} />
+      <details className="gpPortable" onChange={() => set('')}>
+        <summary>Portable link & HTML options</summary>
         {(m.photo || x.banner) && (
           <label>
             <input
@@ -179,10 +311,10 @@ export function PageEditor({ net, m, ready, access }) {
           disabled={!allowed || !web || tooLong}
           onClick={() => perform(false)}
         >
-          Copy page link
+          <Link2 size={16} /> Copy page link
         </button>
         <button disabled={!allowed || !web} onClick={() => perform(true)}>
-          Save HTML
+          <Download size={16} /> Save HTML
         </button>
       </div>
       {!web && <p>Use an HTTPS app URL without a query or fragment.</p>}
@@ -190,7 +322,13 @@ export function PageEditor({ net, m, ready, access }) {
         <p>Shorten the page for a shareable link or save the full HTML.</p>
       )}
       {status && <p role="status">{status}</p>}
-      <PublicLanding {...{ page, web, photo, banner }} preview />
+      <div className="gpPreview">
+        <div className="gpCaption">
+          <h4>Live preview</h4>
+          {art && <span>HTML export</span>}
+        </div>
+        <PublicLanding {...{ page, web, photo, banner }} preview />
+      </div>
     </div>
   )
 }

@@ -46,6 +46,30 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('Only the owner can request a public page signature over a Network connection', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const pages = require('../core/public-page.cjs')
+  const { verify } = require('../core/crypto.cjs')
+  const a = client(owner),
+    b = client()
+  await wait(() => [a, b].every((c) => c.status === 'Connected'))
+  h.opts.internet = true
+  h.m.listed = true
+  const page = {
+    action: 'publish',
+    slug: 'my-club',
+    fragment: pages.fragment({ v: 1, key: h.key, name: h.m.name }),
+  }
+  await assert.rejects(b.request('pageProof', page), /owner/)
+  const { data, sig } = await a.request('pageProof', page)
+  assert(verify(h.key, data, sig))
+  assert.equal(data[5], page.fragment)
+  h.m.listed = false
+  await assert.rejects(a.request('pageProof', page), /public access/)
+  const removal = await a.request('pageProof', { ...page, action: 'unpublish' })
+  assert(verify(h.key, removal.data, removal.sig))
+  assert.equal(removal.data[5], '')
+})
 test('Network device approvals, encrypted sync and revocation', async (t) => {
   const { client, owner, h, route } = await setup(t)
   const a = client(owner),
@@ -1452,4 +1476,147 @@ test('isolated HyperDHT bootstrap and key discovery over UDP', async (t) => {
   assert.equal(a.via, 'HyperDHT')
   const uid = a.post(h.m.channels[0].id, { text: 'over DHT' })
   await wait(() => a.messages.has(uid))
+})
+
+test('bounded replay includes new posts between pages, skips unrelated boxes and resumes from its cursor', async (t) => {
+  const { owner, h, client } = await setup(t)
+  const room = h.m.channels[0].id,
+    me = id(owner),
+    other = id(newSeed())
+  const add = (i, to) => {
+    const event = seal(owner, h.key, room, 'message', '', [to], {
+      text: 'item ' + i,
+    })
+    h.db.append(h.scope, event.data.uid, { event, time: Date.now() })
+    return event.data.uid
+  }
+  for (let i = 0; i < 135; i++) add(i, i === 12 ? other : me)
+  let pages = 0,
+    last
+  const page = h.replayPage.bind(h)
+  h.replayPage = (s, context) => {
+    page(s, context)
+    if (++pages === 1) last = add(135, me)
+  }
+  const c = client(owner)
+  await wait(() => c.status === 'Connected')
+  assert.equal(pages, 3)
+  assert.equal(c.messages.size, 135)
+  assert.equal(c.messages.get(last).text, 'item 135')
+  const stream = c.s
+  c.wake()
+  await wait(() => !c.waking)
+  assert.equal(c.s, stream)
+  c.s.destroy()
+  await wait(() => c.status === 'Offline')
+  c.wake()
+  await wait(() => c.status === 'Connected')
+  assert.equal(pages, 4)
+  assert.equal(c.messages.size, 135)
+})
+test('approved devices resume queued edits after reconnect and exclude private drafts', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client(owner)
+  await wait(() => a.status === 'Connected' && b.status === 'Connected')
+  const { online, current } = await a.request('devices', { action: 'list' })
+  const target = online.find((x) => x !== current)
+  await a.request('devices', { action: 'update', previous: [], ids: online })
+  const room = h.key + h.m.channels[0].id,
+    dm = h.key + 'dm:private'
+  const base = { theme: 'dark', drafts: { [room]: 'saved' } }
+  await b.request('syncDevice', { action: 'auto', enable: true, data: base })
+  await b.request('syncDevice', { action: 'now', data: base })
+  b.s.destroy()
+  await wait(() => b.status === 'Offline')
+  clearTimeout(b.timer)
+  require('../core/sync.cjs').queue(b, {
+    theme: 'dark',
+    drafts: { [room]: 'offline', [dm]: 'private' },
+    turnPass: 'secret',
+  })
+  await a.request('syncDevice', {
+    action: 'send',
+    target,
+    data: { theme: 'light', drafts: { [room]: 'stale' } },
+  })
+  b.wake()
+  await wait(
+    () => b.status === 'Connected' && !b.db.get('pendingSync:' + h.key),
+  )
+  const { data } = await a.request('syncDevice', { action: 'get' })
+  assert.deepEqual(data, {
+    theme: 'light',
+    drafts: { [room]: { text: 'offline' } },
+  })
+  await b.request('syncDevice', { action: 'auto', enable: false })
+  assert(!b.db.get('syncBase:' + h.key))
+})
+test('Network emoji references survive renames, and member profile details are validated', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client()
+  await wait(
+    () =>
+      a.status === 'Connected' &&
+      b.status === 'Connected' &&
+      a.meta.members[b.me],
+  )
+  await a.request('expression', {
+    name: 'wave',
+    kind: 'emoji',
+    src: 'data:image/png;base64,AAAA',
+  })
+  const asset = h.m.community.assets[0]
+  await assert.rejects(
+    b.request('expression', { rename: asset.id, name: 'hello' }),
+  )
+  const room = h.m.channels[0].id,
+    uid = a.post(room, { text: 'Hey' })
+  await wait(() => b.messages.has(uid))
+  const text = ':gnode:' + asset.id
+  b.post(room, { text, active: true }, 'reaction', uid)
+  await wait(() => a.messages.get(uid)?.reactions[text]?.includes(b.me))
+  await a.request('expression', { rename: asset.id, name: 'hello' })
+  assert.equal(h.m.community.assets[0].id, asset.id)
+  assert.equal(h.m.community.assets[0].name, 'hello')
+  await assert.rejects(
+    b.request('flair', { theme: '', website: 'http://example.invalid' }),
+  )
+  await b.request('flair', {
+    theme: 'leaf',
+    interests: ['Games', 'Music', 'Games'],
+    website: 'https://example.invalid',
+  })
+  assert.deepEqual(h.m.members[b.me].flair.interests, ['Games', 'Music'])
+  const accounts = require('../core/accounts.cjs')
+  const p = {
+    name: 'Sam',
+    status: '🎧 Listening',
+    statusUntil: Date.now() + 60000,
+  }
+  const stamp = accounts.proof(b.seed, p, Date.now())
+  assert(accounts.authentic(b.me, p, stamp))
+  assert(
+    !accounts.authentic(b.me, { ...p, statusUntil: p.statusUntil + 1 }, stamp),
+  )
+  await b.request('profile', { profile: p, stamp })
+  await wait(() => a.meta.members[b.me].statusUntil === p.statusUntil)
+  const plain = { name: 'Sam', status: '' }
+  await b.request('profile', {
+    profile: plain,
+    stamp: accounts.proof(b.seed, plain, stamp.revision + 1),
+  })
+  await wait(() => !a.meta.members[b.me].statusUntil)
+})
+test('resilience excludes repeated sockets, stale reports and simulated outages', () => {
+  const score = require('../core/resilience.cjs')
+  const p = {
+    hosts: [{ user: 'a' }, { user: 'b' }],
+    ready: ['a', 'a', 'b', 'other'],
+  }
+  assert.equal(score(p, true).score, 90)
+  assert.equal(score(p, true, null, ['a']).score, 65)
+  assert.equal(score(p, false).score, 0)
+  assert.equal(score(p, true, 'b').score, 25)
 })

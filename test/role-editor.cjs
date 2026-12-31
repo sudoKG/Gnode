@@ -7,6 +7,22 @@ module.exports = async function exerciseRoleEditor(page, platform) {
   const label = (name) => settings.getByLabel(name, { exact: true })
   await button('Public page').click()
   await settings.locator('.gnLanding h1').waitFor()
+  assert(
+    await settings.locator('.glCard').evaluate((card) => {
+      const hero = card.querySelector('.glHero')
+      const title = card.querySelector('h1')
+      return (
+        hero.clientWidth >= card.clientWidth - 2 &&
+        title.getBoundingClientRect().top >
+          hero.getBoundingClientRect().bottom &&
+        card.scrollWidth <= card.clientWidth + 1 &&
+        card.querySelectorAll('.glActions a').length === 0 &&
+        card.querySelectorAll('.glActions span').length === 2
+      )
+    }),
+  )
+  await settings.getByLabel('Custom URL name').fill('my-club')
+  assert((await button('Publish page').count()) === 0)
   assert(await button('Copy page link').isDisabled())
   assert(await button('Save HTML').isDisabled())
   await button('Roles').click()

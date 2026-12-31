@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.31 | Public pages, profiles and more resilient Networks
+
+- **Share a public Network.** The settings preview, portable link and standalone HTML now share a responsive layout. Owners can use **Network settings → Public page → Check name** to publish an optional address like `gnode.chat/n/my-club`. Checking sends the name and Network key to gnode.chat. Publishing stores the selected public snapshot there. Each Network can reserve one name. Unpublishing hides the page and keeps the name reserved.
+- **Keep conversations moving.** History loads in smaller batches. Desktop and Android can try alternate hosts when a route stalls. The resilience score shows how much volunteer coverage your Network has. Calls can briefly pause during a handoff.
+- **Reconnect on Android.** Gnode checks the connection when the app resumes or the phone changes networks. Android power settings can still delay messages.
+- **Sync across approved devices.** Opt in under **Network settings → Safety & access → Devices & encrypted sync** to share supported preferences and channel drafts between desktop and Android. DM drafts and connection credentials stay local.
+- **Personalize your Network.** Add custom emoji, profile banners, pronouns, interests and a website. Choose a status emoji and a time for it to clear.
+
+Update your primary host and volunteers for the new features. Existing portable links and self-hosted pages work independently of the optional directory.
+
 ## 0.4.30 | Larger Networks and Android background messaging
 
 - **Grow your Network.** Updated hosts accept up to 1,024 members and 128 simultaneous connections. Compatible clients receive signed roster changes after the initial snapshot. Channel indexes and faster catch-up reduce work when switching rooms or reconnecting.

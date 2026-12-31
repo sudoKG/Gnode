@@ -93,3 +93,57 @@ test('Screen limits apply to the screen sender alone, retaining orientation and 
   assert.deepEqual(media.volumes({ bad: 1, [key]: 0 }), { [key]: 0 })
   assert.deepEqual(media.volumes({ [key]: 1 }), {})
 })
+
+test('custom address requires the public primary owner and a matching snapshot', async () => {
+  const { authorize, manage } = require('../core/page-alias.cjs')
+  const { newSeed, id } = require('../core/crypto.cjs')
+  const seed = newSeed(),
+    key = id(seed),
+    owner = id(newSeed())
+  const h = {
+    opts: { seed, internet: true },
+    key,
+    m: { owner, listed: true, name: p.name },
+  }
+  const r = {
+    action: 'publish',
+    slug: 'my-club',
+    fragment: pages.fragment({ ...p, key }),
+  }
+  const s = { user: owner }
+  assert.equal(pages.suggest('My Club!'), 'my-club')
+  for (const bad of [
+    'ab',
+    'a/b',
+    'x--y',
+    'ABC',
+    'abc-',
+    '-name',
+    'test?url',
+    'q'.repeat(37),
+  ])
+    assert(!pages.slug(bad))
+  assert.throws(() => authorize(h, { user: 'member' }, r))
+  assert.throws(() => authorize({ ...h, delegated: true }, s, r))
+  assert.throws(() => authorize(h, s, { ...r, fragment: pages.fragment(p) }))
+  const c = {
+    prefs: {},
+    key,
+    me: owner,
+    meta: h.m,
+    status: 'Connected',
+    request: async (op, args) => {
+      assert.equal(op, 'pageProof')
+      return authorize(h, s, args)
+    },
+  }
+  const post = async (url, opts) => {
+    assert.equal(url, 'https://gnode.chat/n/index.php')
+    assert.equal(JSON.parse(opts.body).data[5], r.fragment)
+    return { ok: true, json: () => ({ slug: r.slug, state: 'published' }) }
+  }
+  assert.equal((await manage(c, r, post)).state, 'published')
+  h.m.listed = false
+  assert.throws(() => authorize(h, s, r))
+  assert.equal(authorize(h, s, { ...r, action: 'unpublish' }).data[5], '')
+})

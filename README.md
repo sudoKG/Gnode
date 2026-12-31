@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-Setup-0.4.30.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-Android-0.4.30.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-0.4.30-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.30/gnode-desktop-0.4.30-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.30](https://github.com/sudoKG/Gnode/releases/tag/v0.4.30) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-Setup-0.4.31.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-Android-0.4.31.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-0.4.31-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.31/gnode-desktop-0.4.31-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.31](https://github.com/sudoKG/Gnode/releases/tag/v0.4.31) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.30 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.31 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -26,7 +26,15 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-## New in 0.4.30
+## New in 0.4.31
+
+**Public Network pages.** Preview the page on desktop or mobile, share a portable link or save a standalone HTML file. Owners can also reserve an optional custom address like `gnode.chat/n/my-club` under **Network settings → Public page**.
+
+**Profiles and conversations.** Set a status that clears automatically, personalize your Network profile and use custom Network emoji. Approved devices can opt in to encrypted sync for channel drafts and selected preferences.
+
+**More reliable connections.** Gnode loads history in smaller batches, checks for alternate hosts and shows a resilience score. Android checks your connections when you resume the app or switch networks.
+
+## Network size and Android background messaging
 
 **Larger Networks.** Updated hosts accept up to 1,024 members and 128 simultaneous connections. After the first connection, compatible clients receive signed changes to the member list. Gnode also indexes messages by channel to make switching conversations faster.
 
@@ -148,13 +156,22 @@ Unread counts survive a restart. A conversation clears when you reach the bottom
 
 For Network messages, each account syncs encrypted read positions through that Network's updated primary host. When a volunteer is hosting, changes stay local until the primary returns. For independent DMs, your linked devices exchange read positions when they can connect to each other. Your friend receives no read receipt.
 
+### Profiles, statuses and emoji
+
+- In **Settings → Profile**, add an emoji to your status and choose when it clears. Updated clients hide it at the selected time. Older hosts and clients may keep displaying it as plain text.
+- In **Network settings → My profile**, preview your banner, bio, pronouns, up to six interests and an HTTPS website. The address is selectable text and opens no external connection.
+- In **Network settings → Expressions**, administrators can upload and rename emoji. Members can search the Network library in the composer and reaction picker. Renaming keeps existing reactions attached to the same artwork.
+
 ## The people are the network
 
 Every community chooses its own primary host. If Orbit Studio goes offline, other Networks keep running independently. Orbit Studio can also keep going if a member volunteers to host a synchronized copy **before** the primary disconnects.
 
 1. **The owner chooses who can help.** Open **Network hosting** and select **Trusted members** for specific volunteers or **Community hosting** to let any member opt in. Save the settings.
 2. **A volunteer opts in.** On another member’s device, open **Network hosting → Host on this device → Enable hosting**. On Android, choose **Host on this phone**. Wait for **Ready to host**.
-3. **Existing members reconnect.** In Standard mode, Gnode tries a reachable volunteer if the primary goes offline. When the primary returns, the devices reconnect and sync their messages.
+3. **Existing members reconnect.** In Standard mode, Gnode tries a reachable volunteer if the primary goes offline. Desktop and Android can probe two other authorized hosts when a route stalls. During a call they continue checking for the primary so that messages and new members can sync when it returns. Calls can briefly interrupt during a handoff.
+4. **Check Network resilience.** Open hosting to see the score. A connected host earns 25 points. When the primary is online, the first three distinct volunteers it reports as ready add 40, 25 and 10 points. The score measures redundancy. It cannot establish public reachability or whether hosts share the same power or Internet connection.
+
+Updated clients request history in pages of up to 64 events, pausing after about 1 MiB of delivered data or one larger event. This does not grant access to older private messages. Android checks the connection on resume and after a network change. Enable background messaging to keep the service running while the app is minimized.
 
 <details>
 <summary>See Maya’s hosting settings with Leo ready to take over</summary>
@@ -180,12 +197,12 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.30 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.31 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
 
-Allow Internet discovery for Internet-enabled Networks when prompted. A LAN-only Network stays local. Link again to copy newly joined Networks. Pending messages, drafts, notification preferences and blocked lists stay local. Read positions sync when the relevant host or linked device is reachable. Updated primary hosts allow one active call per account per Network.
+Allow Internet discovery for Internet-enabled Networks when prompted. A LAN-only Network stays local. Link again to copy newly joined Networks. Pending messages and blocked lists stay local. To sync supported appearance and sound preferences and text channel drafts between desktop and Android, go to **Network settings → Safety & access → Devices & encrypted sync**. Approve both devices and enable automatic sharing on each. **Sync now** requests an immediate exchange. Offline edits wait for the primary host. Pending local edits take priority when both devices edit the same field. DM drafts and connection credentials are excluded. Read positions sync when the relevant host or linked device is reachable. Updated primary hosts allow one active call per account per Network.
 
 Pairing leaves hosting keys on the original device. Switching accounts under **Linked devices** pauses hosting for the previous account on that device. To test a hosting handoff, use a separate member identity.
 
@@ -218,6 +235,17 @@ Open **Settings → Notifications** to change global alerts, direct messages, in
 The installed version and **Check for updates** are in **Settings → Profile** on desktop and **Settings** on Android. The button checks GitHub immediately, including previously dismissed versions. Automatic checks can be disabled in Connections. Internet access must be enabled. Choose **Update now** to use the existing verified installer flow.
 
 ## Find and manage communities
+
+<details>
+<summary>Share a public Network page or reserve a custom link</summary>
+
+As the owner, connect to the primary host and enable Internet joins and public listing. Open **Network settings → Public page** to preview your introduction, selected events and optional rules.
+
+**Copy page link** makes a portable snapshot. **Save HTML** creates a standalone page that you can host yourself, with an option to include the icon and banner. Neither requires registering a name.
+
+For a short address like `gnode.chat/n/my-club`, use Standard mode and choose **Check name**. This sends the requested name and public Network key to gnode.chat. **Publish page** stores the selected public details there and permanently reserves one name for that Network key. Use **Update page** to publish changes. **Unpublish** hides the page and keeps the name reserved. Do this separately if you switch to invite-only. Copies of earlier snapshots can still be read.
+
+</details>
 
 <details>
 <summary>Join or leave Gnode Community and discover public Networks</summary>

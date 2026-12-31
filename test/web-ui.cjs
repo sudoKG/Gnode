@@ -192,7 +192,53 @@ async function run() {
       rules: 'Be kind',
       events: [{ title: 'Game night', at: Date.now() + 60000 }],
     }
-    const publicURL = web.url() + pageTools.fragment(pageData)
+    const baseURL = web.url(),
+      originalSize = web.viewportSize()
+    const publicURL = baseURL + pageTools.fragment(pageData)
+    for (const width of [320, 390, 1201]) {
+      await web.setViewportSize({ width, height: 568 })
+      await web.goto(
+        baseURL +
+          pageTools.fragment({
+            ...pageData,
+            key: pageTools.communityKey,
+            name: width === 1201 ? 'Gnode Community' : 'X'.repeat(48),
+            description: 'W'.repeat(400),
+          }),
+      )
+      await web.reload()
+      await web.locator('.glMark img').waitFor()
+      assert(
+        await web.locator('.glCard').evaluate((card) => {
+          const hero = card.querySelector('.glHero'),
+            body = card.querySelector('.glBody'),
+            buttons = [...card.querySelectorAll('.glActions a')]
+          const rect = card.getBoundingClientRect()
+          return (
+            hero.clientWidth === card.clientWidth &&
+            card.scrollWidth <= card.clientWidth + 1 &&
+            rect.left >= 0 &&
+            rect.right <= innerWidth &&
+            rect.top >= 0 &&
+            body.querySelector('h1').getBoundingClientRect().top >=
+              hero.getBoundingClientRect().bottom &&
+            buttons.length === 2 &&
+            buttons.every(
+              (b) =>
+                b.clientHeight >= 44 &&
+                b.getBoundingClientRect().right <= rect.right,
+            ) &&
+            [...body.querySelectorAll('small,code')].every(
+              (e) => e.scrollWidth <= e.clientWidth + 1,
+            )
+          )
+        }),
+      )
+    }
+    await web.setViewportSize(originalSize)
+    console.log(
+      'PASS public page responsive banner, long text, key and join controls',
+    )
     await web.goto(publicURL)
     await web.reload()
     await web.locator('.gnLanding h1').waitFor()
@@ -425,6 +471,18 @@ async function run() {
           .getByRole('button', { name: 'Make invite-only', exact: true })
           .waitFor()
         await click(host, 'Public page')
+        assert.equal(
+          await host.getByLabel('Custom URL name').inputValue(),
+          'local-web-test',
+        )
+        await host.getByLabel('Custom URL name').fill('bad--name')
+        assert(
+          await host.getByRole('button', { name: 'Check name' }).isDisabled(),
+        )
+        await host.getByLabel('Custom URL name').fill('my-club')
+        assert(
+          await host.getByRole('button', { name: 'Check name' }).isEnabled(),
+        )
         const htmlFile = path.resolve(dir, 'network-page.html')
         await app.evaluate(({ dialog }, file) => {
           dialog.savedOriginal = dialog.showSaveDialog

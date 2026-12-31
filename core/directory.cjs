@@ -11,7 +11,7 @@ const {
 const { send } = require('./transport.cjs')
 const { networkPhoto } = require('./rules.cjs')
 const { setTimeout: delay } = require('node:timers/promises')
-const COMMUNITY = 'V7Gx7-e8XrBgKONBRz4mtgLsluvQCEzUS166SQIXKBo'
+const COMMUNITY = require('./public-page.cjs').communityKey
 const NAME = 'Gnode Community'
 
 // The signed card is the entire public record. No invite, IP address, user

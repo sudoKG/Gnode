@@ -1,0 +1,45 @@
+.gnResilience {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #46cfee14, #8d8cff08);
+  border: 1px solid #50cfee32;
+  min-width: 0;
+  font-size: 14px;
+}
+.gnResilience > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gnResilience b {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.gnResilience span,
+.gnResilience summary {
+  font-size: 12px;
+  opacity: 0.82;
+}
+.gnResilience summary {
+  cursor: pointer;
+}
+.gnResilience [role='meter'] {
+  background: #8294ac35;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.gnResilience i {
+  height: 7px;
+  background: linear-gradient(90deg, #38b9ff, #3fe0ad);
+  border-radius: 8px;
+}
+.gnResilience p {
+  font-size: 13px;
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}

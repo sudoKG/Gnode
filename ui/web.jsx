@@ -537,24 +537,29 @@ function Pair() {
   )
 }
 if (window.top === window) {
-  const page = publicPage.read(location.hash)
+  const hosted = document.getElementById('root').dataset.network
+  const page = publicPage.read(hosted || location.hash)
   if (page)
     root.render(
       <PublicLanding
         page={page}
-        web={location.origin + location.pathname}
-        join={() => {
-          pendingJoin = publicPage.link(page)
-          history.replaceState(
-            null,
-            '',
-            location.pathname + '#join/' + pendingJoin.slice(13),
-          )
-          root.render(<Start />)
-        }}
+        web={location.origin + (hosted ? '/app/' : location.pathname)}
+        join={
+          hosted
+            ? undefined
+            : () => {
+                pendingJoin = publicPage.link(page)
+                history.replaceState(
+                  null,
+                  '',
+                  location.pathname + '#join/' + pendingJoin.slice(13),
+                )
+                root.render(<Start />)
+              }
+        }
       />,
     )
-  else if (location.hash.startsWith('#network/'))
+  else if (hosted || location.hash.startsWith('#network/'))
     root.render(
       <main className="gnLanding">
         <p>Invalid or incomplete Network page. Ask the owner for a new link.</p>

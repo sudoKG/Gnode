@@ -71,7 +71,21 @@ export function insertEmoji(ref, draft, save, value) {
   })
 }
 
-export function EmojiPicker({ user, choose, close, assets }) {
+export function ReactionIcon({ value, assets }) {
+  if (!value.startsWith(':gnode:')) return value
+  const a = assets?.find((x) => x.kind === 'emoji' && x.id === value.slice(7))
+  return a ? (
+    <img
+      className="reactionGlyph"
+      alt={':' + a.name + ':'}
+      title={':' + a.name + ':'}
+      src={a.src}
+    />
+  ) : (
+    <span title="Emoji removed">◇</span>
+  )
+}
+export function EmojiPicker({ user, choose, close, assets, reaction = false }) {
   const dialog = useRef(),
     grid = useRef()
   const last = choices.get(user) || { recent: [], tone: 0 }
@@ -88,6 +102,11 @@ export function EmojiPicker({ user, choose, close, assets }) {
     grid.current.scrollTop = 0
   }, [tab, query])
   const words = query.toLowerCase().replace(/[:_]/g, ' ').trim()
+  const custom = assets?.filter(
+    (x) =>
+      (x.kind === 'emoji' || (!reaction && x.kind === 'sticker')) &&
+      x.name.replaceAll('_', ' ').includes(words),
+  )
   const ids = words
     ? index
         .filter(([, terms]) =>
@@ -149,26 +168,21 @@ export function EmojiPicker({ user, choose, close, assets }) {
             <X size={19} />
           </button>
         </div>
-        {assets?.some((x) => x.kind !== 'sound') && (
+        {!!custom?.length && (
           <div className="networkExpressions">
-            {assets
-              .filter(
-                (x) =>
-                  x.kind !== 'sound' && x.name.includes(query.toLowerCase()),
-              )
-              .map((x) => (
-                <button
-                  type="button"
-                  title={x.kind + ' · ' + x.name}
-                  key={x.id}
-                  onClick={() => {
-                    choose(x)
-                    close()
-                  }}
-                >
-                  <img src={x.src} alt={x.name} />
-                </button>
-              ))}
+            {custom.map((x) => (
+              <button
+                type="button"
+                title={x.kind + ' · ' + x.name}
+                key={x.id}
+                onClick={() => {
+                  choose(reaction ? ':gnode:' + x.id : x)
+                  close()
+                }}
+              >
+                <img src={x.src} alt={x.name} />
+              </button>
+            ))}
           </div>
         )}
         <div className="emojiTabs">

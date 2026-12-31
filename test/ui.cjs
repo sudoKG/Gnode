@@ -357,6 +357,9 @@ async function test() {
   await a.getByLabel('Tagline').fill('Fresh water')
   await a.getByLabel('Pronouns').fill('she/her')
   await a.getByLabel('About me').fill('Local Network profile')
+  await a.getByLabel('Interests', { exact: true }).fill('Sailing, Music')
+  await a.getByLabel('Website', { exact: true }).fill('https://example.invalid')
+  await a.locator('.gnPreview .gnDetails').getByText('Sailing').waitFor()
   await click(a, 'Save profile')
   await waitForIPC(
     a,
@@ -388,6 +391,19 @@ async function test() {
   await b.getByLabel('Message', { exact: true }).press('Enter')
   await a
     .locator('img.customExpression.emoji[alt=":wavetest:"]')
+    .first()
+    .waitFor({ state: 'attached' })
+  const emojiMessage = b
+    .locator('article')
+    .filter({ has: b.locator('img.customExpression.emoji[alt=":wavetest:"]') })
+    .last()
+  await emojiMessage.hover()
+  await click(emojiMessage.locator('.tools'), 'React')
+  await b
+    .locator('.networkExpressions button[title="emoji · wavetest"]')
+    .click()
+  await a
+    .locator('img.reactionGlyph[alt=":wavetest:"]')
     .first()
     .waitFor({ state: 'attached' })
   await a.getByLabel('Community rules').fill('')

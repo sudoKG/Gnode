@@ -53,7 +53,7 @@ import {
   Input,
 } from './shared'
 import { grants, roleColor } from './roles'
-import { EmojiPicker, insertEmoji } from './emoji'
+import { EmojiPicker, insertEmoji, ReactionIcon } from './emoji'
 const readFile = (f) =>
   new Promise((resolve, reject) => {
     if (f.size > 4 * 1024 * 1024)
@@ -297,7 +297,8 @@ export function Chat({
   }
   const picker = (fn) => (
     <EmojiPicker
-      assets={pop === 'emoji' && !dm ? m.community?.assets : null}
+      reaction={pop !== 'emoji'}
+      assets={!dm ? m.community?.assets : null}
       user={me}
       choose={safe(fn)}
       close={() => P(null)}
@@ -551,7 +552,11 @@ export function Chat({
                           disabled={x.archived}
                           onClick={safe(() => react(x, e))}
                         >
-                          {e} {u.length}
+                          <ReactionIcon
+                            value={e}
+                            assets={m.community?.assets}
+                          />{' '}
+                          {u.length}
                         </button>
                       ))}
                   </div>

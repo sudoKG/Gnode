@@ -91,6 +91,17 @@ test('phone primary pauses and resumes, queued messages return, private replies 
   assert.deepEqual(service, { serving: true, messaging: true })
   await phone.run({ op: 'background', on: true })
   const c = phone.clients.get(key)
+  const stream = c.s
+  await phone.run({ op: 'networkChanged' })
+  await wait(() => !c.waking)
+  assert.equal(c.s, stream)
+  // Simulate a long sleep with the ordinary retry timer suspended.
+  c.s.destroy()
+  await wait(() => c.status === 'Offline')
+  clearTimeout(c.timer)
+  await phone.run({ op: 'networkChanged' })
+  await wait(() => c.status === 'Connected')
+  assert.notEqual(c.s, stream)
   const incoming = laptop.post(dm, { text: 'While the screen is locked' })
   await wait(() => c.messages.has(incoming))
   assert.deepEqual(alerts, ['direct'])

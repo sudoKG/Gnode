@@ -1,0 +1,23 @@
+.gnStatus {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.gnStatus > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gnStatus > div button,
+.gnStatus > div select {
+  width: auto;
+  min-height: 36px;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 10px;
+}
+.gnStatus > div select {
+  min-width: 100px;
+  flex: 1;
+}

@@ -101,7 +101,27 @@ function publicRoute(data, isKey) {
     throw Error('Invalid public Network link')
   return { key: data.key, hosts: [], publicDht: true, publicJoin: 'join' }
 }
+function slug(value) {
+  return (
+    typeof value === 'string' &&
+    value.length >= 3 &&
+    value.length <= 36 &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+  )
+}
+function suggest(name) {
+  return clean(name, 48)
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 36)
+    .replace(/^-|-$/g, '')
+}
 module.exports = {
+  slug,
+  suggest,
+  communityKey: 'V7Gx7-e8XrBgKONBRz4mtgLsluvQCEzUS166SQIXKBo',
   snapshot,
   read,
   link,

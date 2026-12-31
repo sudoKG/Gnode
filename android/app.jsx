@@ -1,10 +1,12 @@
+import { Status } from '../ui/status'
+import { Resilience } from '../ui/resilience'
 import TestAccounts from '../ui/test-accounts.jsx'
 import { playTone } from '../ui/tones'
 import { useWebAccess } from '../ui/web-access'
 import { JoinNotice } from '../ui/join-notice'
 import { useHistory } from '../ui/use-history'
 import { mentioned, roleIds } from '../core/roles.cjs'
-import { EmojiPicker, insertEmoji } from '../ui/emoji'
+import { EmojiPicker, insertEmoji, ReactionIcon } from '../ui/emoji'
 import { Rich } from '../ui/rich'
 import { MentionInput } from '../ui/mentions'
 import { messageBody } from '../ui/mention-draft.cjs'
@@ -75,7 +77,7 @@ import { PollCreator, PollResults } from '../ui/polls'
 import { GifPicker, GifImage, GifButton } from '../ui/gifs'
 import { UpdateBanner } from '../ui/update-banner'
 import { Directory, communityPhoto } from '../ui/directory'
-import { Guide, Banner } from '../ui/community'
+import { Guide, Banner, ProfileDetails } from '../ui/community'
 import {
   Rail,
   moveToFolder,
@@ -103,7 +105,11 @@ function ask(op, data = {}) {
     const payload = JSON.stringify({ ...data, op, rid })
     if (
       payload.length >
-      (op === 'transferPart' || op === 'syncDevice' ? 400000 : 65536)
+      ((op === 'manage' && data.action === 'expression') ||
+      op === 'transferPart' ||
+      op === 'syncDevice'
+        ? 400000
+        : 65536)
     )
       return reject(Error('Request too large'))
     waiting.set(rid, { resolve, reject })
@@ -885,6 +891,11 @@ function App() {
           </p>
         </div>
       </div>
+      <Resilience
+        sharing={s.sharing}
+        connected={connected}
+        standby={s.standby}
+      />
       {connected && !s.local && (
         <small>Connection · {s.via === 'TCP' ? 'Direct' : s.via}</small>
       )}
@@ -1112,6 +1123,7 @@ function App() {
               'flair',
               'studio',
               'syncDevice',
+              'pageAlias',
               'devices',
               'transferPart',
               'reports',
@@ -1395,7 +1407,8 @@ function App() {
           </div>
           <Banner flair={viewed.flair} />
           <VerifyIdentity key={member} me={me} user={member} />
-          {viewed.status && <p>{viewed.status}</p>}
+          <Status person={viewed} as="p" />
+          <ProfileDetails flair={viewed.flair} />
           {(viewed.flair?.bio || viewed.bio) && (
             <>
               <h3>About me</h3>
@@ -1751,9 +1764,13 @@ function App() {
                       {p.id === me ? ' (you)' : ''}
                     </span>
                     <small>
-                      {p.status ||
-                        presenceNames[p.presence] ||
-                        (p.online ? 'Online' : 'Offline')}
+                      <Status
+                        person={p}
+                        fallback={
+                          presenceNames[p.presence] ||
+                          (p.online ? 'Online' : 'Offline')
+                        }
+                      />
                     </small>
                   </span>
                 </button>
@@ -2043,6 +2060,7 @@ function App() {
                     : null
                   : {
                       status: s.status,
+                      connectedAt: s.connectedAt,
                       meta: {
                         independent: s.independent,
                         owner: s.ownerId,
@@ -2291,7 +2309,11 @@ function App() {
                                   act('reaction', m, { text: emoji })
                                 }
                               >
-                                {emoji} {ids.length}
+                                <ReactionIcon
+                                  value={emoji}
+                                  assets={s.guide?.assets}
+                                />{' '}
+                                {ids.length}
                               </button>
                             ),
                         )}
@@ -2430,6 +2452,8 @@ function App() {
       {panel === 'reactEmoji' && selected && (
         <EmojiPicker
           user={me}
+          reaction
+          assets={!dm ? s.guide?.assets : null}
           choose={(text) => act('reaction', selected, { text })}
           close={close}
         />

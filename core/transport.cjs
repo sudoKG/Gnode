@@ -14,7 +14,10 @@ const {
 const maxFrame = 9 * 1024 * 1024
 function send(s, obj) {
   if (s.destroyed || s.destroying) return false
-  const buf = bytes(obj)
+  return sendFrame(s, bytes(obj))
+}
+function sendFrame(s, buf) {
+  if (s.destroyed || s.destroying) return false
   check(buf.length <= maxFrame, 'Message exceeds transport limit')
   if (s._writableState?.buffered > maxFrame * 4) {
     s.destroy()
@@ -151,6 +154,7 @@ async function dial(target, route, seed, getDht) {
 }
 module.exports = {
   send,
+  sendFrame,
   read,
   endpoints,
   invite,

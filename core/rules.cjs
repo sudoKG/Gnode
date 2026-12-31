@@ -22,6 +22,10 @@ function profile(p) {
     bio: field(p.bio || '', 300),
     pronouns: field(p.pronouns || '', 32),
     status: field(p.status || '', 64),
+    ...(p.status?.trim() &&
+      Number.isSafeInteger(p.statusUntil) &&
+      p.statusUntil > 0 &&
+      p.statusUntil < 8640000000000000 && { statusUntil: p.statusUntil }),
     avatar,
     presence: ['idle', 'busy', 'invisible'].includes(p.presence)
       ? p.presence

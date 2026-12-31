@@ -231,18 +231,32 @@ class Client extends EventEmitter {
     s.gnodeMeter = this.traffic ??= { tx: 0, rx: 0 }
     let authenticated = false,
       verified = false
-    const timer = setTimeout(
-      () => s.destroy(),
-      target.web ? 62000 : target.dht ? 30000 : this.pool.proof ? 3200 : 6500,
-    )
+    const handshakeLimit = target.web
+      ? 62000
+      : target.dht
+        ? 30000
+        : this.pool.proof
+          ? 3200
+          : 6500
+    let timer = setTimeout(() => s.destroy(), handshakeLimit)
+    const handoff =
+      this.pool.accelerate &&
+      this.pool.proof &&
+      setTimeout(() => {
+        if (!authenticated && !this.closed && this.s === s)
+          this.pool.accelerate(s, entry)
+      }, 550)
     s.setKeepAlive(4000)
     s.setTimeout(15000)
     s.on('connect', () => {
       if (encode(s.remotePublicKey) !== key) return s.destroy()
+      clearTimeout(handoff)
+      s.gnodeAuthenticated = true
       authenticated = true
       send(s, {
         op: 'hello',
         roster: 1,
+        replay: 1,
         device: this.deviceSeed ? id(this.deviceSeed) : undefined,
         history: !host,
         rid: token(),
@@ -261,6 +275,7 @@ class Client extends EventEmitter {
       })
     })
     s.on('close', () => {
+      clearTimeout(handoff)
       clearTimeout(timer)
       if (this.s !== s) return
       this.activeVoice = null
@@ -359,7 +374,11 @@ class Client extends EventEmitter {
           require('./parts.cjs').receive(this, r.partMirror)
         else if (r.copy) this.pool.receive(r.copy, host)
         else if (r.copied) this.pool.copied(host)
-        else if (r.ready) {
+        else if (r.replayMore && !s.mediaReady) {
+          clearTimeout(timer)
+          timer = setTimeout(() => s.destroy(), Math.max(15000, handshakeLimit))
+          send(s, { op: 'continueReplay', rid: token(), nonce: r.replayMore })
+        } else if (r.ready) {
           s.mediaReady = r.mediaReady === true
           clearTimeout(timer)
           this.attempt = 0
@@ -453,15 +472,47 @@ class Client extends EventEmitter {
       }
     })
   }
+  wake() {
+    if (this.closed || this.route.independent) return
+    if (this.status === 'Offline' && this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+      this.start()
+      return
+    }
+    if (
+      this.status !== 'Connected' ||
+      this.waking ||
+      Date.now() - this.lastWake < 2500
+    )
+      return
+    const stream = this.s
+    this.lastWake = Date.now()
+    this.waking = setTimeout(() => {
+      if (!this.closed && this.s === stream && this.status === 'Connected')
+        stream.destroy()
+    }, 5500)
+    // An older host's "unknown request" reply also proves the socket is live.
+    const done = () => {
+      clearTimeout(this.waking)
+      this.waking = null
+    }
+    this.request('ping').then(done, done)
+  }
   retry(n) {
     if (this.closed) return
     this.attempt++
     this.update('Offline', 'Waiting for a host')
     this.timer = setTimeout(
-      () => this.start(),
-      this.attempt % n
-        ? 150
-        : Math.min(12000, 700 * 2 ** Math.min(4, this.attempt / n - 1)),
+      () => {
+        this.timer = null
+        this.start()
+      },
+      this.pool.next
+        ? 0
+        : this.attempt % n
+          ? 150
+          : Math.min(12000, 700 * 2 ** Math.min(4, this.attempt / n - 1)),
     )
   }
   apply(item, via, delivery) {
@@ -551,7 +602,8 @@ class Client extends EventEmitter {
         if (
           d.kind === 'reaction' &&
           typeof body.text === 'string' &&
-          body.text.length <= 16
+          (body.text.length <= 16 ||
+            (!d.room.startsWith('dm:') && /^:gnode:[\w-]{24}$/.test(body.text)))
         ) {
           const set = new Set(
             Object.hasOwn(msg.reactions, body.text)
@@ -598,6 +650,8 @@ class Client extends EventEmitter {
   }
   request(op, args = {}) {
     if (op === 'transferPart') return require('./parts.cjs').client(this, args)
+    if (op === 'pageAlias')
+      return require('./page-alias.cjs').manage(this, args)
     if (op === 'syncDevice') return require('./sync.cjs').run(this, args)
     if (op === 'report') args = require('./moderation.cjs').report(this, args)
     if (op === 'friend' && this.friends) args = this.friends.prepare(this, args)
@@ -718,6 +772,7 @@ class Client extends EventEmitter {
   }
   async flush() {
     if (this.sending) return
+    const stream = this.s
     this.sending = true
     try {
       while (!this.closed && this.status === 'Connected') {
@@ -729,7 +784,14 @@ class Client extends EventEmitter {
           if (viaStandby) this.pool.remember(p.event)
           this.pending = this.pending.filter((x) => x !== p)
         } catch (e) {
-          if (this.status !== 'Connected' || this.closed) break
+          if (
+            this.status !== 'Connected' ||
+            this.closed ||
+            stream !== this.s ||
+            stream?.destroying ||
+            stream?.destroyed
+          )
+            break
           p.failed = e.message
           this.emit('warning', e.message)
         }
@@ -737,6 +799,8 @@ class Client extends EventEmitter {
       }
     } finally {
       this.sending = false
+      if (!this.closed && stream !== this.s && this.status === 'Connected')
+        this.flush()
     }
   }
   outbox() {
@@ -759,6 +823,7 @@ class Client extends EventEmitter {
     this.media.prune(true)
     this.closed = true
     clearTimeout(this.expiryTimer)
+    clearTimeout(this.waking)
     clearTimeout(this.syncTimer)
     clearTimeout(this.reads.timer)
     clearTimeout(this.timer)

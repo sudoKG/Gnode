@@ -1,3 +1,4 @@
+import { Status } from './status'
 import TestAccounts from './test-accounts.jsx'
 import { Guide } from './community'
 import { Rail, moveToFolder } from './community-tools'
@@ -322,7 +323,7 @@ function App() {
         <strong style={{ color: roleColor(m.roles, p) }}>
           {p.nickname || p.name}
         </strong>
-        {p.status && <small>{p.status}</small>}
+        <Status person={p} as="small" />
       </div>
       {m.owner === id && <Crown size={15} />}
     </button>
@@ -637,7 +638,9 @@ function App() {
                 />
                 <div className="grow">
                   <strong>{s.profile.name}</strong>
-                  <small>{s.profile.status || s.profile.presence}</small>
+                  <small>
+                    <Status person={s.profile} fallback={s.profile.presence} />
+                  </small>
                 </div>
               </button>
               <Icon

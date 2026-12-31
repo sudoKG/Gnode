@@ -298,7 +298,7 @@ class Pool {
       const row = this.db.event(this.copy, d.uid)
       for (const s of h.clients)
         if (s.user && h.allowed(s.user, d.room)) {
-          if (d.boxes[s.user]) send(s, { item: row })
+          if (!s.replay && d.boxes[s.user]) send(s, { item: row })
         }
     }
   }
@@ -421,21 +421,39 @@ class Pool {
       if (!this.c.closed && this.c.delegate) this.scheduleProbe()
     }, this.probeDelay)
   }
+  accelerate(stream, current) {
+    if (
+      !this.proof ||
+      !(this.proof.data.expires > Date.now()) ||
+      this.probes.size
+    )
+      return
+    const seen = new Set([current.key])
+    for (const entry of this.candidates()) {
+      if (seen.has(entry.key)) continue
+      seen.add(entry.key)
+      this.probe(entry, stream, true).catch(() => {})
+      if (seen.size >= 3) break
+    }
+  }
   prefer() {
     const c = this.c
-    if (!c.delegate || c.closed || this.probes.size) return
+    if (!c.delegate || c.closed || c.sending || this.probes.size) return
     const list = this.candidates()
     const earlier = this.proof.data.hosts.slice(
       0,
       this.proof.data.hosts.findIndex((x) => x.key === c.delegate.key),
     )
     const wanted = list.filter(
-      (x) => !x.host || earlier.some((h) => h.key === x.key),
+      // A primary return also confirms provisional joins and merges posts.
+      // Keep probing it in calls, deferring only lateral volunteer changes.
+      (x) =>
+        !x.host || (!c.activeVoice && earlier.some((h) => h.key === x.key)),
     )
     for (const entry of wanted.slice(0, 18))
       this.probe(entry, c.s).catch(() => {})
   }
-  async probe(entry, stream) {
+  async probe(entry, stream, recovery = false) {
     const c = this.c
     const s = await c.dial(entry)
     s.on('error', () => {})
@@ -459,6 +477,11 @@ class Pool {
       try {
         if (
           c.s === stream &&
+          !stream.destroying &&
+          !stream.destroyed &&
+          (recovery
+            ? !stream.gnodeAuthenticated
+            : (!c.activeVoice || !entry.host) && !c.sending) &&
           !c.closed &&
           read(buf).available &&
           encode(s.remotePublicKey) === entry.key

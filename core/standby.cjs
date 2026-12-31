@@ -132,15 +132,7 @@ class Standby extends Host {
     s.user = user
     s.incremental = r.roster === 1
     this.broadcast()
-    for (const item of this.db.rows(this.scope, r.after)) {
-      if (s.destroying) break
-      if (
-        item.event.data.boxes[user] &&
-        this.allowed(user, item.event.data.room)
-      )
-        send(s, { item })
-    }
-    send(s, { ready: true, mediaReady: true })
+    this.beginReplay(s, r)
   }
   broadcast() {
     if (!this.proof) return

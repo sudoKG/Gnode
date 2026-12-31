@@ -2,6 +2,12 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.31 | Public pages and Network reliability
+
+The headless Windows VM exercised the public page at 320, 390 and 1,201 pixels, the desktop and mobile settings preview, long names and descriptions, browser handoff, portable links and standalone HTML. The web, desktop, phone-sized Edge and hosting suites passed before the version bump. A separate VM run verified the signed in-app update from the 0.4.30 installer to the packaged 0.4.31 build and checked the installed payload.
+
+The local PHP registry test used disposable keys to verify signed publication, duplicate prevention, updates, unpublishing, stale requests and restoration. Both Linux archives were extracted and their app resources matched the Windows package. The Android APK signature matches 0.4.30. Physical Android power management and Linux desktop behavior were not retested for this release.
+
 ## 0.4.30 | Network size and background messaging
 
 The packaged development build passed 100 unit and integration tests in the offline Windows VM. The release upgrade check installed 0.4.29, verified the signed 0.4.30 update, restarted the app and matched the installed payload. Both x64 Linux packages were extracted and their app archives matched the Windows build. The Android version code increased to 33 and the APK certificate matched 0.4.29. Physical Android background delivery and the Linux GUI were not tested for this release.

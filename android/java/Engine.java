@@ -124,6 +124,7 @@ final class Engine {
                 pipe.write(Base64.encode(secret,Base64.NO_WRAP));
                 pipe.write(10);
                 android.os.Handler power = new android.os.Handler(android.os.Looper.getMainLooper());
+                watchNetwork(ctx, power);
                 power.post(new Runnable(){ public void run(){
                     int level=ctx.getSystemService(android.os.BatteryManager.class).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
                     Engine.post("{\"op\":\"power\",\"value\":"+level+"}");
@@ -136,6 +137,41 @@ final class Engine {
             }
         });
     }
+    // One callback per process, including when only the messaging service runs.
+    private static void watchNetwork(Context ctx, android.os.Handler handler) {
+        try {
+            android.net.ConnectivityManager manager = ctx.getSystemService(android.net.ConnectivityManager.class);
+            manager.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+                private android.net.Network current;
+                private boolean validated;
+                private final Runnable wake = () -> Engine.post("{\"op\":\"networkChanged\"}");
+                private void schedule() {
+                    handler.removeCallbacks(wake);
+                    handler.postDelayed(wake, 650);
+                }
+                @Override public void onAvailable(android.net.Network network) {
+                    current = network;
+                    validated = false;
+                    schedule();
+                }
+                @Override public void onLost(android.net.Network network) {
+                    if (network.equals(current)) {
+                        current = null;
+                        handler.removeCallbacks(wake);
+                    }
+                }
+                @Override public void onCapabilitiesChanged(android.net.Network network, android.net.NetworkCapabilities caps) {
+                    if (!network.equals(current)) return;
+                    boolean usable = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    if (usable && !validated) schedule();
+                    validated = usable;
+                }
+            });
+        } catch (RuntimeException unavailable) {
+            // Foreground wake and normal connection retries remain active.
+        }
+    }
+
     private static void messageAlert(Context ctx, JSONObject event) {
         android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
         if (!nm.areNotificationsEnabled()) return;

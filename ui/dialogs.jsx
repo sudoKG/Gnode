@@ -1,3 +1,5 @@
+import { Status, StatusEditor, editingProfile } from './status'
+import { ProfileDetails } from './community'
 import { WebHost } from './web-host'
 import { NotificationSettings } from './notifications'
 import { UpdateSettings } from './update-banner'
@@ -74,7 +76,7 @@ export function Dialogs({
             checkUpdates: true,
             directFriends: true,
             ...prefs,
-            ...s.profile,
+            ...editingProfile(s.profile),
             voiceSounds: prefs.voiceSounds !== false,
           }
         : type === 'channel'
@@ -543,9 +545,26 @@ export function Dialogs({
       'Settings',
       'Save changes',
       async () => {
-        const { name, bio, pronouns, status, presence, avatar, ...options } = v
+        const {
+          name,
+          bio,
+          pronouns,
+          status,
+          statusUntil,
+          presence,
+          avatar,
+          ...options
+        } = v
         await api('prefs', options)
-        await api('profile', { name, bio, pronouns, status, presence, avatar })
+        await api('profile', {
+          name,
+          bio,
+          pronouns,
+          status,
+          statusUntil,
+          presence,
+          avatar,
+        })
       },
       <>
         <div className="tabs">
@@ -585,7 +604,7 @@ export function Dialogs({
             </div>
             {input('bio', 'About me', { maxLength: 300 })}
             <div className="cols">
-              {input('status', 'Custom status', { maxLength: 64 })}
+              <StatusEditor value={v} set={set} user={me} />
               {select('presence', 'Presence', {
                 online: 'Online',
                 idle: 'Idle',
@@ -1179,7 +1198,7 @@ export function Dialogs({
               {[
                 p.flair?.pronouns || p.pronouns,
                 data === m.owner && 'Owner',
-                p.status || p.presence,
+                p.presence,
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -1187,6 +1206,8 @@ export function Dialogs({
           </div>
         </div>
         <Banner flair={p.flair} />
+        <Status person={p} as="p" />
+        <ProfileDetails flair={p.flair} />
         <p>{p.flair?.bio || p.bio}</p>
         <VerifyIdentity key={data} me={me} user={data} />
         <div className="key">

@@ -629,7 +629,7 @@ export function NetworkSettings({
             )}
             {page === 'Public page' && owner && (
               <PageEditor
-                {...{ net, m, ready }}
+                {...{ net, m, ready, request }}
                 access={() => change('Access')}
               />
             )}

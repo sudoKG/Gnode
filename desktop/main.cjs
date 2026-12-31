@@ -174,6 +174,7 @@ function state() {
         fault: h?.fault,
         meta: c?.meta,
         status: c?.status || 'Offline',
+        connectedAt: c?.connectedAt,
         via: c?.via,
         error: c?.error || n.error,
         pending: c?.pending.length || 0,

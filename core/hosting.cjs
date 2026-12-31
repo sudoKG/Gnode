@@ -88,6 +88,11 @@ function snapshot(h) {
             ...(p.nickname && { nickname: p.nickname }),
             ...(p.bot && { bot: p.bot }),
             ...(p.flair && { flair: p.flair }),
+            ...(p.status &&
+              (!p.statusUntil || p.statusUntil > Date.now()) && {
+                status: p.status,
+                statusUntil: p.statusUntil,
+              }),
             ...(p.acceptedGuide && { acceptedGuide: p.acceptedGuide }),
             role: p.role,
             ...(p.extraRoles?.length && { extraRoles: p.extraRoles }),

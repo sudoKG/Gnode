@@ -1,3 +1,4 @@
+import { Resilience } from '../ui/resilience'
 import { useState } from 'react'
 import { visible, grants, roleIds, builtIn } from '../core/roles.cjs'
 import './studio.css'
@@ -31,12 +32,14 @@ export function Banner({ m }) {
 }
 function DevicePanel({ request, prefs, savePrefs, run }) {
   const [auto, enable] = useState(false),
+    [sync, setSync] = useState({}),
     [d, set] = useState(),
     [ids, choose] = useState([]),
     [id, change] = useState('')
   async function refresh() {
     const r = await request('devices', { action: 'list' })
     enable(await request('syncDevice', { action: 'status' }))
+    setSync(await request('syncDevice', { action: 'details' }))
     set(r)
     choose(r.allowed.length ? r.allowed : [r.current])
   }
@@ -165,9 +168,40 @@ function DevicePanel({ request, prefs, savePrefs, run }) {
                 approved devices
               </label>
               <p>
-                Enable on both devices. The latest received snapshot replaces
-                matching drafts. Finish editing on one device before switching.
+                Enable on both devices. Changes queue offline and resume at the
+                primary host. Pending local edits take priority in the same
+                field.
               </p>
+              {auto && (
+                <div className="nsStack">
+                  <small role="status">
+                    {sync.pending
+                      ? 'Changes waiting to send'
+                      : sync.sent
+                        ? 'Last sent ' + new Date(sync.sent).toLocaleString()
+                        : 'Automatic sync on'}
+                    {sync.received
+                      ? ' · Last received ' +
+                        new Date(sync.received).toLocaleString()
+                      : ''}
+                  </small>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      run(async () =>
+                        setSync(
+                          await request('syncDevice', {
+                            action: 'now',
+                            data: prefs,
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    Sync now
+                  </button>
+                </div>
+              )}
               {savePrefs && (
                 <button
                   onClick={() =>
@@ -442,6 +476,12 @@ export function Studio({
           </details>
           <details>
             <summary>What if the primary goes offline?</summary>
+            <Resilience
+              sharing={m.sharing}
+              connected={net.status === 'Connected'}
+              standby={m.standby}
+              offline={v.offline}
+            />
             <p>Select additional hosts to take offline in this simulation.</p>
             {hosts.map((k) => (
               <label key={k}>

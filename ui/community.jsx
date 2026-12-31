@@ -23,14 +23,45 @@ export function Banner({ flair }) {
     </div>
   )
 }
+export function ProfileDetails({ flair }) {
+  if (!flair) return null
+  const tags = Array.isArray(flair.interests)
+    ? flair.interests.filter((x) => typeof x === 'string').slice(0, 6)
+    : []
+  const site =
+    typeof flair.website === 'string' && flair.website.startsWith('https://')
+      ? flair.website.slice(0, 180)
+      : ''
+  if (!site && !tags.length) return null
+  return (
+    <div className="gnDetails">
+      {tags.map((t, i) => (
+        <span key={i}>{t}</span>
+      ))}
+      {site && <code title="Website">{site}</code>}
+    </div>
+  )
+}
 export function NetworkProfile({ m, me, save, disabled }) {
   const [busy, prepare] = useState(false)
   const [p, set] = useState(m.members[me]?.flair || { theme: '', motto: '' })
+  const [tags, change] = useState((p.interests || []).join(', '))
+  const interests = tags
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+  const invalid = interests.length > 6 || interests.some((x) => x.length > 24)
   return (
     <div className="nsStack">
       <h3>My Network profile</h3>
       <p>Choose how you appear in {m.name}.</p>
-      <Banner flair={p} />
+      <div className="gnPreview">
+        <Banner flair={p} />
+        <strong>{m.members[me]?.nickname || m.members[me]?.name}</strong>{' '}
+        <small>{p.pronouns || m.members[me]?.pronouns}</small>
+        <p>{p.bio || m.members[me]?.bio}</p>
+        <ProfileDetails flair={{ ...p, interests }} />
+      </div>
       <p>
         These details apply only here. Leave fields empty to use your main
         profile. Other members may still see your main profile.
@@ -59,6 +90,29 @@ export function NetworkProfile({ m, me, save, disabled }) {
           maxLength={300}
           value={p.bio || ''}
           onChange={(e) => set({ ...p, bio: e.target.value })}
+        />
+      </label>
+      <label>
+        Interests
+        <input
+          aria-describedby="gnInterestsHelp"
+          value={tags}
+          maxLength={160}
+          placeholder="Music, gaming, design"
+          onChange={(e) => change(e.target.value)}
+        />
+      </label>
+      <small id="gnInterestsHelp" role={invalid ? 'alert' : undefined}>
+        Up to six comma-separated interests, 24 characters each.
+      </small>
+      <label>
+        Website
+        <input
+          type="url"
+          placeholder="https://example.com"
+          maxLength={180}
+          value={p.website || ''}
+          onChange={(e) => set({ ...p, website: e.target.value })}
         />
       </label>
       <label>
@@ -94,8 +148,8 @@ export function NetworkProfile({ m, me, save, disabled }) {
       </label>
       <button
         className="primary"
-        disabled={disabled || busy}
-        onClick={() => save('flair', p)}
+        disabled={disabled || busy || invalid}
+        onClick={() => save('flair', { ...p, interests })}
       >
         Save profile
       </button>
@@ -293,16 +347,64 @@ export function Library({ m, save, disabled }) {
     [kind, type] = useState('emoji'),
     [src, load] = useState(''),
     [error, fail] = useState('')
+  const [filter, search] = useState(''),
+    [editing, edit] = useState(null)
+  const sequence = useRef(0)
   const assets = m.community?.assets || []
+  const used = assets.reduce((n, a) => n + a.src.length, 0)
   function pick(file) {
     fail('')
     load('')
     if (!file) return
-    if (file.size > 65536) return fail('Select a file no larger than 64 KiB.')
+    const id = ++sequence.current
+    const fit =
+      kind === 'emoji' &&
+      file.size > 65536 &&
+      ['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
+    if (file.size > (fit ? 8388608 : 65536))
+      return fail(
+        fit
+          ? 'Select an image under 8 MiB.'
+          : 'Select a file no larger than 64 KiB.',
+      )
+    if (!name)
+      set(
+        file.name
+          .replace(/\.[^.]+$/, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, '_')
+          .slice(0, 24),
+      )
     const reader = new FileReader()
-    reader.onload = () =>
-      load(reader.result.replace('data:audio/x-wav;', 'data:audio/wav;'))
-    reader.onerror = () => fail('Could not read this file.')
+    const failed = () => {
+      if (sequence.current === id) fail('Could not read this file.')
+    }
+    reader.onload = () => {
+      if (sequence.current !== id) return
+      if (!fit)
+        return load(
+          reader.result.replace('data:audio/x-wav;', 'data:audio/wav;'),
+        )
+      const img = new Image()
+      img.onerror = failed
+      img.onload = () => {
+        if (sequence.current !== id) return
+        try {
+          const canvas = document.createElement('canvas')
+          const scale = Math.min(1, 112 / Math.max(img.width, img.height))
+          canvas.width = Math.max(1, Math.round(img.width * scale))
+          canvas.height = Math.max(1, Math.round(img.height * scale))
+          canvas
+            .getContext('2d')
+            .drawImage(img, 0, 0, canvas.width, canvas.height)
+          load(canvas.toDataURL('image/png'))
+        } catch {
+          failed()
+        }
+      }
+      img.src = reader.result
+    }
+    reader.onerror = failed
     reader.readAsDataURL(file)
   }
   return (
@@ -311,13 +413,15 @@ export function Library({ m, save, disabled }) {
       <p>
         Use original art and short sound effects. Network members and volunteer
         hosts receive a copy. Keep each file under 64 KiB and the library under
-        192 KiB.
+        192 KiB. Larger PNG, JPEG and WebP emoji are resized locally to a still
+        image.
       </p>
       <label>
         Type
         <select
           value={kind}
           onChange={(e) => {
+            sequence.current++
             type(e.target.value)
             load('')
             fail('')
@@ -340,7 +444,7 @@ export function Library({ m, save, disabled }) {
       <label>
         {kind === 'sound' ? 'MP3, Ogg, WebM or WAV' : 'PNG, JPEG, GIF or WebP'}
         <input
-          key={kind}
+          key={kind + ':' + sequence.current}
           type="file"
           accept={
             kind === 'sound'
@@ -350,33 +454,93 @@ export function Library({ m, save, disabled }) {
           onChange={(e) => pick(e.target.files?.[0])}
         />
       </label>
+      {src && kind !== 'sound' && (
+        <div className="expressionRow">
+          <img src={src} alt="Preview" />
+          <span>:{name}:</span>
+        </div>
+      )}
+      <small>
+        {Math.round(((used + src.length) * 3) / 4096)} / 192 KiB{' '}
+        {used + src.length > 262144 ? ' · Library full' : ''}
+      </small>
       {error && <small role="alert">{error}</small>}
       <button
         className="primary"
-        disabled={disabled || !src || !name}
-        onClick={() => save('expression', { kind, name, src }, () => set(''))}
+        disabled={
+          disabled ||
+          !src ||
+          !name ||
+          used + src.length > 262144 ||
+          assets.length >= 32
+        }
+        onClick={() =>
+          save('expression', { kind, name, src }, () => {
+            set('')
+            load('')
+            sequence.current++
+          })
+        }
       >
         Add to Network
       </button>
-      {assets.map((a) => (
-        <div className="expressionRow" key={a.id}>
-          {a.kind === 'sound' ? (
-            <audio controls preload="none" src={a.src} />
-          ) : (
-            <img src={a.src} alt="" />
-          )}
-          <span>
-            {a.name}
-            <small>{a.kind}</small>
-          </span>
-          <button
-            disabled={disabled}
-            onClick={() => save('expression', { remove: a.id })}
-          >
-            Remove
-          </button>
-        </div>
-      ))}
+      {assets.length > 0 && (
+        <input
+          aria-label="Search library"
+          placeholder="Find by name or type"
+          value={filter}
+          onChange={(e) => search(e.target.value)}
+        />
+      )}
+      {assets
+        .filter((a) =>
+          (a.name + ' ' + a.kind).includes(filter.toLowerCase().trim()),
+        )
+        .map((a) => (
+          <div className="expressionRow" key={a.id}>
+            {a.kind === 'sound' ? (
+              <audio controls preload="none" src={a.src} />
+            ) : (
+              <img src={a.src} alt="" />
+            )}
+            {editing?.rename === a.id ? (
+              <>
+                <input
+                  aria-label="New name"
+                  maxLength={24}
+                  value={editing.name}
+                  onChange={(e) => edit({ ...editing, name: e.target.value })}
+                />
+                <button
+                  disabled={disabled || !editing.name}
+                  onClick={() => save('expression', editing, () => edit(null))}
+                >
+                  Save
+                </button>
+                <button onClick={() => edit(null)}>Cancel</button>
+              </>
+            ) : (
+              <>
+                <span>
+                  {a.name}
+                  <small>{a.kind}</small>
+                </span>
+                <button
+                  disabled={disabled}
+                  onClick={() => edit({ rename: a.id, name: a.name })}
+                >
+                  Rename
+                </button>
+              </>
+            )}
+            <button
+              disabled={disabled}
+              onClick={() => save('expression', { remove: a.id })}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
     </div>
   )
 }

@@ -477,3 +477,53 @@ test('all hosts offline queues a post until a volunteer restarts', async (t) => 
   )
   assert.equal(back.meta.standby, b.me)
 })
+
+test('a stalled route yields to a verified volunteer and queued posts survive the switch', async (t) => {
+  const { a, b, c, d, h, room } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [] })
+  await wait(() => b.meta.sharing.mode === 'community')
+  await b.pool.volunteer(true)
+  await wait(() => c.pool.proof && d.pool.proof)
+  const sockets = new Set()
+  const blackhole = require('node:net').createServer((s) => {
+    sockets.add(s)
+    s.on('error', () => {})
+  })
+  await new Promise((resolve) => blackhole.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    for (const s of sockets) s.destroy()
+    blackhole.close()
+  })
+  const candidates = d.pool.candidates.bind(d.pool)
+  const original = candidates()[0]
+  d.pool.candidates = () => [
+    original,
+    {
+      ...original,
+      target: { host: '127.0.0.1', port: blackhole.address().port },
+    },
+    ...candidates().slice(1),
+  ]
+  await h.stop()
+  await wait(() => sockets.size)
+  const queued = d.post(room, { text: 'one delivery' })
+  await wait(
+    () =>
+      d.meta.standby === b.me && !d.pending.length && b.messages.has(queued),
+    2500,
+  )
+  assert.equal(
+    [...b.db.rows(b.pool.copy)].filter((x) => x.event.data.uid === queued)
+      .length,
+    1,
+  )
+  const voice = d.meta.channels.find((x) => x.type === 'voice').id
+  await d.request('voice', { room: voice })
+  const probes = []
+  d.pool.probe = async (entry) => {
+    probes.push(entry.key)
+  }
+  d.pool.prefer()
+  assert(probes.length)
+  assert(probes.every((key) => key === d.key))
+})

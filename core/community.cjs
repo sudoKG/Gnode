@@ -82,9 +82,21 @@ function expression(m, r) {
   const { kind, src } = r,
     name = field(r.name, 24, true).toLowerCase()
   check(
-    /^[a-z0-9_-]+$/.test(name) && !assets.some((x) => x.name === name),
+    /^[a-z0-9_-]+$/.test(name) &&
+      !assets.some((x) => x.id !== r.rename && x.name === name),
     'Choose a unique name with letters, numbers, underscores or dashes',
   )
+  if (r.rename) {
+    check(
+      assets.some((x) => x.id === r.rename),
+      'Expression already removed',
+    )
+    m.community = {
+      ...cfg,
+      assets: assets.map((x) => (x.id === r.rename ? { ...x, name } : x)),
+    }
+    return
+  }
   media(kind, src)
   check(
     assets.length < 32 &&
@@ -154,6 +166,28 @@ function flair(m, u, r) {
     'Choose a smaller Network avatar',
   )
   const extra = {}
+  const interests = r.interests || []
+  check(
+    Array.isArray(interests) && interests.length <= 6,
+    'Choose up to six interests',
+  )
+  if (interests.length)
+    extra.interests = [...new Set(interests.map((tag) => field(tag, 24, true)))]
+  const website = field(r.website || '', 180)
+  if (website) {
+    let url
+    try {
+      url = new URL(website)
+    } catch {}
+    check(
+      url?.protocol === 'https:' &&
+        !url.username &&
+        !url.password &&
+        /^https:\/\/[^\s\\]+$/i.test(website),
+      'Use an HTTPS website without sign-in details',
+    )
+    extra.website = website
+  }
   for (const [name, value] of Object.entries({
     accent,
     avatar,

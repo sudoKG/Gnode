@@ -21,6 +21,7 @@ const {
   Noise,
   read,
   send,
+  sendFrame,
   endpoints,
   dht,
   invite,
@@ -58,8 +59,14 @@ function validatedProfile(user, p, stamp) {
 }
 function setProfile(member, p, stamp) {
   if (member.stamp && (!stamp || member.stamp.revision > stamp.revision)) return
+  delete member.statusUntil
   Object.assign(member, p)
-  if (stamp) member.stamp = { revision: stamp.revision, sig: stamp.sig }
+  if (stamp)
+    member.stamp = {
+      revision: stamp.revision,
+      sig: stamp.sig,
+      ...(p.statusUntil && { timed: stamp.timed }),
+    }
 }
 function welcomeChannel(channel) {
   return channel.type === 'text' && !channel.private && !channel.allow
@@ -387,6 +394,7 @@ class Host {
     s.on('close', () => {
       clearTimeout(login)
       this.clients.delete(s)
+      if (this.indexBuilder === s) this.indexBuilder = null
       if (s.user && !this.stopping) this.presence()
     })
     s.on('data', (buf) => {
@@ -401,7 +409,15 @@ class Host {
           return forward(this, s, req, buf.length)
         budget = Math.min(60, budget + (Date.now() - time) / 200)
         time = Date.now()
-        if (s !== this.secondary)
+        if (
+          s !== this.secondary &&
+          !(
+            s.replay &&
+            req.op === 'continueReplay' &&
+            req.nonce === s.replay.nonce &&
+            buf.length < 256
+          )
+        )
           budget -= req.op === 'parts' ? 0.14 : 1 + buf.length / 1048576
         check(budget >= 0, 'Too many requests')
         if (s === this.secondary) return this.replicaAck(req)
@@ -446,6 +462,18 @@ class Host {
           clearTimeout(login)
           return
         }
+        if (s.replay) {
+          if (
+            req.op !== 'continueReplay' ||
+            req.nonce !== s.replay.nonce ||
+            !this.m.members[s.user] ||
+            (this.delegated && !(this.proof?.data.expires > Date.now()))
+          )
+            return s.destroy()
+          studio.authorize(this.m, s, s.user)
+          return this.replayPage(s, s.replay)
+        }
+        if (req.op === 'ping') return this.send(s, { rid, result: true })
         const result = studio.record(this, s, req)
         if (s.user && result !== history.deferred)
           this.send(s, { rid, result: result ?? true })
@@ -557,25 +585,63 @@ class Host {
     s.history = r.history === true
     s.incremental = r.roster === 1
     this.presence(s)
-    const rebuild = !r.after && !this.historyIndex ? new Map() : null
-    // Index the last addressed sequence in memory during the first complete
-    // replay. A brand-new member can skip the entire encrypted event log.
-    const scan = !r.after && !this.deliveries ? new Map() : null
+    this.beginReplay(s, r)
+  }
+  beginReplay(s, r) {
+    // Concurrent reconnects share the completed indexes. Only one session
+    // builds them, so a cold start cannot allocate a copy per member.
+    const cold = !this.delegated && !r.after && !this.indexBuilder
+    if (cold && (!this.historyIndex || !this.deliveries)) this.indexBuilder = s
+    this.replayPage(s, {
+      after: r.after,
+      paged: r.replay === 1,
+      rebuild: cold && !this.historyIndex ? new Map() : null,
+      scan: cold && !this.deliveries ? new Map() : null,
+    })
+  }
+  // A one-use cursor keeps the receiver in control of backpressure. Each
+  // page opens a fresh iterator, so concurrent posts join the same replay.
+  replayPage(s, page) {
+    const { user } = s
     const caughtUp =
-      this.deliveries && (this.deliveries.get(user) || 0) <= r.after
-    for (const item of caughtUp ? [] : this.db.rows(this.scope, r.after)) {
-      if (rebuild) history.record(rebuild, item)
-      if (scan) this.trackDelivery(scan, item)
-      const e = item.event
-      if (e.data.boxes[user] && this.allowed(user, e.data.room))
-        this.send(s, { item })
+      !this.delegated &&
+      this.deliveries &&
+      (this.deliveries.get(user) || 0) <= page.after
+    let count = 0,
+      size = 0
+    for (const item of caughtUp ? [] : this.db.rows(this.scope, page.after)) {
+      if (s.destroying || s.destroyed) return
+      if (page.rebuild) history.record(page.rebuild, item)
+      if (page.scan) this.trackDelivery(page.scan, item)
+      const d = item.event.data
+      if (Object.hasOwn(d.boxes, user) && this.allowed(user, d.room)) {
+        if (this.batch) {
+          this.send(s, { item })
+          size += bytes({ item }).length
+        } else {
+          const frame = bytes({ item })
+          sendFrame(s, frame)
+          size += frame.length
+        }
+      }
+      page.after = item.seq
+      if (page.paged && (++count >= 64 || size >= 1048576)) {
+        s.replay = page
+        page.nonce = token()
+        this.send(s, { replayMore: page.nonce })
+        return
+      }
     }
-    if (rebuild) this.historyIndex = rebuild
-    if (scan) this.deliveries = scan
+    s.replay = null
+    if (this.indexBuilder === s) this.indexBuilder = null
+    if (page.rebuild && !this.historyIndex) this.historyIndex = page.rebuild
+    if (page.scan && !this.deliveries) this.deliveries = page.scan
     this.send(s, {
       ready: true,
       mediaReady: true,
-      reads: this.db.get('readState:' + this.key + ':' + user) || null,
+      reads: this.delegated
+        ? undefined
+        : this.db.get('readState:' + this.key + ':' + user) || null,
     })
   }
   trackDelivery(index, item) {
@@ -616,7 +682,10 @@ class Host {
       }
       if (u !== user) delete people[u].acceptedGuide
       delete people[u].historyBefore
-      if (u !== user) delete people[u].stamp
+      if (u !== user) {
+        delete people[u].stamp
+        if (p.statusUntil && p.statusUntil <= Date.now()) people[u].status = ''
+      }
     }
     return {
       key: this.key,
@@ -730,6 +799,8 @@ class Host {
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
     studio.authorize(m, s, u)
+    if (op === 'pageProof')
+      return require('./page-alias.cjs').authorize(this, s, r)
     if (op === 'devices') return studio.devices(this, s, r)
     if (op === 'watch') return studio.live(this, s, { ...r, action: 'watch' })
     if (op === 'studio') return studio.handle(this, s, r)
@@ -1236,11 +1307,14 @@ class Host {
     if (this.deliveries) this.trackDelivery(this.deliveries, item)
     if (this.synced) send(this.secondary, { event: item })
     this.record?.(item)
-    let copy
+    let copy, frame
     for (const c of this.clients) {
       if (c.mirror && c.user)
         this.send(c, { copy: (copy ??= this.forReplica(item)) })
-      if (c.user && Object.hasOwn(d.boxes, c.user)) this.send(c, { item })
+      if (!c.replay && c.user && Object.hasOwn(d.boxes, c.user)) {
+        if (this.batch) this.send(c, { item })
+        else sendFrame(c, (frame ??= bytes({ item })))
+      }
     }
   }
   async stop() {

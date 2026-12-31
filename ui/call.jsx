@@ -305,7 +305,12 @@ function ConnectedCall({
     [pick, P] = useState(null),
     [audio, A] = useState(false)
   const [cues] = useState(() => new VoiceCues(playVoiceCue))
-  const recovery = useRef({ needed: false, timer: null, joined: false })
+  const recovery = useRef({
+    needed: false,
+    timer: null,
+    joined: false,
+    connectedAt: net?.connectedAt,
+  })
   const alive = useRef(false)
   const [opening, setOpening] = useState(false)
   const independent = net?.meta?.independent
@@ -653,7 +658,18 @@ function ConnectedCall({
       exit()
       return
     }
-    if (net.status !== 'Connected') {
+    // A quick handoff can fit entirely between two batched UI snapshots.
+    // Treat a new authenticated connection as a reconnect even if the
+    // renderer never saw the intermediate Offline state.
+    const connected = net.status === 'Connected'
+    const switched =
+      connected &&
+      !independent &&
+      session.connectedAt &&
+      net.connectedAt &&
+      session.connectedAt !== net.connectedAt
+    if (connected) session.connectedAt = net.connectedAt
+    if (!connected || switched) {
       if (!session.needed) {
         session.needed = true
         session.joined = false
@@ -671,7 +687,7 @@ function ConnectedCall({
         }
         P(null)
       }
-      return
+      if (!connected) return
     }
     if (session.needed) {
       clearTimeout(session.timer)
@@ -695,7 +711,7 @@ function ConnectedCall({
     for (const u of pcs.keys()) if (!peers.includes(u)) remove(u)
     for (const u of peers)
       if (me < u && !pcs.has(u)) offer(u).catch((e) => notice(e.message))
-  }, [peers.join(), people[me]?.voice, net?.status, ready])
+  }, [peers.join(), people[me]?.voice, net?.status, net?.connectedAt, ready])
   useEffect(
     () =>
       on(

@@ -23,7 +23,8 @@ function clean(key, x) {
   }
   const drafts = {}
   for (const [k, v] of Object.entries(x?.drafts || {})) {
-    if (!k.startsWith(key) || k.length > 900) continue
+    if (!k.startsWith(key) || k.startsWith(key + 'dm:') || k.length > 900)
+      continue
     const text = typeof v === 'string' ? v : v?.text
     if (typeof text === 'string' && text.length <= 8000) drafts[k] = { text }
   }
@@ -36,11 +37,22 @@ async function run(c, r) {
   )
   const { allowed, current } = await c.request('devices', { action: 'list' })
   if (r.action === 'status') return !!c.db.get('autoSync:' + c.key)
+  if (r.action === 'details') return details(c)
+  if (r.action === 'now') {
+    check(c.db.get('autoSync:' + c.key), 'Enable automatic sync first')
+    queue(c, r.data, true)
+    await receive(c)
+    await flush(c)
+    return details(c)
+  }
   if (r.action === 'auto') {
     check(!r.enable || allowed.includes(current), 'Approve both devices first')
     c.db.set('autoSync:' + c.key, !!r.enable)
-    if (!r.enable) clearTimeout(c.syncTimer)
-    else queue(c, r.data)
+    if (!r.enable) {
+      clearTimeout(c.syncTimer)
+      c.db.del('pendingSync:' + c.key)
+      c.db.del('syncBase:' + c.key)
+    } else queue(c, r.data)
     return !!r.enable
   }
   check(
@@ -75,45 +87,128 @@ async function run(c, r) {
     data: clean(c.key, value.data),
   }
 }
-function queue(c, prefs) {
-  if (!c?.deviceSeed || c.closed || !c.db.get('autoSync:' + c.key)) return
-  const data = clean(c.key, prefs),
-    text = JSON.stringify(data)
-  if (text === c.sentSync) return
+function details(c) {
+  return {
+    pending: !!c.db.get('pendingSync:' + c.key),
+    sent: c.db.get('sentSync:' + c.key),
+    received: c.db.get('lastSync:' + c.key),
+  }
+}
+function enabled(c) {
+  return (
+    c?.deviceSeed &&
+    !c.closed &&
+    !c.route.independent &&
+    c.db.get('autoSync:' + c.key)
+  )
+}
+function schedule(c, delay = 1400) {
   clearTimeout(c.syncTimer)
-  c.syncTimer = setTimeout(async () => {
-    if (c.closed || c.delegate || c.status !== 'Connected') return
-    try {
+  if (
+    !enabled(c) ||
+    c.delegate ||
+    c.status !== 'Connected' ||
+    !c.db.get('pendingSync:' + c.key)
+  )
+    return
+  c.syncTimer = setTimeout(
+    () =>
+      flush(c).catch((e) => {
+        if (enabled(c)) {
+          c.emit('warning', 'Device sync paused · ' + e.message)
+          schedule(c, 30000)
+        }
+      }),
+    delay,
+  )
+  c.syncTimer.unref?.()
+}
+function queue(c, prefs, force = false) {
+  if (!enabled(c)) return
+  const data = clean(c.key, prefs)
+  if (bytes(data).length >= 300000) {
+    c.db.del('pendingSync:' + c.key)
+    c.emit('warning', 'Too many drafts to sync at once')
+    return
+  }
+  const key = 'pendingSync:' + c.key
+  const prior = c.db.get(key) || c.db.get('syncBase:' + c.key)
+  if (!force && JSON.stringify(prior) === JSON.stringify(data)) return
+  c.db.set(key, data)
+  schedule(c)
+}
+async function flush(c) {
+  if (c.syncWork) return c.syncWork
+  clearTimeout(c.syncTimer)
+  const slot = 'pendingSync:' + c.key
+  c.syncWork = (async () => {
+    while (enabled(c) && !c.delegate && c.status === 'Connected') {
+      const data = c.db.get(slot)
+      if (!data) return
       const { allowed, current } = await c.request('devices', {
         action: 'list',
       })
-      for (const target of allowed)
+      check(
+        allowed.includes(current) && allowed.length > 1,
+        'Approve both devices first',
+      )
+      for (const target of allowed) {
+        if (!enabled(c) || c.delegate) return
         if (target !== current) await run(c, { action: 'send', target, data })
-      c.sentSync = text
-    } catch (e) {
-      c.emit('warning', 'Device sync paused · ' + e.message)
+      }
+      if (!enabled(c)) return
+      c.db.set('syncBase:' + c.key, data)
+      c.db.set('sentSync:' + c.key, Date.now())
+      if (JSON.stringify(c.db.get(slot)) === JSON.stringify(data))
+        c.db.del(slot)
     }
-  }, 1400)
-  c.syncTimer.unref?.()
+  })()
+  try {
+    await c.syncWork
+  } finally {
+    c.syncWork = null
+  }
+}
+// Protect fields edited locally since the last acknowledged snapshot.
+// Drafts merge independently so editing one room doesn't freeze the rest.
+function merge(base, local, remote) {
+  const result = { ...local, drafts: { ...local.drafts } }
+  for (const [k, v] of Object.entries(remote)) {
+    if (k !== 'drafts' && local[k] === base?.[k]) result[k] = v
+  }
+  for (const [k, v] of Object.entries(remote.drafts)) {
+    if (local.drafts[k]?.text === base?.drafts?.[k]?.text) result.drafts[k] = v
+  }
+  return result
 }
 async function receive(c) {
-  if (!c.deviceSeed || !c.db.get('autoSync:' + c.key) || c.delegate || c.closed)
-    return
+  if (!enabled(c) || c.delegate || c.status !== 'Connected') return
   try {
     const msg = await run(c, { action: 'get' })
     const slot = 'lastSync:' + c.key
     if (
-      c.closed ||
-      !msg.time ||
+      !enabled(c) ||
+      c.delegate ||
+      !Number.isSafeInteger(msg.time) ||
       msg.time <= (c.db.get(slot) || 0) ||
-      msg.time > Date.now() + 60000 ||
-      !c.db.get('autoSync:' + c.key)
+      msg.time > Date.now() + 60000
     )
       return
-    clearTimeout(c.syncTimer)
+    const pending = c.db.get('pendingSync:' + c.key)
+    const base = c.db.get('syncBase:' + c.key)
+    const data = pending ? merge(base, pending, msg.data) : msg.data
+    if (bytes(data).length >= 300000) return
     c.db.set(slot, msg.time)
-    c.sentSync = JSON.stringify(msg.data)
-    c.emit('syncPrefs', msg.data)
-  } catch {}
+    if (pending) c.db.set('pendingSync:' + c.key, data)
+    c.db.set('syncBase:' + c.key, {
+      ...base,
+      ...msg.data,
+      drafts: { ...base?.drafts, ...msg.data.drafts },
+    })
+    c.emit('syncPrefs', data)
+  } catch {
+  } finally {
+    schedule(c)
+  }
 }
 module.exports = { run, clean, receive, queue }

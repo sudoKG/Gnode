@@ -119,6 +119,12 @@ async function test() {
   await click(b, 'Enable hosting')
   await b.getByText('Ready to host', { exact: true }).waitFor()
   await a.getByText('1 ready', { exact: true }).waitFor()
+  assert.equal(
+    await a
+      .getByRole('meter', { name: 'Network resilience' })
+      .getAttribute('aria-valuenow'),
+    '65',
+  )
   await a.waitForTimeout(4500)
   await a.screenshot({ path: 'test-output/hosting-owner.png' })
   await click(b, 'Close')

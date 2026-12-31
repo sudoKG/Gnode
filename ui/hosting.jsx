@@ -1,3 +1,4 @@
+import { Resilience } from '../ui/resilience'
 import { useState } from 'react'
 import {
   Server,
@@ -72,7 +73,6 @@ export function Hosting({ net, me, ask, prefs, close }) {
         setBusy(false)
       }
     })
-  const ready = p?.ready?.length || 0
   const volunteer = run(async () => {
     await api('volunteer', { key: net.key, on: !pool.enabled })
     setConfirm(false)
@@ -115,11 +115,9 @@ export function Hosting({ net, me, ask, prefs, close }) {
                   : 'Messages will queue on this device.'}
               </p>
             </div>
-            {primary && p && (
-              <span className="availability">{ready} ready</span>
-            )}
           </div>
         </section>
+        <Resilience sharing={p} connected={connected} standby={host} />
         {net.local && prefs.mode === 'standard' && (
           <section className="stack">
             <Toggle checked={internet} onChange={setInternet}>

@@ -1,0 +1,113 @@
+.gnTools.gpEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.gpEditor h3,
+.gpEditor h4 {
+  margin: 0;
+}
+.gpEditor h4,
+.gpEditor .nsActions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gpEditor h4 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.gpEditor .gpFields,
+.gpEditor .gpAddress {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.gpEditor .gpFields label:first-child,
+.gpEditor .gpPortable label:has(input[type='url']) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.gpEditor .gpFields textarea,
+.gpEditor .gpPortable input[type='url'] {
+  margin: 0;
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+}
+.gpEditor .gpAddress,
+.gpEditor details.gpPortable {
+  padding: 16px;
+  border: 1px solid #8399b534;
+  border-radius: 16px;
+  background: #8795ae0a;
+  margin: 0;
+}
+.gpEditor .gpAddress p,
+.gpEditor .gpFields label,
+.gpEditor .nsActions button {
+  margin: 0;
+}
+.gpEditor .gpAddress label.gpSlug {
+  display: flex;
+  gap: 0;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
+  margin: 4px 0 0;
+  overflow: hidden;
+  border: 1px solid #8399b545;
+  border-radius: 10px;
+  padding-left: 12px;
+  background: #8098ab0c;
+}
+.gpEditor .gpSlug span {
+  flex: none;
+  opacity: 0.7;
+  font-size: 13px;
+}
+.gpEditor .gpAddress label.gpSlug input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 0;
+  margin: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 650;
+  color: inherit;
+}
+.gpEditor .gpSlug:focus-within {
+  outline: 2px solid #42b9dc;
+}
+.gpEditor .nsActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gpEditor .nsActions button {
+  justify-content: center;
+  min-height: 40px;
+}
+.gpEditor [role='status'] {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gpEditor [role='status']:empty {
+  display: none;
+}
+.gpEditor .gpCaption {
+  margin: 6px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.gpEditor .gpPreview {
+  min-width: 0;
+  border-top: 1px solid #8399b534;
+  padding-top: 14px;
+}

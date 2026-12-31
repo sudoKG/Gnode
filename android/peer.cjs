@@ -277,6 +277,7 @@ class Peer {
       state.otherCall = {
         key: call.key,
         status: call.status,
+        connectedAt: call.connectedAt,
         meta: {
           independent: call.route.independent,
           roles: call.meta?.roles,
@@ -336,6 +337,7 @@ class Peer {
         bot: u.bot,
         acceptedGuide: u.acceptedGuide,
         status: u.status,
+        statusUntil: u.statusUntil,
         presence: u.presence,
         online: u.presence !== 'offline',
         voice: u.voice,
@@ -378,6 +380,7 @@ class Peer {
         })),
         canEditPhoto: !!(m && !m.standby && admin(m, c.me)),
         status: c.status,
+        connectedAt: c.connectedAt,
         via: c.via,
         internet: c.route.local ? !!c.route.local.internet : !!c.prefs.internet,
         bridge: c.route.local?.bridge || c.route.bridge,
@@ -553,6 +556,10 @@ class Peer {
       for (const client of this.allChats().values())
         if (client.activeVoice) client.request('voice').catch(() => {})
       return
+    }
+    if (op === 'networkChanged' || (op === 'background' && !on)) {
+      for (const client of this.clients.values()) client.wake()
+      if (op === 'networkChanged') return
     }
     if (op === 'background') {
       this.background = !!on
@@ -885,6 +892,7 @@ class Peer {
             'watch',
             'devices',
             'syncDevice',
+            'pageAlias',
             'transferPart',
             'resolveReport',
             'report',
@@ -1093,7 +1101,13 @@ class Peer {
             if (op === 'edit') text = field(text, 8000, true)
             c.post(room, op === 'edit' ? { text, mentions } : {}, op, uid)
           } else if (op === 'reaction') {
-            const emoji = field(text, 16, true)
+            const emoji = field(
+              text,
+              !room.startsWith('dm:') && /^:gnode:[\w-]{24}$/.test(text)
+                ? 31
+                : 16,
+              true,
+            )
             const active = !item.reactions[emoji]?.includes(c.me)
             c.post(room, { text: emoji, active }, op, uid)
           } else {

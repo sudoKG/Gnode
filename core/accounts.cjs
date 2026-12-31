@@ -216,24 +216,34 @@ function install(root, data, mobile, allowInternet) {
 
 // Only an update signed by the account can be carried to other Networks.
 function proof(seed, p, revision) {
-  const data = { type: 'gnode-profile-v1', revision, profile: profile(p) }
-  return { revision, sig: sign(seed, data) }
+  const { statusUntil, ...plain } = profile(p)
+  // Keep the original proof verifiable by hosts that only know plain status.
+  const data = { type: 'gnode-profile-v1', revision, profile: plain }
+  return {
+    revision,
+    sig: sign(seed, data),
+    ...(statusUntil && { timed: sign(seed, { ...data, statusUntil }) }),
+  }
 }
 function authentic(user, p, stamp) {
+  if (
+    !stamp ||
+    !Number.isSafeInteger(stamp.revision) ||
+    stamp.revision <= 0 ||
+    stamp.revision > Date.now() + 300000
+  )
+    return false
+  const { statusUntil, ...plain } = profile(p)
+  const data = {
+    type: 'gnode-profile-v1',
+    revision: stamp.revision,
+    profile: plain,
+  }
   return (
-    !!stamp &&
-    Number.isSafeInteger(stamp.revision) &&
-    stamp.revision > 0 &&
-    stamp.revision <= Date.now() + 300000 &&
-    verify(
-      user,
-      {
-        type: 'gnode-profile-v1',
-        revision: stamp.revision,
-        profile: profile(p),
-      },
-      stamp.sig,
-    )
+    verify(user, data, stamp.sig) &&
+    (!statusUntil ||
+      (typeof stamp.timed === 'string' &&
+        verify(user, { ...data, statusUntil }, stamp.timed)))
   )
 }
 function update(db, identity, clients, p, revision) {

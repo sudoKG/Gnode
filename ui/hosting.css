@@ -25,13 +25,8 @@
   color: var(--accent);
   border-radius: 12px;
 }
-.host-summary strong,
-.host-summary .availability {
+.host-summary strong {
   color: var(--accent);
-}
-.host-summary .availability {
-  font-size: 12px;
-  font-weight: 650;
 }
 .choices {
   display: grid;
