@@ -20,16 +20,17 @@ async function frame(page, green = false) {
   )
 }
 
-async function join(page) {
-  await click(page.locator('.gnWatchInvite'), 'Watch together')
-  const panel = page.locator('.gnCallWindow')
+async function join(page, shared = false) {
+  const panel = page.locator('.tiles > .tile.gnWatch')
+  await click(panel, 'Join stream')
   await panel.locator('.gnFilm video').waitFor()
-  assert.equal(await panel.locator('input[type=file],.gnScrub').count(), 0)
+  assert.equal(await page.locator('.gnCallWindow,.gnMini').count(), 0)
+  assert.equal(await panel.locator('input[type=file]').count(), 0)
   assert.equal(
     await panel
       .getByRole('button', { name: /Pause all|Play together/ })
       .count(),
-    0,
+    shared ? 1 : 0,
   )
   await frame(page)
   const audible = await panel.locator('.gnFilm video').evaluate(async (el) => {
@@ -55,11 +56,11 @@ async function join(page) {
   return panel
 }
 async function share(page) {
+  const picker = page.waitForEvent('filechooser')
   await click(page.locator('.callbar'), 'Watch together')
-  const panel = page.locator('.gnCallWindow')
-  await panel
-    .getByLabel('Choose local video')
-    .setInputFiles('test/watch-fixture.webm')
+  await (await picker).setFiles('test/watch-fixture.webm')
+  const panel = page.locator('.tiles > .tile.gnWatch')
+  assert.equal(await page.locator('.gnCallWindow,.gnMini').count(), 0)
   await click(panel, 'Play together')
   await page.waitForFunction(
     () => document.querySelector('.gnFilm video')?.currentTime > 0.5,

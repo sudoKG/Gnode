@@ -28,7 +28,12 @@
   color: inherit;
   background: #71849b22;
 }
+.gnExtras:empty {
+  display: none;
+}
 .gnExtras {
+  container: editor / inline-size;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -39,7 +44,6 @@
   flex-shrink: 0;
 }
 .gnExtras button,
-.gnFormat label,
 .gnExtras select,
 .gnPart {
   padding: 5px 9px;
@@ -60,7 +64,6 @@
   flex-basis: 100%;
   overflow-wrap: anywhere;
 }
-.gnFormat,
 .gnPart {
   display: flex;
   align-items: center;
@@ -78,9 +81,133 @@
   object-fit: cover;
   border-radius: 5px;
 }
-.gnFormat input {
-  display: none;
+.chat > .gnExtras:not(:empty) {
+  margin: 5px 14px 0;
+  width: auto;
 }
+.composeLine button.gnFormatToggle,
+form:not(.rc) button.gnFormatToggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+  background: transparent;
+  border-radius: 50%;
+  padding: 0;
+  min-width: 32px;
+  min-height: 32px;
+}
+form:not(.rc) button.gnFormatToggle {
+  min-width: 38px;
+  min-height: 38px;
+}
+.composeLine .gnFormatToggle:is(:hover, [aria-expanded='true']),
+form:not(.rc) .gnFormatToggle:is(:hover, [aria-expanded='true']) {
+  background: #4acaf224;
+  color: var(--accent, var(--cyan));
+}
+.gnFormat {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--field, var(--tile));
+  margin-bottom: 5px;
+}
+.gnStyles,
+.gnDelivery,
+.gnFormat label,
+.gnFormat button,
+.gnExtras .gnExpiry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.gnStyles {
+  flex: 1;
+  gap: 2px;
+}
+.gnDelivery {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
+.gnFormat button,
+.gnFormat label {
+  color: var(--muted);
+  white-space: nowrap;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 550;
+  min-height: 38px;
+  background: none;
+  padding: 4px 7px;
+}
+.gnStyles button {
+  flex: 1;
+}
+.gnFormat button:hover,
+.gnFormat button:focus-visible,
+.gnFormat label:hover {
+  color: var(--text);
+  background: #6b95b925;
+}
+.gnFormat label {
+  padding-right: 2px;
+  background: #6b95b916;
+}
+.gnFormat select {
+  color: inherit;
+  font: inherit;
+  padding: 2px;
+  border: none;
+  box-shadow: none;
+  background: none;
+}
+.gnFormat option {
+  background: var(--field, var(--tile));
+  color: var(--text);
+}
+.gnFormat:has(small) {
+  flex-wrap: wrap;
+}
+.gnFormat small {
+  padding: 4px 8px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+@container editor (max-width:710px) {
+  .gnFormat {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .gnDelivery {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 4px 0 0;
+    justify-content: space-between;
+  }
+  .gnStyles button {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 44px;
+    font-size: 11px;
+    padding: 3px;
+  }
+}
+@container editor (max-width:300px) {
+  .gnDelivery button,
+  .gnDelivery label {
+    font-size: 11px;
+    gap: 3px;
+    padding-inline: 4px;
+  }
+}
+
 .gnPreview {
   border-left: 3px solid #53c4e3;
   border-radius: 4px;

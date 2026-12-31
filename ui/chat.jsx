@@ -1,7 +1,12 @@
 import { JoinNotice } from './join-notice'
 import { useHistory } from './use-history'
 import { useState, useEffect, useRef } from 'react'
-import { ComposeTools, MessageExtras, useExtras } from './chat-extras'
+import {
+  FormatButton,
+  ComposeTools,
+  MessageExtras,
+  useExtras,
+} from './chat-extras'
 import { MessageStatus } from './direct'
 import { InlineEdit } from './inline-edit'
 import { ImageAttachment } from './image-viewer'
@@ -786,6 +791,7 @@ export function Chat({
               label="Attach file"
               onClick={() => files.current.click()}
             />
+            <FormatButton extra={extra} input={input} />
             <MentionInput
               inputRef={input}
               context={mentionContext}

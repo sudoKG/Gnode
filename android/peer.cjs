@@ -270,13 +270,17 @@ class Peer {
         status: call.status,
         meta: {
           independent: call.route.independent,
+          roles: call.meta?.roles,
+          owner: call.meta?.owner,
+          standby: call.meta?.standby,
+          studio: call.meta?.studio,
           community: call.meta?.community,
           channels: call.meta?.channels.filter((x) => x.type === 'voice') || [],
           members: Object.fromEntries(
             Object.entries(call.meta?.members || {}).map(
-              ([id, { name, avatar, voice, flair }]) => [
+              ([id, { name, avatar, voice, flair, role, extraRoles }]) => [
                 id,
-                { name, avatar, voice, flair },
+                { name, avatar, voice, flair, role, extraRoles },
               ],
             ),
           ),
@@ -342,6 +346,7 @@ class Peer {
         guide: m?.community,
         studio: m?.studio,
         groupMentions: m?.groupMentions,
+        watchRoles: m?.watchRoles,
         allChannels: m?.channels || [],
         welcomeRoom: m?.welcomeRoom,
         adminData:
@@ -453,6 +458,7 @@ class Peer {
     color,
     post,
     voice,
+    watchPlayback,
     mentionRoles,
     mentionEveryone,
     mentionHere,
@@ -928,6 +934,7 @@ class Peer {
                   color,
                   post,
                   voice,
+                  watchPlayback,
                   mentionRoles,
                   mentionEveryone,
                   mentionHere,

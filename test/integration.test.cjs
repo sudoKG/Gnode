@@ -180,6 +180,44 @@ test('stage, playback and moderation stay in the selected voice channel', async 
   await wait(() => seen.length)
   assert.equal(seen[0].time, 21)
   await assert.rejects(c.request('watch', { command: 'seek', time: 21, room }))
+  const { acceptsControl } = require('../core/watch.cjs')
+  const movie = { id: 'current', duration: 30 }
+  const peer = { connectionState: 'connected', watching: movie.id }
+  const allowed = (action, time, user = b.me, id = movie.id) =>
+    acceptsControl(a.meta, room, user, peer, movie, { action, time, id })
+  await wait(() => a.meta.members[b.me].voice === room)
+  assert(allowed('play'))
+  assert(allowed('seek', 30))
+  assert(!allowed('pause', 0, c.me))
+  assert(!allowed('pause', 0, b.me, 'old'))
+  assert(!allowed('stop'))
+  for (const bad of [NaN, Infinity, -1, 31, '2']) assert(!allowed('seek', bad))
+  peer.watching = null
+  assert(!allowed('pause'))
+  peer.watching = movie.id
+  const audience = { name: 'Audience', voice: true, color: '#334455' }
+  const limited = await a.request('customRole', {
+    ...audience,
+    watchPlayback: false,
+  })
+  await a.request('role', { user: b.me, roles: [limited] })
+  await wait(() => a.meta.members[b.me].role === limited)
+  assert(!allowed('play'))
+  await a.request('updateRole', {
+    id: limited,
+    ...audience,
+    name: 'Audience 2',
+  })
+  await wait(() => a.meta.roles[limited].name === 'Audience 2')
+  assert(!allowed('play'))
+  const dj = await a.request('customRole', {
+    ...audience,
+    name: 'DJ',
+    watchPlayback: true,
+  })
+  await a.request('role', { user: b.me, roles: [limited, dj] })
+  await wait(() => a.meta.members[b.me].extraRoles?.includes(dj))
+  assert(allowed('pause'))
   await studio(a, 'voiceControl', { user: b.me, control: 'disconnect' })
   await wait(() => seen[1]?.type === 'move')
   assert.equal(seen[1].room, null)

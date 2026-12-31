@@ -312,6 +312,7 @@ async function run() {
     assert.equal(await web.locator('.history').count(), 0)
     await click(host, 'Codes match · Allow browser')
     const input = web.getByLabel('Message', { exact: true })
+    await require('./formatting.cjs')(web)
     await input.fill('A real browser message')
     await input.press('Enter')
     await host.getByText('A real browser message', { exact: true }).waitFor()
@@ -566,6 +567,45 @@ async function run() {
         console.log(
           'PASS independent WebRTC member, private ID, emoji and two-way encrypted chat',
         )
+        const guest = await browser.newPage()
+        try {
+          const link = await host.evaluate(async () =>
+            gnode.call('request', {
+              key: (await gnode.call('state')).networks[0].key,
+              op: 'invite',
+              args: { days: 1, uses: 1 },
+            }),
+          )
+          await guest.goto(web.url())
+          await guest.getByLabel('Display name').fill('Viewer')
+          await guest.getByLabel('Password', { exact: true }).fill(password)
+          await guest.getByLabel('Join Gnode Community').uncheck()
+          await click(guest, 'Create account')
+          await click(guest, 'Join with an invite')
+          await guest.getByLabel('Invite link').fill(link)
+          await click(guest, 'Join Network')
+          await guest
+            .getByLabel('Message', { exact: true })
+            .waitFor({ timeout: 35000 })
+          for (const page of [web, guest]) {
+            await click(page, 'Lounge')
+            await click(page, 'Allow direct access for this call')
+          }
+          const movies = require('./watch-stream.cjs')
+          const player = await movies.share(guest)
+          const controls = await movies.join(web, true)
+          await click(controls, 'Pause all')
+          await player.getByRole('button', { name: 'Play together' }).waitFor()
+          await controls.getByLabel('Seek together').fill('16')
+          await movies.frame(web, true)
+          await click(controls, 'Play together')
+          await player.getByRole('button', { name: 'Pause all' }).waitFor()
+          await click(player, 'Stop sharing')
+          for (const page of [guest, web]) await click(page, 'Disconnect')
+          console.log('PASS two web Lounge members share play, pause and seek')
+        } finally {
+          await guest.close()
+        }
         await click(web, 'Direct messages')
         await click(web, 'New conversation')
         await web
@@ -668,10 +708,9 @@ async function run() {
         await viewerPanel.getByText('Paused', { exact: true }).waitFor()
         for (const target of [host, web]) {
           await click(
-            target.locator('.gnCallWindow'),
+            target.locator('.tiles .gnWatch'),
             target === web ? 'Stop sharing' : 'Stop watching',
           )
-          await click(target.locator('.gnCallWindow'), 'Close')
         }
         console.log(
           'PASS web to desktop live video and audio with only one file',
@@ -747,11 +786,7 @@ async function run() {
           await sender.getByLabel('Seek together').fill('16')
           await stream.frame(android, true)
           await click(sender, 'Stop sharing')
-          await receiver
-            .getByRole('button', { name: 'Share a video' })
-            .waitFor()
-          await click(receiver, 'Close')
-          await click(sender, 'Close')
+          await receiver.waitFor({ state: 'detached' })
           const phoneSender = await stream.share(android)
           assert.equal(
             await phoneSender.getByLabel('Movie volume').inputValue(),
@@ -764,8 +799,6 @@ async function run() {
             .getByText('Waiting for viewers', { exact: true })
             .waitFor()
           await click(phoneSender, 'Stop sharing')
-          await click(phoneSender, 'Close')
-          await click(webViewer, 'Close')
           console.log(
             'PASS Android renderer to web: host local mute preserves outgoing video audio',
           )

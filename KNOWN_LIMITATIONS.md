@@ -1,4 +1,4 @@
-# Release boundaries • 0.4.28
+# Release boundaries • 0.4.29
 
 See [Network tools and compatibility](docs/network-tools.md) before enabling per-Network device approval. It excludes browser and legacy clients and leaves the shared identity key intact. Offline volunteers may retain old grants. Message timers cannot erase other copies or expire files early. Uploaded files have a seven-day retention limit. Background push to talk uses key repeat and can have a short audio tail. The container deployment still needs runtime testing.
 

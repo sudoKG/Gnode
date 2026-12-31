@@ -162,6 +162,7 @@ async function test() {
   console.log(
     'PASS desktop version, notification defaults and Network mute menu',
   )
+  await require('./formatting.cjs')(a)
   const emojiInput = a.getByLabel('Message', { exact: true })
   await emojiInput.fill('Hello world')
   await emojiInput.evaluate((el) => el.setSelectionRange(6, 6))
@@ -502,9 +503,7 @@ async function test() {
   await click(activity, 'Resume')
   await activity.getByText('No timer').waitFor()
   await click(activity, 'Close')
-  await a
-    .locator('.gnExtras [title="Formatting, attachments & expiration"]')
-    .click()
+  await a.locator('[title="Formatting, attachments & expiration"]').click()
   await a.locator('.gnExtras input[type=file]').setInputFiles([
     {
       name: 'first.txt',
@@ -967,67 +966,68 @@ async function test() {
   await click(mediaPanel, 'Connection')
   await mediaPanel.locator('.gnStats').first().waitFor({ timeout: 10000 })
   await click(mediaPanel, 'Close')
-  await click(a.locator('.callbar'), 'Watch together')
-  await mediaPanel
-    .getByLabel('Choose local video')
-    .setInputFiles('test/watch-fixture.webm')
-  await b.locator('.gnWatchInvite').waitFor({ timeout: 10000 })
-  await click(mediaPanel, 'Play together')
-  await a.waitForFunction(
-    () => document.querySelector('.gnFilm video')?.currentTime > 1,
-  )
   const watchStream = require('./watch-stream.cjs')
-  const viewerPanel = await watchStream.join(b)
-  await click(mediaPanel, 'Pause all')
-  await viewerPanel.getByText('Paused', { exact: true }).waitFor()
-  await mediaPanel.getByLabel('Seek together').fill('15')
+  const moviePanel = await watchStream.share(a)
+  const viewerPanel = await watchStream.join(b, true)
+  await click(viewerPanel, 'Pause all')
+  await moviePanel.getByRole('button', { name: 'Play together' }).waitFor()
+  await viewerPanel.getByLabel('Seek together').fill('15')
   await watchStream.frame(b, true)
+  const viewerId = await b.evaluate(async () => (await gnode.call('state')).me)
+  const setViewerRole = async (limited) =>
+    a.evaluate(
+      async ({ limited, viewerId }) => {
+        const n = (await gnode.call('state')).networks.find(
+          (n) => n.meta?.members[viewerId],
+        )
+        const request = (op, args) =>
+          gnode.call('request', { op, args, key: n.key })
+        const role = limited
+          ? await request('customRole', {
+              name: 'Movie audience',
+              color: '#aa4455',
+              voice: true,
+              post: true,
+              watchPlayback: false,
+            })
+          : 'member'
+        await request('role', { user: viewerId, roles: [role] })
+      },
+      { limited, viewerId },
+    )
+  await setViewerRole(true)
+  await viewerPanel
+    .getByRole('button', { name: 'Play together' })
+    .waitFor({ state: 'detached' })
+  assert(await viewerPanel.getByLabel('Seek together').isDisabled())
   await viewerPanel.getByLabel('Movie volume').fill('34')
   await b.waitForFunction(
     () => document.querySelector('.gnFilm video').volume === 0.34,
   )
   await click(viewerPanel, 'Mute movie')
   assert(await viewerPanel.locator('video').evaluate((el) => el.muted))
-  await click(viewerPanel, 'Theater mode')
-  await viewerPanel.locator('.gnFilm video').waitFor()
-  assert.equal(await viewerPanel.locator('nav').isVisible(), false)
-  await click(viewerPanel, 'Exit theater mode')
-  await click(viewerPanel, 'Close')
-  await b.locator('.gnMini .gnFilm video').waitFor()
-  assert(
-    await b.evaluate(
-      () =>
-        document.querySelector('.gnMini .gnWindow').getBoundingClientRect()
-          .top >=
-        document.querySelector('.callbar').getBoundingClientRect().bottom,
-    ),
-    'Mini player must clear the call controls',
-  )
-  await click(b.locator('.gnMini'), 'Unmute movie')
+  await click(viewerPanel, 'Unmute movie')
+  await setViewerRole(false)
   assert.equal(await viewerPanel.getByLabel('Movie volume').inputValue(), '34')
   await viewerPanel.getByLabel('Movie volume').fill('42')
   await b.waitForFunction(
     () => document.querySelector('.gnFilm video').volume === 0.42,
   )
-  assert.equal(await mediaPanel.getByLabel('Movie volume').inputValue(), '100')
-  await click(mediaPanel, 'Play together')
-  await b.waitForFunction(
-    () => document.querySelector('.gnMini video')?.currentTime > 0.45,
-  )
-  await click(b.locator('.callbar'), 'Watch together')
-  await viewerPanel.getByText('Live', { exact: true }).waitFor()
+  assert.equal(await moviePanel.getByLabel('Movie volume').inputValue(), '100')
+  await click(viewerPanel, 'Play together')
+  await moviePanel.getByRole('button', { name: 'Pause all' }).waitFor()
   await click(viewerPanel, 'Stop watching')
   await viewerPanel.getByRole('button', { name: 'Join stream' }).waitFor()
   assert.equal(await viewerPanel.getByLabel('Choose local video').count(), 0)
-  await mediaPanel.getByText('Waiting for viewers', { exact: true }).waitFor()
+  await moviePanel.getByText('Waiting for viewers', { exact: true }).waitFor()
   await click(viewerPanel, 'Join stream')
   await watchStream.frame(b, true)
-  await click(mediaPanel, 'Stop sharing')
-  await viewerPanel.getByRole('button', { name: 'Share a video' }).waitFor()
-  await click(viewerPanel, 'Close')
+  await click(moviePanel, 'Stop sharing')
+  await viewerPanel.waitFor({ state: 'detached' })
   console.log(
-    'PASS watch invitation, late join, play, pause, seek and minimized playback on two devices',
+    'PASS inline Watch Together, shared playback, live role changes, local volume and rejoin',
   )
+  await click(a, 'Call tools')
   await click(mediaPanel, 'People')
   const mix = mediaPanel.locator('.gnPeerMix input').first()
   await mix.fill('0.4')

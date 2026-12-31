@@ -9,42 +9,40 @@ export function ToolWindow({
   children,
   close,
   kind,
-  mini = false,
   actions,
 }) {
   const win = useRef()
   useEffect(() => {
-    if (mini) return
     const previous = document.activeElement
     const box = win.current
     box.focus()
     return () => {
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
-  }, [mini])
+  }, [])
   return createPortal(
     <div
-      className={'ctShade gnShade ' + (mini ? 'gnMini' : '')}
+      className="ctShade gnShade"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => {
         e.stopPropagation()
-        if (e.target === e.currentTarget && !mini) close()
+        if (e.target === e.currentTarget) close()
       }}
       onContextMenu={(e) => e.stopPropagation()}
     >
       <section
         ref={win}
         tabIndex={-1}
-        aria-label={mini ? 'Watch together player' : title}
-        role={mini ? 'region' : 'dialog'}
-        aria-modal={mini ? undefined : true}
+        aria-label={title}
+        role="dialog"
+        aria-modal="true"
         className={'ctSheet gnWindow ' + kind}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && !mini) {
+          if (e.key === 'Escape') {
             e.stopPropagation()
             close()
           }
-          if (e.key === 'Tab' && !mini) {
+          if (e.key === 'Tab') {
             const controls = [
               ...win.current.querySelectorAll(
                 'button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]',
@@ -64,16 +62,14 @@ export function ToolWindow({
           }
         }}
       >
-        {!mini && (
-          <div className="gnWindowTop">
-            <Icon />
-            <h3>{title}</h3>
-            {actions}
-            <button className="gnBare" aria-label="Close" onClick={close}>
-              <X />
-            </button>
-          </div>
-        )}
+        <div className="gnWindowTop">
+          <Icon />
+          <h3>{title}</h3>
+          {actions}
+          <button className="gnBare" aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
         {children}
       </section>
     </div>,

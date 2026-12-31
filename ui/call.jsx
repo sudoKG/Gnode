@@ -1,5 +1,7 @@
 import { useMix, QualityControls } from './media-tools'
 import media from '../core/call-media.cjs'
+import { useWatch } from './watch-together'
+import { acceptsControl, canControl } from '../core/watch.cjs'
 import { CallTools, policyFor } from './call-tools'
 import { useState, useEffect, useRef } from 'react'
 import { capturePhone } from '../android/screen'
@@ -347,7 +349,17 @@ function ConnectedCall({
       camera: !!tracks.camera,
       screen: !!tracks.screen,
       watchVersion: 1,
-      movie: movie ? { id: movie.id, playing: movie.playing } : null,
+      movie: movie
+        ? {
+            id: movie.id,
+            playing: movie.playing,
+            ...(!room.startsWith('dm:') && {
+              controls: true,
+              duration: movie.duration,
+              at: movie.position(),
+            }),
+          }
+        : null,
     }
   }
   // The call already has a second video/audio pair for presentation media.
@@ -706,6 +718,22 @@ function ConnectedCall({
                 play(from, v.board)
               return
             }
+            if (v?.watchControl) {
+              const peer = pcs.get(from)
+              if (
+                !acceptsControl(
+                  net.meta,
+                  room,
+                  from,
+                  peer,
+                  tracks.movie,
+                  v.watchControl,
+                )
+              )
+                return
+              tracks.movie.control(v.watchControl)
+              return
+            }
             if (v?.watch) {
               const peer = pcs.get(from)
               if (
@@ -717,6 +745,8 @@ function ConnectedCall({
                 return
               peer.watching = v.watch.join === true ? tracks.movie.id : null
               replace(peer, true)
+              if (peer.watching)
+                signal(from, { state: state() }).catch(() => {})
               refresh()
               return
             }
@@ -979,9 +1009,33 @@ function ConnectedCall({
     tracks.screen.getVideoTracks()[0].onended = () => off('screen')
     update()
   })
+  const watch = useWatch({
+    on,
+    room,
+    network: key,
+    me,
+    tracks,
+    media: {
+      mobile,
+      peers,
+      people,
+      remotes,
+      signal,
+      setMovie,
+      output: prefs.output,
+      deaf,
+      level,
+      movieVolume,
+      setMovieVolume,
+    },
+    mutedByHost: (id) => policyFor(net?.meta, id, room).muted,
+    enabled: ready && !net?.meta?.standby && net?.status === 'Connected',
+    canShare: room.startsWith('dm:') || canControl(net?.meta, me),
+  })
   return (
     <section className="call">
       <div className="tiles">
+        {watch.tile}
         {local.mic && (
           <Tile
             mobile={mobile}
@@ -1106,6 +1160,7 @@ function ConnectedCall({
           {...{ pcs, tracks, ready, call, me, net, on, ask, mobile, move }}
           muted={mute || deaf}
           ptt={prefs.ptt}
+          watch={watch}
           media={{
             quality,
             setQuality,
@@ -1113,8 +1168,6 @@ function ConnectedCall({
             peers,
             level,
             setLevel,
-            movieVolume,
-            setMovieVolume,
             people,
             mode,
             changeMode,
@@ -1122,11 +1175,6 @@ function ConnectedCall({
             toggleFilter,
             busy: opening || working,
             camera: local.camera,
-            remotes,
-            signal,
-            setMovie,
-            output: prefs.output,
-            deaf,
           }}
         />
         <Icon

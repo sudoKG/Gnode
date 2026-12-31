@@ -542,6 +542,7 @@ export function Studio({
                   {[
                     'post',
                     'voice',
+                    'watchPlayback',
                     'mentionEveryone',
                     'mentionHere',
                     'mentionRoles',

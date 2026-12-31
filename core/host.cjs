@@ -624,6 +624,7 @@ class Host {
       roles: this.m.roles,
       community: this.m.community || {},
       groupMentions: true,
+      watchRoles: true,
       history: !!members[user]?.historyBefore && user !== owner,
       members: people,
       channels: channels.filter((c) => visible(this.m, c, user)),
@@ -843,6 +844,10 @@ class Host {
         color: r.color,
         post: !!r.post,
         voice: !!r.voice,
+        watchPlayback:
+          r.watchPlayback === undefined
+            ? (oldRole?.watchPlayback ?? oldRole?.voice ?? !!r.voice)
+            : r.watchPlayback === true,
       }
       for (const permission of Object.values(mentionPermissions))
         m.roles[result][permission] =

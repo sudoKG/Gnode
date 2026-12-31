@@ -188,7 +188,6 @@ async function test() {
           'Camera',
           'People',
           'Connection',
-          'Watch together',
           'Microphone',
           'Screen share',
         ]) {
@@ -225,53 +224,50 @@ async function test() {
             'Movie shortcut and disconnect should fit on one row',
           )
         }
-        await page
-          .locator('.callbar')
-          .getByRole('button', { name: 'Watch together' })
-          .tap()
-        await callTools
-          .getByLabel('Choose local video')
-          .setInputFiles('test/watch-fixture.webm')
-        await callTools.getByRole('button', { name: 'Play together' }).click()
-        await page.waitForFunction(
-          () => document.querySelector('.gnFilm video')?.currentTime > 0.2,
-          null,
-          { timeout: 9000 },
-        )
-        const movieVolume = callTools.getByLabel('Movie volume')
+        const watchTile = await require('./watch-stream.cjs').share(page)
+        const movieVolume = watchTile.getByLabel('Movie volume')
         await movieVolume.tap()
         assert(
           Math.abs(Number(await movieVolume.inputValue()) - 50) < 3,
           'Tap the slider midpoint for half volume',
         )
-        await callTools
-          .getByRole('button', { name: 'Close', exact: true })
-          .tap()
-        const mini = page.locator('.gnMini')
-        await mini.getByLabel('Movie volume').fill('23')
-        assert(
-          await mini
-            .locator('.gnWindow')
-            .evaluate(
-              (win) =>
-                win.getBoundingClientRect().top >=
-                document.querySelector('.callbar').getBoundingClientRect()
-                  .bottom,
-            ),
-          'Mini player must clear the mobile call controls',
+        await movieVolume.fill('23')
+        await watchTile.locator('video').tap()
+        await page.waitForFunction(
+          () =>
+            getComputedStyle(document.querySelector('.gnWatchControls'))
+              .opacity === '0',
         )
-        await page
-          .locator('.callbar')
-          .getByRole('button', { name: 'Watch together' })
-          .tap()
+        await watchTile.locator('video').tap()
+        await page.waitForFunction(
+          () =>
+            getComputedStyle(document.querySelector('.gnWatchControls'))
+              .opacity === '1',
+        )
+        for (const width of [320, 360]) {
+          await page.setViewportSize({ width, height: 740 })
+          assert(
+            await watchTile.evaluate((el) => {
+              const rect = el.getBoundingClientRect()
+              const next = el.nextElementSibling.getBoundingClientRect()
+              return (
+                el.scrollWidth <= el.clientWidth + 1 &&
+                next.left < innerWidth &&
+                rect.bottom <=
+                  document.querySelector('.callbar').getBoundingClientRect().top
+              )
+            }),
+            'Watch tile should fit beside the participant, above the call controls',
+          )
+        }
         assert.equal(await movieVolume.inputValue(), '23')
-        await callTools.getByRole('button', { name: 'Mute movie' }).tap()
+        await watchTile.getByRole('button', { name: 'Mute movie' }).tap()
         assert.equal(await movieVolume.inputValue(), '0')
-        await callTools.getByRole('button', { name: 'Unmute movie' }).tap()
+        await watchTile.getByRole('button', { name: 'Unmute movie' }).tap()
         assert.equal(await movieVolume.inputValue(), '23')
-        await callTools.getByRole('button', { name: 'Pause all' }).click()
+        await watchTile.getByRole('button', { name: 'Pause all' }).click()
         assert.deepEqual(errors, [])
-        const pausedTime = await callTools
+        const pausedTime = await watchTile
           .locator('.gnFilm video')
           .evaluate((el) => el.currentTime)
         await friend.request('voice', { room: friend.room })
@@ -282,15 +278,16 @@ async function test() {
         })
         await page.waitForTimeout(500)
         assert(
-          await callTools
+          await watchTile
             .locator('.gnFilm video')
             .evaluate(
               (el, at) => el.paused && Math.abs(el.currentTime - at) < 0.1,
               pausedTime,
             ),
         )
-        await callTools.getByRole('button', { name: 'Stop sharing' }).click()
+        await watchTile.getByRole('button', { name: 'Stop sharing' }).click()
         await friend.request('voice', {})
+        await click('Call tools')
         console.log('PASS mobile host ignores legacy remote playback commands')
         await callTools
           .getByRole('button', { name: 'Screen share', exact: true })
@@ -613,6 +610,7 @@ async function test() {
     assert.equal(await emojiInput.inputValue(), '\u{1f9a6}')
     await emojiInput.fill('')
     console.log('PASS Android full reaction picker and composer emoji')
+    await require('./formatting.cjs')(page)
     await click('Message actions')
     await click('Reply')
     await post('World')

@@ -2,6 +2,12 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.29 | Watch Together in the call and shared playback
+
+All 95 unit and integration tests passed in the offline VMware lab. The web suite verified playback between two browser members, cross-platform video frames and audio. The hosting suite passed. After correcting the role editor and isolating the formatting test from the emoji check, the desktop and mobile suites passed on separate runs. Tests covered live role changes during a video, local volume, joining again, the formatting toolbar and message expiration. The mobile suite used the Android renderer in Edge at phone widths, including 320 and 360 pixels. Physical devices were not tested.
+
+The updater verified the Gnode signature and completed a silent Windows upgrade from 0.4.28 with restart in the guest. The Android signing certificate matched the previous APK and the packaged assets matched the local build. Both Linux packages contained the same app.asar as Windows. The staged website archive and web bundle matched the release files.
+
 ## 0.4.28 | Watch Together volume and quick access
 
 The web and hosting suites and all 95 unit and integration tests passed in the offline VM. Web-to-Android playback tests measured the received test tone at full volume, 25%, mute and unmute. Muting the movie on the sharing device left the remote audio playing. The first desktop run caught the mini player covering the new shortcut. After moving the player below the call controls, the desktop and mobile suites passed separately. Tests covered touch input, the mini player, remembered volume and the call bar at 320 and 360 pixels wide. Android UI tests used the bundled Android renderer and engine with phone-sized Edge. Physical phone audio was not tested.

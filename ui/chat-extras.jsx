@@ -1,4 +1,15 @@
 import { useState, useEffect, useRef } from 'react'
+import {
+  Bold,
+  Italic,
+  EyeOff,
+  Quote,
+  Code,
+  Paperclip,
+  Timer,
+  CaseSensitive,
+  X,
+} from 'lucide-react'
 import { Sheet } from './community-tools'
 import { updateDraft } from './mention-draft.cjs'
 import { api } from './shared'
@@ -20,12 +31,15 @@ function encode(data) {
 export function useExtras(scope, room, request) {
   const [files, set] = useState([]),
     [ttl, time] = useState(0),
+    [open, toggle] = useState(false),
+    selection = useRef(),
     [status, show] = useState(''),
     [busy, lock] = useState(false),
     [error, fail] = useState(''),
     generation = useRef(0)
   useEffect(() => {
     set([])
+    toggle(false)
     time(0)
     show('')
     fail('')
@@ -105,6 +119,9 @@ export function useExtras(scope, room, request) {
   }
   return {
     add,
+    open,
+    toggle,
+    selection,
     files,
     set,
     ttl,
@@ -114,6 +131,7 @@ export function useExtras(scope, room, request) {
     error,
     prepare,
     clear: () => {
+      toggle(false)
       set([])
       time(0)
       fail('')
@@ -135,6 +153,35 @@ function Preview({ f }) {
   }, [f])
   return url ? <img alt="" src={url} /> : null
 }
+const lifetimes = ['Keep message', '5 minutes', '1 hour', '1 day', '7 days']
+const minutes = [0, 5, 60, 1440, 10080]
+export function FormatButton({ extra, input }) {
+  const { open, toggle, ttl, selection } = extra
+  const title = 'Formatting, attachments & expiration'
+  return (
+    <button
+      type="button"
+      className="gnFormatToggle"
+      aria-label={title}
+      title={title}
+      aria-expanded={open}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        const el = input.current
+        selection.current = [el.selectionStart, el.selectionEnd]
+        toggle(!open)
+      }}
+    >
+      {open ? (
+        <X size={18} />
+      ) : ttl ? (
+        <Timer size={18} />
+      ) : (
+        <CaseSensitive size={21} />
+      )}
+    </button>
+  )
+}
 export function ComposeTools({
   extra: x,
   draft,
@@ -143,14 +190,30 @@ export function ComposeTools({
   members,
   room,
 }) {
-  const [open, toggle] = useState(false),
-    selection = useRef()
+  const { open, toggle, selection } = x
+  const attachments = useRef()
+  useEffect(() => {
+    if (!open) return
+    const dismiss = (e) => {
+      if (
+        e.key === 'Escape' ||
+        (e.type === 'pointerdown' &&
+          !e.target.closest('.gnFormat,.gnFormatToggle') &&
+          e.target !== input.current)
+      )
+        toggle(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', dismiss)
+    }
+  }, [open, input, toggle])
   const format = (a, b) => {
     const el = input.current
-    const [start, end] = selection.current || [
-      el.selectionStart,
-      el.selectionEnd,
-    ]
+    const [start, end] = (document.activeElement !== el &&
+      selection.current) || [el.selectionStart, el.selectionEnd]
     const text =
       draft.text.slice(0, start) +
       a +
@@ -251,60 +314,66 @@ export function ComposeTools({
           {x.status} · Cancel
         </button>
       )}
-      <button
-        type="button"
-        title="Formatting, attachments & expiration"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          const el = input.current
-          selection.current = [el.selectionStart, el.selectionEnd]
-          toggle(!open)
-        }}
-      >
-        Aa ＋ {x.ttl ? x.ttl + ' min' : ''}
-      </button>
+      {!open && x.ttl > 0 && (
+        <button type="button" className="gnExpiry" onClick={() => toggle(true)}>
+          <Timer size={14} /> Disappears in {lifetimes[minutes.indexOf(x.ttl)]}
+        </button>
+      )}
       {open && (
-        <div className="gnFormat">
-          {[
-            ['Bold', '**'],
-            ['Italic', '*'],
-            ['Spoiler', '||'],
-            ['Quote', '> ', ''],
-            ['Code', String.fromCharCode(96)],
-          ].map(([k, a, b]) => (
-            <button
-              type="button"
-              key={k}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => format(a, b ?? a)}
-            >
-              {k}
+        <div className="gnFormat" role="group" aria-label="Message tools">
+          <div className="gnStyles">
+            {[
+              ['Bold', Bold, '**'],
+              ['Italic', Italic, '*'],
+              ['Spoiler', EyeOff, '||'],
+              ['Quote', Quote, '> ', ''],
+              ['Code', Code, String.fromCharCode(96)],
+            ].map(([k, Icon, a, b]) => (
+              <button
+                type="button"
+                key={k}
+                title={k}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => format(a, b ?? a)}
+              >
+                <Icon size={17} />
+                <span>{k}</span>
+              </button>
+            ))}
+          </div>
+          <div className="gnDelivery">
+            <button type="button" onClick={() => attachments.current.click()}>
+              <Paperclip size={16} />
+              Attach files
             </button>
-          ))}
-          <label>
-            Attach files
             <input
+              ref={attachments}
               type="file"
               accept="*/*"
               multiple
+              hidden
+              aria-label="Select attachments"
               onChange={(e) => {
                 x.add(e.target.files)
                 e.target.value = ''
                 toggle(false)
               }}
             />
-          </label>
-          <select
-            aria-label="Disappear after"
-            value={x.ttl}
-            onChange={(e) => x.time(+e.target.value)}
-          >
-            {[0, 5, 60, 1440, 10080].map((n, i) => (
-              <option key={n} value={n}>
-                {['Keep message', '5 minutes', '1 hour', '1 day', '7 days'][i]}
-              </option>
-            ))}
-          </select>
+            <label>
+              <Timer size={16} />
+              <select
+                aria-label="Disappear after"
+                value={x.ttl}
+                onChange={(e) => x.time(+e.target.value)}
+              >
+                {minutes.map((n, i) => (
+                  <option key={n} value={n}>
+                    {lifetimes[i]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {x.ttl > 0 && (
             <small>
               Disappears in updated chats. Recipients, file caches and backups

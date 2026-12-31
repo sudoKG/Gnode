@@ -83,6 +83,7 @@ import {
 } from '../ui/community-tools'
 import { Privacy } from '../ui/insights'
 import {
+  FormatButton,
   ComposeTools,
   MessageExtras,
   useExtras,
@@ -1097,6 +1098,7 @@ function App() {
             owner: s.ownerId,
             roles,
             groupMentions: s.groupMentions,
+            watchRoles: s.watchRoles,
             channels: s.allChannels,
             welcomeRoom: s.welcomeRoom,
             members,
@@ -1365,6 +1367,7 @@ function App() {
         <RoleEditor
           standalone
           groupMentions={s.groupMentions}
+          watchRoles={s.watchRoles}
           backRef={roleBack}
           roles={roles}
           me={person(me)}
@@ -2042,6 +2045,8 @@ function App() {
                       meta: {
                         independent: s.independent,
                         owner: s.ownerId,
+                        roles: s.roles,
+                        standby: s.standby,
                         community: s.guide,
                         studio: s.studio,
                         channels: voiceChannels,
@@ -2349,6 +2354,7 @@ function App() {
                     change={(v) => D((old) => ({ ...old, [current]: v }))}
                   />
                   <form onSubmit={submit}>
+                    <FormatButton extra={extra} input={composer} />
                     <MentionInput
                       key={current}
                       as="input"

@@ -2,6 +2,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import {
   Check,
   AtSign,
+  Clapperboard,
   Radio,
   Lock,
   MessageSquare,
@@ -17,7 +18,7 @@ import { builtIn, roleIds, mentionPermissions } from '../core/roles.cjs'
 import './role-settings.css'
 
 const descriptions = {
-  member: 'Send messages and join calls',
+  member: 'Send messages, join calls and control Watch Together',
   admin: 'Manage channels, invitations and moderation',
   reader: 'Read messages without posting or joining calls',
 }
@@ -33,7 +34,13 @@ const palette = [
   '#8BDC70',
   '#43D9AA',
 ]
-const defaults = { name: '', color: palette[0], post: true, voice: true }
+const defaults = {
+  name: '',
+  color: palette[0],
+  post: true,
+  voice: true,
+  watchPlayback: true,
+}
 // Keep any user-selected name color readable in the preview, including
 // near-white and near-black colors on the opposite application theme.
 function needsDarkBackground(hex) {
@@ -53,6 +60,7 @@ const sameRole = (a, b) =>
   a.color.toLowerCase() === b.color.toLowerCase() &&
   a.post === b.post &&
   a.voice === b.voice &&
+  (a.watchPlayback ?? a.voice) === (b.watchPlayback ?? b.voice) &&
   Object.values(mentionPermissions).every((k) => !!a[k] === !!b[k])
 
 export function RoleSettings({
@@ -78,6 +86,7 @@ export function RoleSettings({
       <RoleEditor
         roles={m.roles}
         groupMentions={m.groupMentions}
+        watchRoles={m.watchRoles}
         initial={editing}
         me={m.members[me]}
         members={m.members}
@@ -203,6 +212,7 @@ export function RoleEditor({
   roles = {},
   initial = defaults,
   groupMentions,
+  watchRoles,
   me,
   members,
   channels,
@@ -214,7 +224,10 @@ export function RoleEditor({
   backRef,
 }) {
   const { id } = initial
-  const [draft, setDraft] = useState(initial)
+  const [draft, setDraft] = useState({
+    ...initial,
+    watchPlayback: initial.watchPlayback ?? initial.voice,
+  })
   const [confirming, confirm] = useState(false)
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -246,6 +259,7 @@ export function RoleEditor({
   const valid = /^[a-f0-9]{6}$/i.test(hex)
   const color = valid ? '#' + hex.toUpperCase() : initial.color
   const values = { name, color, post: draft.post, voice: draft.voice }
+  if (watchRoles) values.watchPlayback = draft.watchPlayback
   for (const key of Object.values(mentionPermissions))
     values[key] = !!draft[key]
   const occupied = [
@@ -450,6 +464,18 @@ export function RoleEditor({
                 Mic,
                 'Join calls',
                 'Allows voice and video calls.',
+              )}
+              {watchRoles ? (
+                permission(
+                  'watchPlayback',
+                  Clapperboard,
+                  'Control Watch Together',
+                  'Share a video, play, pause and seek for the call. Any assigned role can grant control. Everyone can watch.',
+                )
+              ) : (
+                <small>
+                  Update the Network host to set Watch Together permissions.
+                </small>
               )}
             </div>
             {restricted.length > 0 && (

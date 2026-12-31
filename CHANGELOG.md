@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.29 | Watch Together in the call and shared playback
+
+- **Watch alongside your friends.** The video appears as a tile beside everyone in the call on desktop, Android and web. Choose the clapperboard to share a file or select **Join stream** on the tile. Tap the video to hide or show controls.
+- **Share the controls.** In the Lounge and other Network voice channels, viewers can play, pause and seek together by default. Owners can change **Control Watch Together** under **Network settings → Roles**. Any assigned role can grant control. Volume stays personal. Only the sharer can end the stream. In DM calls, playback stays with the sharer.
+- **Format a message from the composer.** Select text and choose **Aa** for bold, italic, spoilers, quotes and code. Attach files and set a one-message timer in the same toolbar.
+
+Update the Network host and participants or reload [Gnode Web](https://gnode.chat/app/). See the [Watch Together guide](https://github.com/sudoKG/Gnode/blob/v0.4.29/docs/network-tools.md) for connection requirements.
+
 ## 0.4.28 | Watch Together volume and quick access
 
 - **Open Watch Together in one tap.** Look for the clapperboard beside the soundboard on desktop, Android and web. Use it to start sharing or reopen the player during a call.

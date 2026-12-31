@@ -29,7 +29,12 @@ function grants(roles, member, key) {
   return roleIds(member).some(
     (id) =>
       id === 'admin' ||
-      (id === 'member' && (key === 'post' || key === 'voice')) ||
+      (id === 'member' &&
+        (key === 'post' || key === 'voice' || key === 'watchPlayback')) ||
+      // Existing call-capable roles predate the playback switch.
+      (key === 'watchPlayback' &&
+        roles?.[id]?.voice &&
+        roles[id].watchPlayback === undefined) ||
       roles?.[id]?.[key] === true,
   )
 }
