@@ -110,11 +110,25 @@ class Host {
     p.version++
     p.hosts = p.hosts.filter((x) => hosting.eligible(this.m, x.user))
     p.allowed = p.allowed.filter((u) => this.m.members[u] && u !== this.m.owner)
+    // A new invite also rotates the roster. Keep short-lived delivery routes
+    // across unrelated changes, but never across a withdrawal or mode change.
+    for (const c of this.clients)
+      if (
+        c.meshRoute &&
+        (!p.mesh || !p.hosts.some((h) => h.key === c.meshRoute && h.mesh === 1))
+      )
+        c.meshRoute = null
     for (const c of this.clients)
       if (c.mirror && !hosting.eligible(this.m, c.user)) {
         c.mirror = false
         c.offer = null
       }
+    for (const c of this.clients)
+      if (
+        c.gatewayParent &&
+        !require('./mesh-gateway.cjs').authorized(this, c.gatewayParent)
+      )
+        c.destroy()
     this.proof = null
   }
   forReplica(item) {
@@ -383,7 +397,14 @@ class Host {
   }
   accept(s) {
     s.on('error', () => {})
-    if (this.clients.size >= capacity.sessions) return s.destroy()
+    if (
+      this.clients.size >= capacity.logical ||
+      (!s.gatewayParent &&
+        this.clients.size >= capacity.sessions &&
+        [...this.clients].filter((x) => !x.gatewayParent).length >=
+          capacity.sessions)
+    )
+      return s.destroy()
     this.clients.add(s)
     s.gnodeMeter = this.traffic
     s.setTimeout(15000)
@@ -394,6 +415,7 @@ class Host {
     s.on('close', () => {
       clearTimeout(login)
       this.clients.delete(s)
+      for (const child of s.children?.values() || []) child.destroy()
       if (this.indexBuilder === s) this.indexBuilder = null
       if (s.user && !this.stopping) this.presence()
     })
@@ -403,8 +425,22 @@ class Host {
         this.traffic.rx += buf.length
         if (this.traffic.budget && !this.traffic.budget.allow(buf.length))
           return s.destroy()
+        if (s.meshChannel) return s.meshChannel(read(buf), buf.length)
         if (!s.user) check(buf.length < 60000)
         const req = read(buf)
+        if (
+          s.gatewayParent &&
+          !require('./mesh-gateway.cjs').authorized(this, s.gatewayParent)
+        )
+          return s.destroy()
+        if (
+          s.user &&
+          req.meshMux &&
+          !this.delegated &&
+          !s.gatewayParent &&
+          s.offer
+        )
+          return require('./mesh-gateway.cjs').primary(this, s, req.meshMux)
         if (s.user && typeof req.media === 'string')
           return forward(this, s, req, buf.length)
         budget = Math.min(60, budget + (Date.now() - time) / 200)
@@ -442,7 +478,12 @@ class Host {
           s.end()
           return
         }
-        if (!s.user && req.op === 'replica') {
+        if (!s.user && req.op === 'meshPeer' && this.delegated) {
+          this.client.pool.mesh.peer(s, req)
+          clearTimeout(login)
+          return
+        }
+        if (!s.user && req.op === 'replica' && !s.gatewayParent) {
           this.attachSecondary(s)
           clearTimeout(login)
           return
@@ -458,7 +499,9 @@ class Host {
           const hello = studio.challenge(this, s, req)
           if (!hello) return
           studio.authorize(this.m, s, encode(s.remotePublicKey))
-          this.login(s, hello)
+          if (hello.meshFeed && this.delegated)
+            this.client.pool.mesh.subscribe(s, hello)
+          else this.login(s, hello)
           clearTimeout(login)
           return
         }
@@ -539,6 +582,11 @@ class Host {
   login(s, r) {
     const user = encode(s.remotePublicKey),
       m = this.m
+    if (s.gatewayParent) {
+      check(user === s.gatewayUser && m.members[user], 'Invalid Mesh session')
+      s.meshRoute = s.gatewayParent.offer.key
+      s.meshUntil = Date.now() + 15000
+    }
     check(!m.bans[user], 'This identity is banned')
     check(!capacity.parked(m.members[user]), 'Test account is parked')
     const p = validatedProfile(user, r.profile, r.stamp)
@@ -578,9 +626,12 @@ class Host {
       }
       this.addMember(user, role)
     }
+    const previous = JSON.stringify(m.members[user])
     setProfile(m.members[user], p, r.stamp)
-    this.proof = null
-    this.save()
+    if (previous !== JSON.stringify(m.members[user])) {
+      this.proof = null
+      this.save()
+    }
     s.user = user
     s.history = r.history === true
     s.incremental = r.roster === 1
@@ -615,7 +666,18 @@ class Host {
       if (page.scan) this.trackDelivery(page.scan, item)
       const d = item.event.data
       if (Object.hasOwn(d.boxes, user) && this.allowed(user, d.room)) {
-        if (this.batch) {
+        if (s.gatewayParent && page.paged && !d.room.startsWith('dm:')) {
+          send(s.gatewayParent, {
+            meshMux: { id: s.gatewayId, history: d.uid },
+          })
+          send(s, {
+            ...require('./mesh-host.cjs').ticket(item),
+            replayed: true,
+          })
+          size += bytes(item).length
+          // Wait for all matching bodies before marking this session ready.
+          page.barrier = true
+        } else if (this.batch) {
           this.send(s, { item })
           size += bytes({ item }).length
         } else {
@@ -626,11 +688,19 @@ class Host {
       }
       page.after = item.seq
       if (page.paged && (++count >= 64 || size >= 1048576)) {
+        page.barrier = false
         s.replay = page
         page.nonce = token()
         this.send(s, { replayMore: page.nonce })
         return
       }
+    }
+    if (page.barrier) {
+      page.barrier = false
+      s.replay = page
+      page.nonce = token()
+      this.send(s, { replayMore: page.nonce })
+      return
     }
     s.replay = null
     if (this.indexBuilder === s) this.indexBuilder = null
@@ -681,6 +751,7 @@ class Host {
         voice,
       }
       if (u !== user) delete people[u].acceptedGuide
+      else if (members[u].avatar) people[u].avatar = members[u].avatar
       delete people[u].historyBefore
       if (u !== user) {
         delete people[u].stamp
@@ -698,6 +769,7 @@ class Host {
       social,
       sharing: {
         ...this.m.sharing,
+        meshSupported: !this.opts.secondary,
         dedicated: !!this.opts.dedicated,
         admissionSupported: !this.opts.secondary,
         permanentInvites: true,
@@ -799,6 +871,26 @@ class Host {
         (!r.id || (typeof r.id === 'string' && r.id.length <= 32)),
     )
     studio.authorize(m, s, u)
+    if (!this.delegated && op === 'mesh')
+      return require('./mesh-host.cjs').status(this, s, r)
+    if (!this.delegated && op === 'meshRestore') {
+      check(
+        require('./mesh-gateway.cjs').authorized(this, s) &&
+          typeof r.uid === 'string' &&
+          s.requestedCopies?.delete(r.uid),
+        'Unrequested copy',
+      )
+      const item = this.db.event(this.scope, r.uid)
+      return item && publicChat(m, item.event.data.room)
+        ? this.forReplica(item)
+        : false
+    }
+    if (!this.delegated && op === 'meshRepair') {
+      const item = typeof r.uid === 'string' && this.db.event(this.scope, r.uid)
+      return item?.event.data.boxes[u] && this.allowed(u, item.event.data.room)
+        ? item
+        : false
+    }
     if (op === 'pageProof')
       return require('./page-alias.cjs').authorize(this, s, r)
     if (op === 'devices') return studio.devices(this, s, r)
@@ -1307,12 +1399,31 @@ class Host {
     if (this.deliveries) this.trackDelivery(this.deliveries, item)
     if (this.synced) send(this.secondary, { event: item })
     this.record?.(item)
-    let copy, frame
+    let copy, frame, ticket
+    if (!this.delegated && m.sharing.mesh && channel && publicChat(m, d.room)) {
+      this.latestCopy = {
+        seq: item.seq,
+        uid: d.uid,
+        hash: require('./mesh-host.cjs').digest(event),
+      }
+      this.meshLatest = item.seq
+      this.db.set('meshLatest:' + this.key, item.seq)
+    }
     for (const c of this.clients) {
       if (c.mirror && c.user)
         this.send(c, { copy: (copy ??= this.forReplica(item)) })
       if (!c.replay && c.user && Object.hasOwn(d.boxes, c.user)) {
-        if (this.batch) this.send(c, { item })
+        if (
+          !this.delegated &&
+          m.sharing.mesh &&
+          c.meshRoute &&
+          !this.batch &&
+          !d.room.startsWith('dm:') &&
+          c.meshUntil > Date.now()
+        ) {
+          ticket ??= require('./mesh-host.cjs').ticket(item)
+          send(c, ticket)
+        } else if (this.batch) this.send(c, { item })
         else sendFrame(c, (frame ??= bytes({ item })))
       }
     }

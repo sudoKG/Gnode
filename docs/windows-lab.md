@@ -15,6 +15,7 @@ The Windows test runner uses VMware Workstation, PowerShell 7, Node.js, desktop 
 | `npm run test:vm -- -Suite invites` | Standalone invite generator and recipient page from the sibling `../gnodeSite/join/index.html` on a guest-only loopback server |
 | `npm run test:hosting` | Primary and volunteer handoff |
 | `npm run test:vm -- -Packaged` | Install the current NSIS build and test the packaged desktop |
+| `npm run test:vm -- -Packaged -MeshPreview` | Test the installer and app archive from `release/local-mesh`. Build with `npm run build`, `node android/bundle.cjs` and `npx --no-install electron-builder --win nsis --x64 --config.directories.output=release/local-mesh --publish never`. Use `pwsh -File android/build.ps1 -MeshPreview` to package a separate APK. |
 | `npm run test:vm -- -Suite update -UpgradeFrom 0.4.10` | Install the specified previous release, click Update now in an isolated renderer, verify and install the current signed release, check for relaunch and compare app.asar |
 
 Run after installing the normal development and Android dependencies. Packaged checks expect a matching installer and unpacked app in `release/<version>/`. The update test needs both installers. For pre-publication checks, use `-LocalSignatures` to take the publisher signatures from `.cache/update-signatures.txt`. Otherwise it reads public signature metadata from the current GitHub release on the host. It replaces the network fetch in the guest with the bytes on the disc. No signing key enters the guest.

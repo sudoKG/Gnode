@@ -573,6 +573,29 @@ async function test() {
     await click('Close')
     console.log('PASS Android native handoff and HTTPS paste preview')
     await click('Networks')
+    await click('Network hosting')
+    const meshControl = page.getByRole('checkbox', { name: 'Gnode Mesh' })
+    // The owner switch reflects the signed Network reply asynchronously.
+    await meshControl.tap()
+    await page.locator('.gmPanel').waitFor()
+    assert(await meshControl.isChecked())
+    assert.equal(mobileHost.m.sharing.mesh.copies, 2)
+    await page.getByRole('button', { name: /Resilient/ }).click()
+    await page.getByText('Target · 3 copies', { exact: true }).waitFor()
+    assert(
+      await page
+        .locator('.gmPolicy')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+    await meshControl.tap()
+    await page.locator('.gmPanel').waitFor({ state: 'hidden' })
+    assert.equal(await meshControl.isChecked(), false)
+    assert.equal(mobileHost.m.sharing.mesh, undefined)
+    await click('Close')
+    console.log(
+      'PASS Android Mesh policy, copy target, small screen and opt out',
+    )
+    await click('Networks')
     await click('Network settings')
     await click('Live map')
     await page.locator('.mapRoutes path').first().waitFor({ state: 'attached' })

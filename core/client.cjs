@@ -182,6 +182,8 @@ class Client extends EventEmitter {
     return this
   }
   dial({ target, key }) {
+    if (target.gateway && this.pool.mesh)
+      return this.pool.mesh.dial(target.gateway)
     return dial(
       target,
       { key },
@@ -193,7 +195,10 @@ class Client extends EventEmitter {
     if (this.closed) return
     this.update(this.attempt ? 'Reconnecting' : 'Connecting')
     const targets = this.pool.candidates()
-    const entry = this.pool.next || targets[this.attempt % targets.length]
+    const entry =
+      this.pool.next ||
+      this.pool.mesh?.preferred(targets) ||
+      targets[this.attempt % targets.length]
     this.pool.next = null
     const { target, key, host } = entry
     this.delegate = host
@@ -231,15 +236,18 @@ class Client extends EventEmitter {
     s.gnodeMeter = this.traffic ??= { tx: 0, rx: 0 }
     let authenticated = false,
       verified = false
-    const handshakeLimit = target.web
-      ? 62000
-      : target.dht
-        ? 30000
-        : this.pool.proof
-          ? 3200
-          : 6500
+    const handshakeLimit = target.gateway
+      ? 18000
+      : target.web
+        ? 62000
+        : target.dht
+          ? 30000
+          : this.pool.proof
+            ? 3200
+            : 6500
     let timer = setTimeout(() => s.destroy(), handshakeLimit)
     const handoff =
+      !target.gateway &&
       this.pool.accelerate &&
       this.pool.proof &&
       setTimeout(() => {
@@ -280,6 +288,8 @@ class Client extends EventEmitter {
       if (this.s !== s) return
       this.activeVoice = null
       this.media.prune(true)
+      if (target.gateway && !this.closed && !this.pool.next)
+        this.pool.next = targets[0]
       this.pool.disconnected()
       for (const [, cb] of this.calls) cb({ error: 'Disconnected' })
       this.calls.clear()
@@ -342,14 +352,20 @@ class Client extends EventEmitter {
           verified = true
           this.emit('change')
         } else if (!host && (r.state || r.delta)) {
-          if (r.delta) r = roster.apply(this.key, this.me, baseline, r)
+          const delta = !!r.delta
+          if (delta) r = roster.apply(this.key, this.me, baseline, r)
           else
             check(
               r.state.key === this.key && verify(this.key, r.state, r.sig),
               'Network signature mismatch',
             )
           require('./community.cjs').validate(r.state.community)
-          this.pool.primary(r.state, r.proof)
+          this.pool.primary(
+            r.state,
+            r.proof,
+            delta && r.transient && baseline.state === this.home,
+          )
+          this.pool.mesh?.refresh()
           baseline = r
           receivingState = false
           this.friends?.observe(this, r.state)
@@ -372,25 +388,33 @@ class Client extends EventEmitter {
         else if (!host && r.syncAvailable) require('./sync.cjs').receive(this)
         else if (!host && r.partMirror)
           require('./parts.cjs').receive(this, r.partMirror)
+        else if (!host && r.meshMux) this.pool.mesh?.downstream(r.meshMux)
         else if (r.copy) this.pool.receive(r.copy, host)
         else if (r.copied) this.pool.copied(host)
         else if (r.replayMore && !s.mediaReady) {
           clearTimeout(timer)
           timer = setTimeout(() => s.destroy(), Math.max(15000, handshakeLimit))
-          send(s, { op: 'continueReplay', rid: token(), nonce: r.replayMore })
+          const resume = () =>
+            send(s, { op: 'continueReplay', rid: token(), nonce: r.replayMore })
+          const delivery = this.pool.mesh?.delivery
+          if (target.gateway && delivery?.pending.length)
+            delivery.resume = resume
+          else resume()
         } else if (r.ready) {
           s.mediaReady = r.mediaReady === true
           clearTimeout(timer)
           this.attempt = 0
-          this.via = target.web
-            ? 'WebRTC'
-            : target.dht
-              ? 'HyperDHT'
-              : target.relay || target.bridge
-                ? 'Relay'
-                : target.tor
-                  ? 'Tor'
-                  : 'TCP'
+          this.via = target.gateway
+            ? 'Mesh'
+            : target.web
+              ? 'WebRTC'
+              : target.dht
+                ? 'HyperDHT'
+                : target.relay || target.bridge
+                  ? 'Relay'
+                  : target.tor
+                    ? 'Tor'
+                    : 'TCP'
           this.connectedAt = Date.now()
           this.update('Connected')
           if (!host && (this.route.publicJoin || this.route.fallback)) {
@@ -410,46 +434,14 @@ class Client extends EventEmitter {
           this.friends?.revokeTag(r.unfriend, this.key)
         } else if (!host && Object.hasOwn(r, 'reads')) {
           this.reads.receive(r.reads)
+        } else if (
+          !host &&
+          this.pool.mesh &&
+          (r.meshTicket || (r.item && this.pool.mesh.delivery.pending.length))
+        ) {
+          this.pool.mesh.delivery.enqueue(r, s)
         } else if (r.item) {
-          const item = r.item
-          check(Number.isSafeInteger(item.seq) && item.seq > 0)
-          const d = item.event.data
-          if (item.seq <= (host ? this.afterByPeer[key] || 0 : this.after))
-            return
-          check(
-            d.network === this.key &&
-              d.boxes[this.me] &&
-              verify(d.author, d, item.event.sig),
-            'Invalid event',
-          )
-          if (
-            host &&
-            !allowedPacket(
-              { data: this.pool.active || this.pool.proof.data },
-              item,
-              this.me,
-            )
-          )
-            return
-          if (host && d.author === this.me && !item.receipt)
-            this.pool.remember(item.event)
-          const delivery = deliveryContext(this, item)
-          if (
-            this.db.append(this.scope, d.uid, {
-              item,
-              via: host?.key,
-              delivery,
-            })
-          )
-            this.apply(item, host?.key, delivery)
-          if (host) {
-            this.afterByPeer[key] = item.seq
-            this.db.set('cursors:' + this.key, this.afterByPeer)
-          } else {
-            this.after = item.seq
-            this.db.set('primaryCursor:' + this.key, this.after)
-            this.db.remove(this.pool.unsent, d.uid)
-          }
+          this.receiveItem(r.item, host, key)
         } else if (r.typing) this.emit('typing', r)
         else if (r.signal) {
           const { data } = r.signal
@@ -514,6 +506,46 @@ class Client extends EventEmitter {
           ? 150
           : Math.min(12000, 700 * 2 ** Math.min(4, this.attempt / n - 1)),
     )
+  }
+  receiveItem(item, host, key) {
+    check(Number.isSafeInteger(item.seq) && item.seq > 0)
+    const d = item.event.data
+    if (item.seq <= (host ? this.afterByPeer[key] || 0 : this.after)) return
+    check(
+      d.network === this.key &&
+        d.boxes[this.me] &&
+        verify(d.author, d, item.event.sig),
+      'Invalid event',
+    )
+    if (
+      host &&
+      !allowedPacket(
+        { data: this.pool.active || this.pool.proof.data },
+        item,
+        this.me,
+      )
+    )
+      return
+    if (host && d.author === this.me && !item.receipt)
+      this.pool.remember(item.event)
+    const delivery = deliveryContext(this, item)
+    if (
+      this.db.append(this.scope, d.uid, {
+        item,
+        via: host?.key,
+        delivery,
+      })
+    )
+      this.apply(item, host?.key, delivery)
+    if (host) {
+      this.afterByPeer[key] = item.seq
+      this.db.set('cursors:' + this.key, this.afterByPeer)
+    } else {
+      this.after = item.seq
+      this.db.set('primaryCursor:' + this.key, this.after)
+      this.db.remove(this.pool.unsent, d.uid)
+      this.pool.mesh?.track(item)
+    }
   }
   apply(item, via, delivery) {
     if (!via) this.after = Math.max(this.after, item.seq)

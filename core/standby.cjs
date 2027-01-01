@@ -53,6 +53,7 @@ class Standby extends Host {
           (this.m.locks?.[c.user] && !this.m.locks[c.user].includes(c.device)))
       )
         c.destroy()
+    this.client.pool.mesh.refresh()
     this.broadcast()
   }
   savePending() {
@@ -84,10 +85,12 @@ class Standby extends Host {
     clearTimeout(this.review)
     clearTimeout(this.expiration)
     this.proof = null
+    this.client.pool.mesh.stopServing()
     require('./short-links.cjs').stop(this)
     for (const s of this.clients) s.destroy()
   }
   async stop() {
+    this.client.pool.mesh.stopServing()
     this.invalidate()
     await super.stop()
   }

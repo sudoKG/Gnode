@@ -5,4 +5,4 @@ const parked = (person) => person?.bot?.loadTest === true
 function count(members) {
   return Object.values(members).reduce((n, p) => n + (!parked(p) ? 1 : 0), 0)
 }
-module.exports = { members: 1024, sessions: 128, parked, count }
+module.exports = { members: 2048, sessions: 128, logical: 256, parked, count }

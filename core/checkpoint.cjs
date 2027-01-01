@@ -43,6 +43,7 @@ function delegateView(data, live, home, user, host) {
     listed: !!data.publicCard,
     sharing: {
       mode: data.mode,
+      ...(data.mesh && { mesh: data.mesh }),
       hosts: data.hosts,
       version: data.version,
       allowed: [],

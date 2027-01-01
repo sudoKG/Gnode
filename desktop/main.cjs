@@ -376,6 +376,8 @@ function addCommunity() {
 }
 function removeMembership(key, c) {
   friends?.leaving(c)
+  db.del(c.pool.mesh.slot)
+  db.del(c.pool.mesh.pendingSlot)
   if (key === directory.COMMUNITY) db.set('communityLeft', true)
   clients.delete(key)
   networks = networks.filter((n) => n.route.key !== key)
@@ -395,7 +397,7 @@ function portableDevice(snapshot) {
   snapshot.items = snapshot.items.filter(
     ([k]) =>
       typeof k === 'string' &&
-      !/(^|:)deviceSeed:/.test(k) &&
+      !/(^|:)(deviceSeed|mesh|meshWaiting):/.test(k) &&
       k !== 'recovery' &&
       !k.endsWith(':recovery'),
   )
@@ -761,6 +763,7 @@ async function command(_event, op, a = {}) {
       if (h) {
         db.clear(h.scope)
         db.del(h.scope)
+        db.del('meshLatest:' + a.key)
       }
       if (c) {
         db.clear(c.scope)
@@ -768,6 +771,8 @@ async function command(_event, op, a = {}) {
         db.clear(c.pool.unsent)
         for (const k of [
           c.pool.slot,
+          c.pool.mesh.slot,
+          c.pool.mesh.pendingSlot,
           'proof:' + a.key,
           'primaryCursor:' + a.key,
           'cursors:' + a.key,

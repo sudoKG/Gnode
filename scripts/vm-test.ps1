@@ -3,6 +3,7 @@
 param(
  [ValidateSet('all','desktop','web','mobile','hosting','unit','update','invites','scale')][string]$Suite='all',
  [switch]$Packaged,
+ [switch]$MeshPreview,
  [string]$UpgradeFrom,
  [switch]$LocalSignatures,
  [ValidateRange(120,1800)][int]$TimeoutSeconds=700
@@ -43,6 +44,11 @@ function New-GnodeDisc {
     if($Suite -eq 'scale' -and $Packaged){
         $installer="release\scale\gnode-Setup-$version.exe"
         $asar="release\scale\win-unpacked\resources\app.asar"
+    }
+    if($MeshPreview){
+        if(!$Packaged -or $UpgradeFrom){throw 'Use -MeshPreview with -Packaged only'}
+        $installer="release\local-mesh\gnode-Setup-$version.exe"
+        $asar="release\local-mesh\win-unpacked\resources\app.asar"
     }
     $meta=@{version=$version;suite=$Suite;packaged=[bool]($Packaged -or $UpgradeFrom);upgrade=$false}
     if($meta.packaged){

@@ -96,6 +96,8 @@ class Peer {
     if (this.clients.get(c.key) !== c || c.route.local) return
     if (c.key === directory.COMMUNITY) this.db.set('communityLeft', true)
     this.friends?.leaving(c)
+    this.db.del(c.pool.mesh.slot)
+    this.db.del(c.pool.mesh.pendingSlot)
     this.clients.delete(c.key)
     this.routes = this.routes.filter((x) => x.key !== c.key)
     this.db.set('routes', this.routes)

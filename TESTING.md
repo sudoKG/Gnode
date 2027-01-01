@@ -2,6 +2,12 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.33 | Gnode Mesh 2.0 Stage 1
+
+The headless Windows VM upgraded from 0.4.32 with Update now, verified the publisher signature and installed payload, and passed all 116 automated unit and integration tests. Web, Windows, mobile UI and hosting suites passed, including a shared connection and call recovery across primary loss and return.
+
+The isolated loopback stress check delivered an encrypted post to 256 accounts through 128 direct connections and four volunteer hosts. A separate test used a roster of 2,048 with 128 live sessions. These tests do not measure Internet performance. The Android certificate matched 0.4.32. The Linux AppImage and DEB contained the same app archive as Windows. Physical Android and graphical Linux sessions were not tested for this release.
+
 ## 0.4.32 | Soundboard and Network media library
 
 All 107 unit and integration tests passed in the headless Windows VM. The VM installed 0.4.31, verified the signed 0.4.32 update through Update now and checked the installed app after restart. Before the version bump, the desktop and phone-sized Edge suites covered soundboard controls, private preview, six rapid remote plays and Network media editing, including trimming, previewing, sharing, renaming and deleting a clip.

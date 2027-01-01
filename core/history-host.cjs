@@ -80,10 +80,23 @@ function request(h, s, r) {
       !c.destroyed &&
       h.allowed(c.user, room),
   )
-  // Prefer the owner. Otherwise use the longest-standing available member.
+  // A Mesh host can supply excerpts only if it received the whole page
+  // as a member. Never give a mirror access to additional message keys.
+  const volunteer = (c) =>
+    h.m.sharing?.mesh &&
+    c.mirror &&
+    c.meshReport?.until > Date.now() &&
+    h.m.sharing.hosts.some(
+      (x) => x.mesh === 1 && x.key === c.offer?.key && x.user === c.user,
+    ) &&
+    (h.m.members[c.user].historyBefore || 0) < entries[0].time
+      ? 1
+      : 0
   const age = (c) =>
     c.user === h.m.owner ? 0 : h.m.members[c.user].historyBefore || 1
-  const source = candidates.sort((a, b) => age(a) - age(b))[0]
+  const source = candidates.sort(
+    (a, b) => volunteer(b) - volunteer(a) || age(a) - age(b),
+  )[0]
   check(source, 'Waiting for another member to share earlier messages')
   const nonce = token()
   jobs.set(nonce, {

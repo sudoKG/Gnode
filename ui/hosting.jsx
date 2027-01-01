@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { api, safe, Modal, Avatar, notice, Toggle, Input } from './shared'
 import './hosting.css'
+import { MeshPanel, MeshPolicy } from './mesh'
 export function Hosting({ net, me, ask, prefs, close }) {
   const m = net.meta,
     p = m?.sharing,
@@ -21,6 +22,7 @@ export function Hosting({ net, me, ask, prefs, close }) {
   const [offlineJoins, setOfflineJoins] = useState(p?.offlineJoins !== false)
   const [publicJoins, setPublicJoins] = useState(p?.publicJoins !== false)
   const [inviteJoins, setInviteJoins] = useState(p?.inviteJoins !== false)
+  const [mesh, setMesh] = useState(p?.mesh?.copies || false)
   const [confirm, setConfirm] = useState(false)
   const [internet, setInternet] = useState(!!net.publicDht)
   const [bridge, setBridge] = useState(net.bridge || '')
@@ -81,6 +83,7 @@ export function Hosting({ net, me, ask, prefs, close }) {
   const save = run(async () => {
     await ask('hosting', {
       offlineJoins,
+      ...(p.meshSupported && { mesh: mode === 'owner' ? false : mesh }),
       publicJoins,
       inviteJoins,
       mode,
@@ -92,6 +95,7 @@ export function Hosting({ net, me, ask, prefs, close }) {
     offlineJoins !== (p?.offlineJoins !== false) ||
     publicJoins !== (p?.publicJoins !== false) ||
     inviteJoins !== (p?.inviteJoins !== false) ||
+    (mode !== 'owner' && mesh !== (p?.mesh?.copies || false)) ||
     mode !== p?.mode ||
     (mode === 'trusted' &&
       JSON.stringify(allowed) !== JSON.stringify(p?.allowed))
@@ -118,6 +122,14 @@ export function Hosting({ net, me, ask, prefs, close }) {
           </div>
         </section>
         <Resilience sharing={p} connected={connected} standby={host} />
+        <MeshPanel
+          pool={pool}
+          sharing={p}
+          owner={owner}
+          online={primary}
+          name={(u) => m.members[u]?.name || 'Member'}
+          save={(mesh) => api('insights', { key: net.key, args: { mesh } })}
+        />
         {net.local && prefs.mode === 'standard' && (
           <section className="stack">
             <Toggle checked={internet} onChange={setInternet}>
@@ -236,6 +248,13 @@ export function Hosting({ net, me, ask, prefs, close }) {
                 )}
                 {mode !== 'owner' && (
                   <>
+                    {p.meshSupported && (
+                      <MeshPolicy
+                        copies={mesh}
+                        change={setMesh}
+                        disabled={busy}
+                      />
+                    )}
                     {p.admissionSupported && (
                       <>
                         <h3>When the primary is offline</h3>

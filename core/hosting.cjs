@@ -30,6 +30,7 @@ function policy(mode = 'owner') {
   return { mode, allowed: [], hosts: [], version: 1 }
 }
 function validateOffer(s, request, key) {
+  check(!s.gatewayParent, 'Connect directly before volunteering')
   const { offer, signature } = request
   check(
     offer?.network === key &&
@@ -57,6 +58,10 @@ function validateOffer(s, request, key) {
     key: offer.key,
     hosts,
     publicDht: offer.publicDht === true,
+    ...(offer.mesh === 1 && {
+      mesh: 1,
+      ...(offer.gateway === 1 && { gateway: 1 }),
+    }),
   }
 }
 function snapshot(h) {
@@ -75,6 +80,7 @@ function snapshot(h) {
     ...(h.m.community && { community: h.m.community }),
     groupMentions: true,
     mode: sharing.mode,
+    ...(sharing.mesh && { mesh: sharing.mesh }),
     admission: admission.policy(h),
     publicCard: require('./directory.cjs').fallbackCard(h),
     hosts: sharing.hosts,
@@ -126,6 +132,11 @@ function settings(h, s, r) {
   if (r.op === 'hosting') {
     check(s.user === m.owner, 'Only the Network owner can change hosting')
     const { mode } = policy(r.mode)
+    if (r.mesh !== undefined)
+      check(
+        r.mesh === false || [1, 2, 3].includes(r.mesh),
+        'Choose a Mesh copy target',
+      )
     check(
       Array.isArray(r.allowed) &&
         r.allowed.length <= capacity.members &&
@@ -138,9 +149,15 @@ function settings(h, s, r) {
     for (const flag of ['offlineJoins', 'inviteJoins', 'publicJoins']) {
       if (r[flag] !== undefined) p[flag] = r[flag]
     }
+    if (mode === 'owner' || r.mesh === false) delete p.mesh
+    else if (r.mesh) p.mesh = { version: 1, copies: r.mesh }
     p.mode = mode
     p.allowed = mode === 'trusted' ? [...new Set(r.allowed)] : []
-    h.log(s.user, 'Hosting mode', mode)
+    h.log(
+      s.user,
+      'Hosting mode',
+      p.mesh ? mode + ' · Mesh ×' + p.mesh.copies : mode,
+    )
   } else if (r.op === 'withdraw') {
     if (!p.hosts.some((x) => x.user === s.user) && !s.offer) return
     p.hosts = p.hosts.filter((x) => x.user !== s.user)

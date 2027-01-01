@@ -1,11 +1,11 @@
-param([switch]$Native,[switch]$Debug,[switch]$Candidate)
+param([switch]$Native,[switch]$Debug,[switch]$Candidate,[switch]$MeshPreview)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $sdk=if ($env:ANDROID_HOME) {$env:ANDROID_HOME} else {"$env:LOCALAPPDATA\Android\Sdk"}
 $b="$sdk\build-tools\35.0.0"
 $jar="$sdk\platforms\android-35\android.jar"
 $out="$PWD\.cache\mobile"
-$release=if($Candidate){"$PWD\release\scale\android"}else{"$PWD\release\android"}
+$release=if($MeshPreview){"$PWD\release\local-mesh\android"}elseif($Candidate){"$PWD\release\scale\android"}else{"$PWD\release\android"}
 function Invoke-GnodeTool($ToolName) {
   $arguments = @(foreach ($item in $args) { $item })
   & $ToolName @arguments
@@ -37,7 +37,7 @@ if($Debug){$opt+='--debug-mode'}
 if($LASTEXITCODE -ne 0){ throw 'resource build failed' }
 Invoke-GnodeTool jar uf "$out\unsigned.apk" -C "$out\dex" classes.dex -C "$out" lib
 Invoke-GnodeTool "$b\zipalign.exe" -f -p 4 "$out\unsigned.apk" "$out\aligned.apk"
-$apk=if($Debug){"$out\test.apk"}else{"$release\gnode-Android-0.4.32.apk"}
+$apk=if($Debug){"$out\test.apk"}else{"$release\gnode-Android-0.4.33.apk"}
 $store="$out\local-test.p12"
 if(!(Test-Path $store)){
   $random=New-Object byte[] 32

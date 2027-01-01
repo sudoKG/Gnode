@@ -13,7 +13,13 @@ function index(host) {
   const versions = new Map(),
     profiles = [],
     testAccounts = []
-  for (const [id, p] of Object.entries(host.m.members)) {
+  // Leave room for the signed checkpoint and per-recipient fields in the
+  // bounded send queue. The host retains every original photo.
+  let photos = 14 * 1024 * 1024
+  for (const [id, member] of Object.entries(host.m.members)) {
+    const length = member.avatar?.length || 0
+    const p = length <= photos ? member : { ...member, avatar: '' }
+    if (length <= photos) photos -= length
     if (capacity.parked(p)) {
       testAccounts.push(p.name)
       continue
@@ -110,7 +116,22 @@ function apply(key, user, last, frame) {
   )
   const proof = d.checkpoint ? frame.proof || last.proof : undefined
   check(proof?.sig === d.checkpoint)
-  return { state, sig: frame.sig, proof }
+  // Online/voice changes are transient. Avoid rewriting a full encrypted
+  // roster on disk whenever one listener changes rooms.
+  const transient =
+    !Object.keys(d.fields).length &&
+    !d.unset.length &&
+    !d.removed.length &&
+    proof === last.proof &&
+    Object.entries(d.changed).every(([id, person]) => {
+      const strip = ({ presence, voice, ...rest }) => rest
+      return (
+        last.state.members[id] &&
+        JSON.stringify(strip(person)) ===
+          JSON.stringify(strip(last.state.members[id]))
+      )
+    })
+  return { state, sig: frame.sig, proof, transient }
 }
 
 // Avatar-heavy rosters can exceed a single 9 MiB transport frame. Only

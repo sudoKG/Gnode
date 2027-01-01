@@ -84,6 +84,12 @@ export function Privacy({ net, route, call }) {
               Other ordinary members receive encrypted traffic through the host.
             </p>
           )}
+          {online && net?.pool?.mesh?.via && (
+            <p>
+              Mesh delivery is active. The selected volunteer and primary can
+              see your connection address.
+            </p>
+          )}
           {online && !direct && !relay && (
             <small>
               {host}

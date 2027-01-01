@@ -85,6 +85,7 @@ import {
   ReportButton,
 } from '../ui/community-tools'
 import { Privacy } from '../ui/insights'
+import { MeshPanel, MeshPolicy } from '../ui/mesh'
 import {
   FormatButton,
   ComposeTools,
@@ -903,6 +904,14 @@ function App() {
         connected={connected}
         standby={s.standby}
       />
+      <MeshPanel
+        pool={pool}
+        sharing={s.sharing}
+        owner={s.owner}
+        online={connected && !s.standby}
+        name={who}
+        save={(mesh) => ask('insights', { key, args: { mesh } })}
+      />
       {connected && !s.local && (
         <small>Connection · {s.via === 'TCP' ? 'Direct' : s.via}</small>
       )}
@@ -936,6 +945,18 @@ function App() {
         !s.standby &&
         s.mode !== 'owner' && (
           <>
+            {s.sharing.meshSupported && (
+              <MeshPolicy
+                copies={s.sharing.mesh?.copies || false}
+                disabled={busy}
+                change={(mesh) =>
+                  doIt('manage', {
+                    action: 'hosting',
+                    args: { mode: s.mode, allowed: s.sharing.allowed, mesh },
+                  })
+                }
+              />
+            )}
             <h3>When the primary is offline</h3>
             {Object.entries({
               offlineJoins: 'Allow member hosts to accept new members',

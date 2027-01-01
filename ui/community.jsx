@@ -389,6 +389,7 @@ function Connections({ state }) {
     </svg>
   )
 }
+import { MeshPanel } from './mesh'
 export function Health({ net, m, me }) {
   const { hosts = [], ready = [], mode } = m.sharing || {}
   const active = m.standby,
@@ -405,6 +406,13 @@ export function Health({ net, m, me }) {
   const name = (u) => (u === me ? 'You' : m.members[u]?.name || 'Member')
   return (
     <div className="nsStack">
+      <MeshPanel
+        pool={net.pool}
+        sharing={m.sharing}
+        owner={m.owner === me}
+        online={online && !active}
+        name={name}
+      />
       <h3>{status}</h3>
       <div className="mapPanel">
         <Connections state={JSON.stringify([peers, active, online, copies])} />

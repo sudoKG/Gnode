@@ -15,6 +15,7 @@ class Pool {
     this.proof = this.db.get('proof:' + c.key)
     this.options = this.db.get(this.slot)
     this.budget = new (require('./resources.cjs').Budget)(this)
+    this.mesh = new (require('./mesh.cjs').Mesh)(this)
     this.probes = new Set()
     this.note = ''
     this.revocation = 'withdraw:' + c.key
@@ -29,6 +30,7 @@ class Pool {
   }
   get report() {
     return {
+      mesh: this.mesh.report(),
       enabled: !!this.options,
       cacheFiles: !!this.options?.cacheFiles,
       ready: !!this.listener?.proof,
@@ -100,6 +102,10 @@ class Pool {
       'Connect to the primary with hosting permission in Standard mode',
     )
     check(!this.options, 'Already volunteering')
+    check(
+      !this.mesh.route?.inner,
+      'Turn off shared connections before volunteering',
+    )
     this.db.del(this.revocation)
     this.options = {
       seed: newSeed(),
@@ -139,13 +145,14 @@ class Pool {
     const listener = this.listener
     this.listener = null
     if (listener) await listener.stop()
+    this.mesh.forgetHost()
     this.db.clear(this.copy)
     require('./parts.cjs').drop(this.c)
     this.db.del('joins:' + this.c.key)
     this.notify()
   }
   // Every member checks the Network signature, including after changing hosts.
-  primary(state, proof) {
+  primary(state, proof, transient = false) {
     const c = this.c
     const old = Math.max(
       c.home?.sharing?.version || 0,
@@ -172,7 +179,7 @@ class Pool {
     }
     c.home = state
     c.meta = state
-    c.db.set(c.scope, state)
+    if (!transient) c.db.set(c.scope, state)
     if (this.options && !eligible(state, c.me)) {
       this.withdraw().catch(() => {})
     } else if (this.listener) {
@@ -221,6 +228,7 @@ class Pool {
         key: h.transport,
         port: h.opts.port,
         publicDht: !!h.opts.internet,
+        ...(this.mesh.config.slots && { mesh: 1, gateway: 1 }),
       }
       let progress = c.delegate
         ? await c.request('mirror', { key: h.transport, after })
@@ -263,7 +271,7 @@ class Pool {
       this.save()
     }
   }
-  receive(item, host) {
+  receive(item, host, repair = false) {
     const o = this.options,
       c = this.c,
       h = this.listener
@@ -291,8 +299,11 @@ class Pool {
       o.lastSync = Date.now()
     }
     if (host && item.branch && inserted) this.remember(event)
-    if (!host) this.db.remove(this.unsent, d.uid)
-    o.cursors[host?.key || c.key] = seq
+    if (!host) {
+      this.db.remove(this.unsent, d.uid)
+      this.mesh.forward(item)
+    }
+    if (!repair) o.cursors[host?.key || c.key] = seq
     this.db.set(this.slot, o)
     if (inserted && h.proof) {
       const row = this.db.event(this.copy, d.uid)
@@ -303,7 +314,11 @@ class Pool {
     }
   }
   remember(event) {
-    this.db.append(this.unsent, event.data.uid, { event })
+    if (
+      this.db.append(this.unsent, event.data.uid, { event }) &&
+      this.mesh.serving
+    )
+      this.mesh.links.wake()
     if (!this.c.delegate) this.reconcile()
   }
   async reconcile() {
@@ -344,6 +359,19 @@ class Pool {
             cursor = row.seq - 1
             await new Promise((r) => setTimeout(r, 500))
             continue
+          }
+          if (
+            /Original message unavailable|Slow mode|rate limit|Posting too quickly/i.test(
+              e.message,
+            )
+          ) {
+            if (!this.retryMerge) {
+              this.retryMerge = setTimeout(() => {
+                this.retryMerge = null
+                if (!c.closed && stream === c.s) this.reconcile()
+              }, 12000)
+              this.retryMerge.unref?.()
+            }
           }
           this.note = 'Some outage messages could not sync. ' + e.message
           this.notify()
@@ -395,8 +423,11 @@ class Pool {
   }
   connected(host, target) {
     this.c.delegate = host
-    if (!host) this.lastPrimary = JSON.stringify(target)
-    else {
+    this.mesh.refresh()
+    if (host) this.mesh.retry().catch(() => {})
+    if (!host) {
+      if (!target.gateway) this.lastPrimary = JSON.stringify(target)
+    } else {
       this.probeDelay = 4000
       this.scheduleProbe()
       this.expire = setTimeout(
@@ -496,8 +527,11 @@ class Pool {
     })
   }
   disconnected() {
+    this.mesh.disconnect()
     this.active = null
     clearTimeout(this.retryJoins)
+    clearTimeout(this.retryMerge)
+    this.retryMerge = null
     clearTimeout(this.poll)
     clearTimeout(this.expire)
     for (const s of this.probes) s.destroy()

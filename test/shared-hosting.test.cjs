@@ -527,3 +527,353 @@ test('a stalled route yields to a verified volunteer and queued posts survive th
   assert(probes.length)
   assert(probes.every((key) => key === d.key))
 })
+
+test('Mesh routes only with consent, repairs an ordered gap, reassigns and withdraws', async (t) => {
+  const { a, b, c, d, h, room } = await setup(t)
+  const settings = { mode: 'trusted', allowed: [b.me, c.me], mesh: 2 }
+  await assert.rejects(d.request('hosting', settings))
+  await assert.rejects(a.request('hosting', { ...settings, mesh: 4 }))
+  await a.request('hosting', settings)
+  await wait(() => c.meta.sharing.mesh?.copies === 2)
+  for (const peer of [b, c]) {
+    peer.pool.mesh.configure({ use: false, slots: 2 })
+    await peer.pool.volunteer(true)
+  }
+  await wait(() => d.pool.mesh.health?.rows.length === 2)
+  assert.equal(d.pool.mesh.route, undefined)
+  assert.equal(d.pool.mesh.report().via, null)
+  assert.throws(() => d.pool.mesh.configure({ use: true, slots: 100 }))
+  d.pool.mesh.configure({ use: true, slots: 0 })
+  await wait(() => d.pool.mesh.report().via)
+  const first = d.pool.mesh.report().via === b.me ? b : c,
+    second = first === b ? c : b
+  const msg = a.post(room, { text: 'through a member' })
+  await wait(() => d.messages.has(msg))
+  assert.equal(d.pool.mesh.received, 1)
+  assert.equal(first.pool.mesh.delivered, 1)
+  assert.equal(d.messages.get(msg).text, 'through a member')
+  await wait(() => a.pool.mesh.health?.rows.every((x) => x.stored))
+  await wait(() => !a.pool.mesh.waiting.length)
+  const dm = 'dm:' + [a.me, d.me].sort().join(',')
+  const priv = a.post(dm, { text: 'remains on primary' })
+  await wait(() => d.messages.has(priv))
+  assert.equal(d.pool.mesh.received, 1)
+  assert.equal(first.pool.mesh.delivered, 1)
+  // A repair request may not be used to retrieve a different member's DM.
+  assert.equal(await first.request('meshRepair', { uid: priv }), false)
+  assert.throws(() =>
+    first.pool.mesh.peer(
+      { remotePublicKey: decode(d.me) },
+      { version: 1, network: h.key },
+    ),
+  )
+  const old = first.pool.mesh.forward.bind(first.pool.mesh)
+  first.pool.mesh.forward = () => {
+    first.pool.mesh.forward = old
+  }
+  const missing = a.post(room, { text: 'recover me' })
+  const next = a.post(room, { text: 'after gap' })
+  await wait(() => d.messages.has(next))
+  assert(d.messages.has(missing))
+  assert.equal(d.pool.mesh.repaired, 1)
+  await wait(() => d.pool.mesh.report().via === second.me)
+  await second.pool.volunteer(false)
+  await wait(() => !d.pool.mesh.report().via)
+  const safe = a.post(room, { text: 'back on primary' })
+  await wait(() => d.messages.has(safe))
+  await a.request('hosting', { ...settings, mesh: false })
+  await wait(() => !first.pool.mesh.enabled && !d.pool.mesh.enabled)
+  assert.equal(first.pool.mesh.feeds.size, 0)
+  assert.equal(h.m.sharing.mesh, undefined)
+})
+test('Mesh relays signed outage posts across isolated member hosts and deduplicates on return', async (t) => {
+  const { a, b, c, d, h, room, start } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [], mesh: 3 })
+  await wait(() => c.meta.sharing.mesh)
+  for (const v of [b, c]) {
+    v.pool.mesh.configure({ slots: 5, use: false })
+    await v.pool.volunteer(true)
+  }
+  await wait(
+    () =>
+      c.pool.mesh.links.peers.size === 1 && b.pool.mesh.links.peers.size === 1,
+  )
+  const right = c.pool.listener,
+    left = b.pool.listener
+  // Force separate fallback groups, keeping their authorized peer link.
+  for (const v of [c, b, d]) {
+    const original = v.pool.candidates.bind(v.pool)
+    const local = v === c ? right : left
+    v.pool.candidates = () =>
+      original().filter((x) => !x.host || x.key === local.transport)
+  }
+  await a.stop()
+  await h.stop()
+  await wait(() =>
+    [b, c, d].every((v) => v.status === 'Connected' && v.meta.standby),
+  )
+  assert.equal(c.meta.standby, c.me)
+  const uid = d.post(room, { text: 'across the partition' })
+  await wait(() => c.messages.has(uid))
+  assert.equal(c.pool.mesh.links.imported, 1)
+  assert.equal(c.messages.get(uid).text, 'across the partition')
+  const reply = c.post(room, { text: 'cross-host reply' })
+  await wait(() => d.messages.has(reply))
+  const restarted = await start()
+  await wait(
+    () =>
+      restarted.db.event(restarted.scope, reply) &&
+      restarted.db.event(restarted.scope, uid),
+    25000,
+  )
+  assert.equal(
+    [...restarted.db.rows(restarted.scope)].filter(
+      (x) => x.event.data.uid === uid,
+    ).length,
+    1,
+  )
+})
+test('Mesh fills independent delivery slots and keeps overflow on the primary', async (t) => {
+  const { a, b, c, d, h, room, client } = await setup(t)
+  const other = await client(),
+    extra = await client()
+  await a.request('hosting', { mode: 'community', allowed: [], mesh: 3 })
+  await wait(() => c.meta.sharing.mesh)
+  for (const host of [b, c]) {
+    host.pool.mesh.configure({ slots: 1, use: false })
+    await host.pool.volunteer(true)
+  }
+  const members = [d, other, extra]
+  await wait(() => members.every((m) => m.pool.mesh.health?.rows.length === 2))
+  d.pool.mesh.configure({ use: true, slots: 0 })
+  await wait(
+    () =>
+      d.pool.mesh.report().via &&
+      other.pool.mesh.health.rows.some((x) => x.load),
+  )
+  other.pool.mesh.configure({ use: true, slots: 0 })
+  await wait(
+    () =>
+      other.pool.mesh.report().via &&
+      extra.pool.mesh.health.rows.every((x) => x.load),
+  )
+  extra.pool.mesh.configure({ use: true, slots: 0 })
+  assert.notEqual(d.pool.mesh.report().via, other.pool.mesh.report().via)
+  const uid = a.post(room, { text: 'all three paths' })
+  await wait(() => members.every((m) => m.messages.has(uid)))
+  assert.equal(extra.pool.mesh.report().via, null)
+  assert.equal(a.pool.mesh.waiting.length, 1)
+  await wait(() => a.pool.mesh.waiting.length === 0)
+  assert.equal(b.pool.mesh.delivered, 1)
+  assert.equal(c.pool.mesh.delivered, 1)
+  await a.request('hosting', { mode: 'owner', allowed: [] })
+  await wait(() => !d.pool.mesh.enabled && !c.pool.options && !b.pool.options)
+  assert(![...h.clients].some((s) => s.meshRoute))
+  assert.equal(b.pool.mesh.links.peers.size, 0)
+})
+test('Mesh gateway carries an authenticated member, verified history and live traffic with direct fallback', async (t) => {
+  const { a, b, c, d, h, room, client } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  b.pool.mesh.configure({ slots: 4, use: false })
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.mesh.health?.rows.length)
+  const settings = { use: true, slots: 0, gateway: true }
+  d.pool.mesh.configure(settings)
+  await wait(() => d.via === 'Mesh' && d.pool.mesh.report().shared)
+  const session = [...h.clients].find((s) => s.user === d.me)
+  assert.equal(session.gatewayParent.user, b.me)
+  assert.equal(session.gatewayUser, d.me)
+  const uid = d.post(room, { text: 'going through a volunteer' })
+  await wait(() => c.messages.has(uid) && d.messages.has(uid))
+  const dm = 'dm:' + [a.me, d.me].sort().join(',')
+  await d.stop()
+  const missed = a.post(room, { text: 'recover from mirror' })
+  const privateId = a.post(dm, { text: 'only via inner stream' })
+  await wait(() => b.db.event(b.pool.copy, privateId))
+  const back = await client(d.seed, d.db)
+  assert.equal(back.via, 'Mesh')
+  assert.equal(back.messages.get(missed)?.text, 'recover from mirror')
+  assert.equal(back.messages.get(privateId)?.text, 'only via inner stream')
+  assert.equal(back.pool.mesh.history, 1)
+  await a.request('hosting', { mode: 'community', allowed: [], mesh: false })
+  await wait(
+    () =>
+      back.status === 'Connected' &&
+      back.via === 'TCP' &&
+      !back.meta.sharing.mesh,
+  )
+  assert(![...h.clients].some((s) => s.gatewayParent))
+})
+
+test('Mesh shares 128 primary sockets among 129 distinct connected members', async (t) => {
+  const { a, b, c, d, h, room } = await setup(t)
+  const clients = []
+  const seeds = Array.from({ length: 125 }, newSeed)
+  t.after(async () => {
+    await Promise.all(clients.map((x) => x.stop()))
+  })
+  for (const seed of seeds)
+    h.m.members[id(seed)] = {
+      name: 'Peer',
+      role: 'member',
+      presence: 'online',
+      bio: '',
+      pronouns: '',
+      status: '',
+      avatar: '',
+    }
+  await a.request('hosting', { mode: 'trusted', allowed: [b.me], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  b.pool.mesh.configure({ slots: 4, use: false })
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.mesh.health?.rows.length)
+  d.pool.mesh.configure({ use: true, slots: 0, gateway: true })
+  await wait(() => d.pool.mesh.report().shared)
+  for (let i = 0; i < seeds.length; i += 16) {
+    for (const seed of seeds.slice(i, i + 16))
+      clients.push(new Client(db(), seed, { name: 'Peer' }, a.route).start())
+    await wait(() => clients.every((x) => x.status === 'Connected'), 30000)
+  }
+  assert.equal(h.clients.size, 129)
+  assert.equal([...h.clients].filter((x) => !x.gatewayParent).length, 128)
+  assert.equal(new Set([...h.clients].map((x) => x.user)).size, 129)
+  const uid = d.post(room, { text: '129 recipients' })
+  await wait(
+    () => [a, b, c, d, ...clients].every((x) => x.messages.has(uid)),
+    30000,
+  )
+  // Avoid a roster broadcast for every remaining test socket during teardown.
+  await h.stop()
+})
+test('Mesh requires the exact stored event and repairs a skipped copy without rewinding the cursor', async (t) => {
+  const { a, b, h, room } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  b.pool.mesh.configure({ slots: 2, use: false })
+  await b.pool.volunteer(true)
+  await wait(() => a.pool.mesh.health?.rows.length)
+  const receive = b.pool.receive.bind(b.pool)
+  let skip = true
+  b.pool.receive = (item, ...args) => {
+    if (skip) {
+      skip = false
+      return
+    }
+    return receive(item, ...args)
+  }
+  const missing = a.post(room, { text: 'skipped by replica' })
+  const later = a.post(room, { text: 'newer post' })
+  await wait(() => b.db.event(b.pool.copy, later))
+  const cursor = b.pool.options.cursors[h.key]
+  assert(!b.db.event(b.pool.copy, missing))
+  await wait(() => a.pool.mesh.waiting.some((x) => x.uid === missing))
+  assert(cursor > h.db.event(h.scope, missing).seq)
+  await wait(
+    () => b.db.event(b.pool.copy, missing) && !a.pool.mesh.waiting.length,
+    20000,
+  )
+  assert.equal(b.pool.options.cursors[h.key], cursor)
+  assert.equal(
+    b.db.event(b.pool.copy, missing).event.sig,
+    h.db.event(h.scope, missing).event.sig,
+  )
+})
+
+test('Mesh reconnects two fully separated volunteer groups and merges both branches once', async (t) => {
+  const { a, b, c, d, h, room, start } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  let separated = true
+  for (const v of [b, c]) {
+    const links = v.pool.mesh.links,
+      original = links.targets.bind(links)
+    links.targets = () => (separated ? [] : original())
+    v.pool.mesh.configure({ slots: 4, use: false })
+    await v.pool.volunteer(true)
+  }
+  await wait(
+    () => d.pool.proof?.data.hosts.length === 2 && b.pool.mine && c.pool.mine,
+  )
+  // Keep each client with its own volunteer until the cable is reconnected.
+  const reconnect = []
+  for (const v of [b, c, d]) {
+    const original = v.pool.candidates.bind(v.pool)
+    const key = (v === c ? c : b).pool.listener.transport
+    v.pool.candidates = () => original().filter((x) => !x.host || x.key === key)
+    reconnect.push(() => {
+      v.pool.candidates = original
+    })
+  }
+  await a.stop()
+  await h.stop()
+  await wait(() =>
+    [b, c, d].every((v) => v.status === 'Connected' && v.meta.standby),
+  )
+  const first = d.post(room, { text: 'left' })
+  const second = c.post(room, { text: 'right' })
+  await wait(() => b.messages.has(first) && c.messages.has(second))
+  assert(!d.messages.has(second) && !c.messages.has(first))
+  separated = false
+  reconnect.forEach((f) => f())
+  b.pool.mesh.tick()
+  c.pool.mesh.tick()
+  await wait(() => d.messages.has(second) && c.messages.has(first))
+  const primary = await start()
+  await wait(
+    () => [first, second].every((uid) => primary.db.event(primary.scope, uid)),
+    30000,
+  )
+  await wait(
+    () => [b, c, d].every((v) => !v.delegate && v.status === 'Connected'),
+    30000,
+  )
+  for (const uid of [first, second]) {
+    assert.equal(
+      [...primary.db.rows(primary.scope)].filter(
+        (row) => row.event.data.uid === uid,
+      ).length,
+      1,
+    )
+    await wait(() => [b, c, d].every((v) => !v.db.event(v.pool.unsent, uid)))
+  }
+})
+test('Mesh ignores a supplied body that does not match its primary history ticket', async (t) => {
+  const { a, b, d, room, client } = await setup(t)
+  await a.request('hosting', { mode: 'community', allowed: [], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  b.pool.mesh.configure({ slots: 3, use: false })
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.mesh.health?.rows.length)
+  d.pool.mesh.configure({ use: true, slots: 0, gateway: true })
+  await wait(() => d.pool.mesh.report().shared)
+  await d.stop()
+  const uid = a.post(room, { text: 'authentic' })
+  await wait(() => b.db.event(b.pool.copy, uid))
+  const original = b.db.event.bind(b.db)
+  b.db.event = (scope, id) => {
+    const item = original(scope, id)
+    if (scope === b.pool.copy && id === uid && item)
+      item.event.data.body = 'wrong'
+    return item
+  }
+  const back = await client(d.seed, d.db)
+  assert.equal(back.via, 'TCP')
+  assert.equal(back.messages.get(uid).text, 'authentic')
+  assert.equal(back.pool.mesh.history, 0)
+})
+
+test('Mesh topology is symmetric and bounded at 32 volunteers', () => {
+  const { neighbors } = require('../core/mesh-links.cjs')
+  for (let n = 1; n <= 32; n++) {
+    const hosts = Array.from({ length: n }, (_, i) => ({
+      key: String(i),
+      mesh: 1,
+    }))
+    for (const h of hosts) {
+      const list = neighbors(hosts, h.key)
+      assert(list.length <= 6 && !list.includes(h))
+      assert(list.every((x) => neighbors(hosts, x.key).includes(h)))
+    }
+  }
+})

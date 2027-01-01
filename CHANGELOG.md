@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.33 | Gnode Mesh 2.0 Stage 1
+
+- **Share connections through member hosts.** Owners can enable Gnode Mesh under Network hosting. Volunteers choose how many connections to serve. Other members can opt into Mesh delivery and share a volunteer's connection to the primary. No new Gnode-operated service is required.
+- **Recover missed channel posts.** Your client checks the digest from the primary and verifies the author's signature. If a copy is missing or mismatched, it retries from the last verified position.
+- **Track individual copies.** Volunteers sign confirmations for the posts they stored. Gnode can repair skipped copies and merge eligible posts when separated hosts reconnect.
+- **Grow your Network.** Updated hosts support up to 2,048 members and 128 direct connections. With sufficient volunteer slots, the limit is 256 total sessions. Presence and voice changes avoid unnecessary roster writes.
+
+Update the primary, volunteers and participating members. Mesh is opt-in on Windows, Linux and Android in Standard mode. Gnode Web keeps its existing connection path. Volunteers can see connecting IP addresses and traffic patterns. The primary still controls membership, permissions and ordering. [Setup and limits](https://github.com/sudoKG/Gnode/blob/v0.4.33/docs/mesh-preview.md)
+
 ## 0.4.32 | Soundboard and Network media library
 
 - **Play ten new effects.** Open the soundboard in a call to try Boing, Huh?, Smack, Toot, Squawk, Bonk, Whoops, Scratch, Ba dum and Pew! Each tap plays immediately. Up to ten clips overlap. The newest tap replaces the oldest when all ten are playing.

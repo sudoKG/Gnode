@@ -18,8 +18,8 @@ const { bytes } = require('../core/crypto.cjs')
 const roster = require('../core/roster.cjs')
 const MessageIndex = require('../core/message-index.cjs')
 
-test('1024 accounts, 128 live sessions and encrypted channel delivery', async (t) => {
-  const ids = Array.from({ length: 1024 }, newSeed)
+test('2048 accounts, 128 live sessions and encrypted channel delivery', async (t) => {
+  const ids = Array.from({ length: 2048 }, newSeed)
   const h = await new Host(db(), {
     owner: id(ids[0]),
     name: 'Scale',
@@ -47,7 +47,7 @@ test('1024 accounts, 128 live sessions and encrypted channel delivery', async (t
       cs.push(new Client(db(), seed, { name: 'Member' }, route).start())
     await wait(() => cs.every((c) => c.status === 'Connected'))
   }
-  await wait(() => cs.every((c) => Object.keys(c.meta.members).length === 1024))
+  await wait(() => cs.every((c) => Object.keys(c.meta.members).length === 2048))
   assert(!cs[1].meta.invites)
   assert(cs[0].meta.invites)
   const room = h.m.channels[0].id
@@ -63,11 +63,18 @@ test('1024 accounts, 128 live sessions and encrypted channel delivery', async (t
   const voice = h.m.channels.find((x) => x.type === 'voice').id
   const size = bytes(h.view(cs[1].me)).length
   const before = cs[1].traffic.rx
+  let rosterWrites = 0
+  const set = cs[1].db.set.bind(cs[1].db)
+  cs[1].db.set = (key, value) => {
+    if (key === cs[1].scope) rosterWrites++
+    return set(key, value)
+  }
   await last.request('voice', { room: voice })
   await wait(() => cs.every((c) => c.meta.members[last.me].voice === voice))
   const delta = cs[1].traffic.rx - before
   t.diagnostic('Voice update ' + delta + ' bytes, full view ' + size + ' bytes')
   assert(delta > 0 && delta < size / 4)
+  assert.equal(rosterWrites, 0)
 })
 
 test('signed updates reject tampering, wrong recipients and missed revisions', () => {
