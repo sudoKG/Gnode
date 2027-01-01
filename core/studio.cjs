@@ -94,6 +94,46 @@ function devices(h, s, r) {
         ),
       ],
     }
+  const box = (device) => 'workspace:' + h.key + ':' + u + ':' + device
+  if (r.action === 'workspaceClear') {
+    h.db.del(box(s.device))
+    return
+  }
+  if (r.action === 'workspaceGet') {
+    check(
+      list?.includes(s.device) && list.includes(r.source),
+      'Sync source is not approved',
+    )
+    const record = h.db.get(box(r.source))
+    return {
+      packet:
+        record?.time > r.after && record.packet.data.boxes[s.device]
+          ? record.packet
+          : undefined,
+    }
+  }
+  if (r.action === 'workspacePut') {
+    const p = r.packet,
+      d = p?.data
+    check(
+      list?.includes(s.device) &&
+        d?.author === s.device &&
+        d.kind === 'workspace' &&
+        d.network === h.key &&
+        d.room === u &&
+        Number.isSafeInteger(r.time) &&
+        Math.abs(Date.now() - r.time) < 120000 &&
+        Object.keys(d.boxes).every((k) => list.includes(k)) &&
+        bytes(p).length < 450000 &&
+        verify(s.device, d, p.sig),
+      'Invalid workspace packet',
+    )
+    h.db.set(box(s.device), { packet: p, time: r.time })
+    for (const peer of h.clients)
+      if (peer.user === u && d.boxes[peer.device])
+        h.send(peer, { workspaceAvailable: true })
+    return
+  }
   if (r.action === 'send') {
     const p = r.packet,
       d = p?.data
@@ -134,6 +174,14 @@ function devices(h, s, r) {
   m.locks ??= {}
   if (r.ids.length) m.locks[u] = [...new Set(r.ids)]
   else delete m.locks[u]
+  for (const device of list || [])
+    if (
+      !r.ids.includes(device) ||
+      Object.keys(h.db.get(box(device))?.packet?.data?.boxes || {}).some(
+        (k) => !r.ids.includes(k),
+      )
+    )
+      h.db.del(box(device))
   for (const device of list || [])
     if (
       !r.ids.includes(device) ||

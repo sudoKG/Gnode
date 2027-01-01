@@ -269,6 +269,7 @@ module.exports = {
   list,
   select,
   bundle,
+  contacts,
   validate,
   install,
   proof,

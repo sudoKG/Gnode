@@ -91,6 +91,9 @@ function New-GnodeDisc {
     if($Suite -eq 'invites'){
         # This standalone page lives in the sibling website repo. Never copy the site or its deployment config.
         Copy-Item -LiteralPath "$repo\..\gnodeSite\join\index.html" -Destination "$disc\invite.html"
+        foreach ($asset in @('index.html','directory.css','directory.js')) {
+            Copy-Item -LiteralPath "$repo\..\gnodeSite\servers\$asset" -Destination "$disc\$asset"
+        }
         $files+='test/invites-ui.cjs'
     }
     if(!$meta.packaged){$files+='node_modules/electron'}

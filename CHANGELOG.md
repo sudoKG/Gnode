@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.35 | Mesh balancing, device sync and large files
+
+- **Mesh 3.0** weighs available slots, load and resource limits when selecting volunteer routes. Native devices also consider latency and avoid rebalancing during an active call.
+- **Sync linked devices.** On desktop and Android, approve your devices under Network settings → Safety & access → Devices & encrypted sync, then enable account sync on both. Share Internet Network memberships, friends, groups, selected preferences and text drafts, including DMs. Chat history loads from reachable sources. Hosting keys and direct connection permissions stay local.
+- **Move a call.** Select **Move call here** in the same voice room on your other linked native device. The receiving device requests microphone access first. Expect a brief audio gap while media reconnects.
+- **Send files up to 2 GiB.** Native downloads resume from local checkpoints and can use two eligible Mesh caches. Browser resume lasts while the viewer stays open. Allow extra disk space for encrypted chunks and export.
+- **Android** slows idle background checks and repeated retries to save battery. Active calls and hosts keep their normal pace.
+- **Organize and discover Networks.** Folder editing now includes color presets, Network photos, selection counts and search for longer lists. Submit a public page to the [moderated Network directory](https://gnode.chat/servers/) or [host your own directory](https://github.com/sudoKG/gnodeSite/tree/main/servers).
+
+Update the primary host and participating devices to use the new sync, call and transfer features. [Setup and limits](https://github.com/sudoKG/Gnode/blob/v0.4.35/docs/mesh-and-devices.md)
+
 ## 0.4.34 | Gnode Mesh 2.0 Stages 2 and 3
 
 - **Keep conversations in order.** Signed message clocks let devices agree on the order of accepted channel posts and resolve conflicting edits when volunteer hosts reconnect.

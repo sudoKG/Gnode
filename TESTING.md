@@ -2,6 +2,14 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.35 | Mesh balancing, linked devices and directory
+
+The isolated Windows VM upgraded 0.4.34 through Update now and verified the publisher signature, silent installation and restart. A clean installation of 0.4.35 passed the packaged web, desktop, Android UI and hosting suites and all 129 automated tests. Checks included Network folders, balanced Mesh delivery, voice failover to a volunteer and return to the primary.
+
+Separate preview tests covered standalone browser Mesh delivery, reconnection during a primary outage, directory submission and moderation. File tests exercised a 96 MiB transfer and checked the 2 GiB size boundary. A full 2 GiB transfer was not tested.
+
+The APK certificate matched 0.4.34. Both Linux x64 packages contained the same app archive as Windows. Android UI checks used Edge inside the VM. Physical Android, real LTE handoffs and graphical Linux sessions remain untested.
+
 ## 0.4.34 | Gnode Mesh 2.0 Stages 2 and 3
 
 The isolated Windows VM upgraded 0.4.33 through Update now and verified the publisher signature, installed payload and restart. The packaged release passed the web, desktop, Android UI and hosting suites and all 124 automated tests. The standalone web test used the preview code with a local signaling fixture and verified WebRTC delivery through a volunteer, opt-out, primary loss and return, and deduplication.

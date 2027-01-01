@@ -13,6 +13,39 @@ async function test() {
   const requests = [],
     errors = []
   const server = createServer((req, res) => {
+    if (req.url.startsWith('/servers/')) {
+      const name = req.url.slice(9) || 'index.html'
+      if (name === 'api.php') {
+        let body = ''
+        req.on('data', (b) => (body += b))
+        req.on('end', () => {
+          const { action } = JSON.parse(body)
+          const row = {
+            name: 'A'.repeat(48),
+            description: '<b>Sample description</b>',
+            topic: 'Social',
+            key: 'b'.repeat(43),
+            state: action === 'review' ? 'pending' : 'public',
+            fragment: '#network/test',
+          }
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ total: 1, rows: [row] }))
+        })
+      } else if (
+        ['directory.js', 'directory.css', 'index.html'].includes(name)
+      ) {
+        res.setHeader(
+          'Content-Type',
+          name.endsWith('.css')
+            ? 'text/css'
+            : name.endsWith('.js')
+              ? 'text/javascript'
+              : 'text/html',
+        )
+        res.end(readFileSync(join(process.env.GNODE_DISC, name)))
+      } else res.end()
+      return
+    }
     requests.push(req.method + ' ' + req.url)
     res.writeHead(200, {
       'Content-Type': 'text/html',
@@ -166,6 +199,51 @@ async function test() {
     ])
     console.log(
       'PASS mobile layout, exact app link, clipboard fallback, stale link removal and fragment privacy',
+    )
+    const directory = await context.newPage()
+    await directory.goto(new URL(base).origin + '/servers/')
+    await directory.locator('article').waitFor()
+    assert.equal(await directory.locator('article b').count(), 0)
+    assert.equal(
+      await directory.locator('article a').getAttribute('href'),
+      'https://gnode.chat/app/#network/test',
+    )
+    for (const width of [320, 390, 768, 1366]) {
+      await directory.setViewportSize({ width, height: 730 })
+      assert(
+        await directory.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        'directory width ' + width,
+      )
+      await directory.click('#add')
+      assert(
+        await directory.evaluate(
+          () =>
+            document.getElementById('submitDialog').scrollWidth <= innerWidth,
+        ),
+        'form width ' + width,
+      )
+      await directory.keyboard.press('Escape')
+    }
+    await directory.click('#add')
+    await directory.fill('#link', 'https://gnode.chat/app/#network/example')
+    await directory.selectOption('#topic', 'Social')
+    await directory.click('#submission .primary')
+    await directory.getByText(/Submitted for review/).waitFor()
+    await directory.click('#operator')
+    await directory.fill('#token', 'disposable')
+    await directory.click('#auth .primary')
+    await directory.getByRole('button', { name: 'Approve' }).waitFor()
+    await directory.click('#lock')
+    await directory.locator('article').waitFor()
+    assert.equal(
+      await directory.getByRole('button', { name: 'Approve' }).count(),
+      0,
+    )
+    assert.deepEqual(errors, [])
+    console.log(
+      'PASS independent directory layout, moderation and submission controls',
     )
   } finally {
     await browser?.close()

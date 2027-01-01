@@ -628,7 +628,7 @@ function ConnectedCall({
         exit()
       }
       update()
-      await ask('voice', { room })
+      await ask('voice', { room, takeover: call.takeover === true })
       if (!alive.current) return
       start(true)
       if (call.video) camera()
@@ -751,6 +751,19 @@ function ConnectedCall({
     holdUntil,
     net?.pool?.mesh?.migrating,
   ])
+  useEffect(() =>
+    on('voiceSwitch', ({ key: k, data }) => {
+      if (k !== key || data.room !== room || !alive.current) return
+      if (data.user === me) {
+        notice('Call moved to your other device')
+        exit()
+        return
+      }
+      remove(data.user)
+      if (me < data.user && peers.includes(data.user))
+        offer(data.user).catch((e) => notice(e.message))
+    }),
+  )
   useEffect(
     () =>
       on(

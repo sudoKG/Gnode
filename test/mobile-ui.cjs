@@ -468,6 +468,23 @@ async function test() {
     await click('Close')
     await click('Networks')
     await page.locator('.left .drawerFoot img').waitFor()
+    await click('Manage Network folders')
+    const folderDialog = page.getByRole('dialog', { name: 'Network folders' })
+    await folderDialog.getByLabel('Folder name').fill('Friends')
+    await folderDialog.getByRole('button', { name: 'Violet' }).click()
+    await folderDialog.getByRole('checkbox').first().check()
+    await folderDialog.getByText('1 selected').waitFor()
+    assert(
+      await folderDialog.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          !!el.querySelector('.netIcon img'),
+      ),
+    )
+    await folderDialog.getByRole('button', { name: 'Cancel' }).click()
+    console.log(
+      'PASS phone folder editor stays inside viewport with photo and selection',
+    )
     const network = page.locator('.mobileRail button[title="Mobile chat"]')
     const networkPress = await page.context().newCDPSession(page)
     // Wait for the drawer transition before targeting physical coordinates.

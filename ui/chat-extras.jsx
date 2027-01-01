@@ -15,11 +15,26 @@ import { updateDraft } from './mention-draft.cjs'
 import { api } from './shared'
 import './extras.css'
 const part = 262144
-async function digest(data) {
-  const bytes = await crypto.subtle.digest('SHA-256', data)
-  return [...new Uint8Array(bytes)]
-    .map((x) => x.toString(16).padStart(2, '0'))
-    .join('')
+import { sha256 } from '@noble/hashes/sha256'
+const hex = (h) =>
+  Array.from(h.digest(), (x) => x.toString(16).padStart(2, '0')).join('')
+const fileSize = (n) =>
+  n >= 1073741824
+    ? (n / 1073741824).toFixed(2) + ' GiB'
+    : n >= 1048576
+      ? (n / 1048576).toFixed(1) + ' MiB'
+      : Math.ceil(n / 1024) + ' KiB'
+async function digest(f, check, show) {
+  const h = sha256.create()
+  for (let offset = 0; offset < f.size; offset += part) {
+    check()
+    if (offset % (16 * part) === 0)
+      show(
+        'Checking ' + f.name + ' ' + Math.floor((offset * 100) / f.size) + '%',
+      )
+    h.update(new Uint8Array(await f.slice(offset, offset + part).arrayBuffer()))
+  }
+  return hex(h)
 }
 function encode(data) {
   const bytes = new Uint8Array(data)
@@ -61,7 +76,7 @@ export function useExtras(scope, room, request) {
       const result = []
       for (const f of files) {
         show('Preparing ' + f.name)
-        const hash = await digest(await f.arrayBuffer()),
+        const hash = await digest(f, check, show),
           count = Math.ceil(f.size / part)
         check()
         const args = { room, count, hash }
@@ -110,10 +125,10 @@ export function useExtras(scope, room, request) {
   const add = (list) => {
     const arr = Array.from(list)
     if (
-      arr.some((f) => !f.size || f.size > 64 * 1048576) ||
+      arr.some((f) => !f.size || f.size > 2 ** 31) ||
       arr.length + files.length > 10
     )
-      return fail('Choose up to ten nonempty files, each at most 64 MiB.')
+      return fail('Choose up to ten nonempty files, each at most 2 GiB.')
     set([...files, ...arr])
     fail('')
   }
@@ -146,7 +161,8 @@ export function useExtras(scope, room, request) {
 function Preview({ f }) {
   const [url, set] = useState()
   useEffect(() => {
-    if (!/^image\/(png|webp|jpeg|gif)$/.test(f.type)) return
+    if (f.size > 16 * 1048576 || !/^image\/(png|webp|jpeg|gif)$/.test(f.type))
+      return
     const u = URL.createObjectURL(f)
     set(u)
     return () => URL.revokeObjectURL(u)
@@ -279,7 +295,7 @@ export function ComposeTools({
         <div key={i + f.name} className="gnPart">
           <Preview f={f} />
           <span>
-            {f.name} · {Math.ceil(f.size / 1024)} KiB
+            {f.name} · {fileSize(f.size)}
           </span>
           <button
             type="button"
@@ -388,60 +404,131 @@ export function ComposeTools({
 function Attachment({ f, msg, request }) {
   const [status, set] = useState(''),
     [busy, lock] = useState(false),
-    resume = useRef([])
+    pause = useRef(false),
+    chunks = useRef([]),
+    stream = useRef(null)
+  useEffect(
+    () => () => {
+      pause.current = true
+      stream.current?.out.abort().catch(() => {})
+      stream.current = null
+    },
+    [],
+  )
   async function download() {
+    if (busy) {
+      pause.current = true
+      return
+    }
+    pause.current = false
     lock(true)
+    const web = !!window.gnode?.web,
+      phone = !!window.Phone?.savePart
+    const args = {
+      room: msg.room,
+      author: msg.author,
+      key: f.id,
+      count: f.count,
+      hash: f.hash,
+    }
+    const clear = () =>
+      web
+        ? Promise.resolve()
+        : request('transferPart', { ...args, action: 'clearDownload' })
+    let out = stream.current?.out
     try {
-      const chunks = resume.current
-      for (let index = chunks.length; index < f.count; index++) {
-        set('Downloading · ' + Math.round((index / f.count) * 100) + '%')
-        const { content } = await request('transferPart', {
-          action: 'get',
-          index,
-          key: f.id,
-          count: f.count,
-          room: msg.room,
-          author: msg.author,
+      if (!out && web && window.showSaveFilePicker && f.size > 64 * 1048576) {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: f.name.replace(/[\\/]/g, '_'),
         })
-        const data = Uint8Array.from(atob(content), (c) => c.charCodeAt(0))
-        if (data.length !== Math.min(part, f.size - index * part))
+        out = await handle.createWritable()
+        stream.current = { out, next: 0, hash: sha256.create() }
+      }
+      const h = stream.current?.hash || sha256.create()
+      for (let index = stream.current?.next || 0; index < f.count; index++) {
+        if (pause.current) throw Error('Paused')
+        set('Downloading ' + Math.floor((index * 100) / f.count) + '%')
+        let content, data
+        if (web && chunks.current[index])
+          data = new Uint8Array(await chunks.current[index].arrayBuffer())
+        else {
+          ;({ content } = await request('transferPart', {
+            ...args,
+            action: 'get',
+            resume: !web,
+            index,
+          }))
+          const bin = atob(content)
+          data = new Uint8Array(bin.length)
+          for (let j = 0; j < bin.length; j++) data[j] = bin.charCodeAt(j)
+        }
+        if (data.length !== Math.min(part, f.size - index * part)) {
+          await clear()
+          chunks.current = []
           throw Error('Incorrect part size')
-        chunks.push(data)
-      }
-      const blob = new Blob(chunks, { type: 'application/octet-stream' })
-      if ((await digest(await blob.arrayBuffer())) !== f.hash) {
-        resume.current = []
-        throw Error('File verification failed')
-      }
-      if (window.Phone?.savePart) {
-        for (let i = 0; i < chunks.length; i++)
-          if (!Phone.savePart(f.name, i, chunks.length, encode(chunks[i])))
+        }
+        if (out) {
+          await out.write(data)
+          stream.current.next = index + 1
+        }
+        h.update(data)
+        if (index === f.count - 1 && hex(h) !== f.hash) {
+          await clear()
+          chunks.current = []
+          throw Error('File verification failed')
+        }
+        if (phone) {
+          if (!Phone.savePart(f.name, index, f.count, content, f.id))
             throw Error('Could not prepare file')
-      } else if (window.gnode?.web) {
-        const url = URL.createObjectURL(blob),
-          a = document.createElement('a')
-        a.href = url
-        a.download = f.name
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(url), 30000)
-      } else
-        await api('download', {
-          name: f.name,
-          url:
-            'data:application/octet-stream;base64,' +
-            encode(await blob.arrayBuffer()),
+        } else if (!out && web && !chunks.current[index])
+          chunks.current.push(new Blob([data]))
+      }
+      if (out) {
+        await out.close()
+        stream.current = null
+        out = null
+      } else if (web) {
+        const blob = new Blob(chunks.current, {
+          type: 'application/octet-stream',
         })
-      resume.current = []
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(blob)
+        link.download = f.name
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+        chunks.current = []
+      } else if (
+        !phone &&
+        !(await request('transferPart', {
+          ...args,
+          action: 'saveDownload',
+          size: f.size,
+          name: f.name,
+        }))
+      )
+        throw Error('Save cancelled')
+      await clear()
       set('')
     } catch (e) {
-      set(e.message + ' · Retry')
+      if (
+        out &&
+        (stream.current?.next === f.count ||
+          !stream.current ||
+          e.name !== 'Error' ||
+          e.message === 'Incorrect part size')
+      ) {
+        await out.abort().catch(() => {})
+        stream.current = null
+      }
+      if (phone) window.Phone.cancelPart?.(f.id)
+      set(e.message + ' - Resume')
     } finally {
       lock(false)
     }
   }
   return (
-    <button className="gnPart" disabled={busy} onClick={download}>
-      ↓ {f.name} · {Math.ceil(f.size / 1024)} KiB {status}
+    <button className="gnPart" onClick={download}>
+      {busy ? 'Pause' : 'Download'} {f.name} · {fileSize(f.size)} {status}
     </button>
   )
 }

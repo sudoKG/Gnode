@@ -241,6 +241,12 @@ export function MeshPanel({
               {row.stored && <Check size={14} aria-label="Copy acknowledged" />}
               <small>
                 {row.load}/{row.slots} slots
+                {row.pressure >= 4
+                  ? ' · At capacity'
+                  : row.pressure >= 2
+                    ? ' · Conserving resources'
+                    : ''}
+                {row.files ? ' · File cache' : ''}
               </small>
             </div>
           ))}

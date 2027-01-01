@@ -35,6 +35,8 @@ function status(h, s, r) {
       ) &&
         load <= slots &&
         slots <= 64 &&
+        (r.offer.pressure === undefined ||
+          [0, 1, 2, 3, 4].includes(r.offer.pressure)) &&
         Array.isArray(links) &&
         links.length <= 8,
       'Invalid Mesh status',
@@ -45,6 +47,8 @@ function status(h, s, r) {
       user: s.user,
       load,
       slots,
+      pressure: r.offer.pressure || 0,
+      files: r.offer.files === true,
       delivered,
       ack,
       links: links.filter((k) => hosts.has(k)),
@@ -79,11 +83,13 @@ function status(h, s, r) {
     latest,
   )
   const rows = [...ready.values()].map(
-    ({ key, user, load, slots, delivered, ack, links }) => ({
+    ({ key, user, load, slots, delivered, ack, links, pressure, files }) => ({
       key,
       user,
       load,
       slots,
+      pressure,
+      files,
       delivered,
       links,
       ack: Math.min(latest, ack),

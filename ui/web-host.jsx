@@ -172,7 +172,7 @@ function approve() {
         if (
           op === 'request' &&
           args.op === 'transferPart' &&
-          args.args?.action === 'cache'
+          ['cache', 'saveDownload', 'clearDownload'].includes(args.args?.action)
         )
           throw Error('Manage hosting on desktop.')
         if (
@@ -194,6 +194,7 @@ function approve() {
     'state',
     'activity',
     'signal',
+    'voiceSwitch',
     'incoming',
     'typing',
     'warning',

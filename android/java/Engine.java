@@ -127,7 +127,9 @@ final class Engine {
                 watchNetwork(ctx, power);
                 power.post(new Runnable(){ public void run(){
                     int level=ctx.getSystemService(android.os.BatteryManager.class).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
-                    Engine.post("{\"op\":\"power\",\"value\":"+level+"}");
+                    boolean charging=ctx.getSystemService(android.os.BatteryManager.class).isCharging();
+                    boolean saver=ctx.getSystemService(android.os.PowerManager.class).isPowerSaveMode();
+                    Engine.post("{\"op\":\"power\",\"value\":"+level+",\"args\":{\"charging\":"+charging+",\"saver\":"+saver+"}}");
                     power.postDelayed(this,30000);
                 }});
                 Arrays.fill(secret,(byte)0);
@@ -158,6 +160,7 @@ final class Engine {
                     if (network.equals(current)) {
                         current = null;
                         handler.removeCallbacks(wake);
+                        Engine.post("{\"op\":\"networkLost\"}");
                     }
                 }
                 @Override public void onCapabilitiesChanged(android.net.Network network, android.net.NetworkCapabilities caps) {

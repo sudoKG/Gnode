@@ -36,6 +36,7 @@ export const defaults = {
   raw: false,
   voiceSounds: true,
   keepConnected: false,
+  adaptivePower: true,
   width: '640',
   facing: 'user',
   ice: '',
@@ -240,6 +241,12 @@ export function SettingsScreen({
             </p>
             {v.keepConnected && (
               <>
+                {toggle('adaptivePower', 'Adaptive battery use')}
+                <p>
+                  Slow background retries on poor connections and check for
+                  extra Mesh routes less often when idle. Calls and hosting keep
+                  full speed.
+                </p>
                 <small>
                   Android shows an ongoing notification. Battery restrictions
                   can delay messages. Force-stopping Gnode or restarting the

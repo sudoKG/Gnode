@@ -95,6 +95,7 @@ class Peer {
   removeMembership(c) {
     if (this.clients.get(c.key) !== c || c.route.local) return
     if (c.key === directory.COMMUNITY) this.db.set('communityLeft', true)
+    require('../core/workspace-sync.cjs').left(c)
     this.friends?.leaving(c)
     this.db.del(c.pool.mesh.slot)
     this.db.del(c.pool.mesh.pendingSlot)
@@ -130,8 +131,27 @@ class Peer {
       mode: 'standard',
       internet: !!route.publicDht && route.internet === true,
     })
+    c.workspace = {
+      clients: this.clients,
+      hosts: this.hosts,
+      prefs: () => ({ ...this.prefs, drafts: this.db.get('mobileDrafts') }),
+      join: async (hint) => {
+        if (
+          this.clients.get(c.key) !== c ||
+          this.prefs.discovery === false ||
+          this.routes.length >= 32 ||
+          this.routes.some((r) => r.key === hint.key)
+        )
+          return
+        this.routes.push(hint)
+        this.db.set('routes', this.routes)
+        await this.connect(hint)
+        this.emit()
+      },
+    }
     c.friends = this.friends
     this.clients.set(c.key, c)
+    require('../core/mobile-power.cjs').apply(this)
     directory.attach(c, this.clients)
     c.on('joinedPublic', () => {
       if (this.clients.get(c.key) === c) this.db.set('routes', this.routes)
@@ -197,6 +217,10 @@ class Peer {
       this.emit()
     })
     c.on('activity', (data) => this.send({ activity: { key: c.key, data } }))
+    c.on('voiceSwitch', (data) => {
+      if (data.user === c.me && this.callKey === c.key) this.callKey = null
+      this.send({ voiceSwitch: { key: c.key, data } })
+    })
     c.on('signal', (data) => this.send({ signal: { key: c.key, data } }))
     c.on('warning', (message) => this.send({ notice: String(message) }))
   }
@@ -445,6 +469,7 @@ class Peer {
     files,
     expires,
     trusted,
+    takeover,
     action,
     code,
     key,
@@ -560,12 +585,18 @@ class Peer {
         if (client.activeVoice) client.request('voice').catch(() => {})
       return
     }
+    if (op === 'networkChanged' || op === 'networkLost') {
+      this.offline = op === 'networkLost'
+      require('../core/mobile-power.cjs').apply(this)
+      if (this.offline) return
+    }
     if (op === 'networkChanged' || (op === 'background' && !on)) {
       for (const client of this.clients.values()) client.wake()
       if (op === 'networkChanged') return
     }
     if (op === 'background') {
       this.background = !!on
+      require('../core/mobile-power.cjs').apply(this)
       if (!on) this.emit()
       return
     }
@@ -579,6 +610,10 @@ class Peer {
       return this.emit()
     }
     if (op === 'power') {
+      this.level = value
+      this.charging = args?.charging
+      this.saver = args?.saver
+      require('../core/mobile-power.cjs').apply(this)
       for (const c of this.clients.values()) {
         c.pool.budget.battery = value
         c.pool.budget.tick()
@@ -621,13 +656,15 @@ class Peer {
       }
       if (op === 'mobileDraft' && c) {
         check(
-          c.meta?.channels.some((ch) => ch.id === room) &&
+          (c.meta?.channels.some((ch) => ch.id === room) ||
+            (room.startsWith('dm:') &&
+              room.slice(3).split(',').includes(c.me))) &&
             typeof text === 'string' &&
             text.length <= 8000,
         )
         const drafts = {
           ...this.db.get('mobileDrafts'),
-          [c.key + room]: { text },
+          [room.startsWith('dm:') ? room : c.key + room]: { text },
         }
         this.db.set('mobileDrafts', drafts)
         require('../core/sync.cjs').queue(c, { ...this.prefs, drafts })
@@ -741,6 +778,8 @@ class Peer {
           streamer: !!settings.streamer,
           mutedUntil: settings.mutedUntil || {},
           folders: settings.folders ?? this.prefs.folders,
+          adaptivePower:
+            settings.adaptivePower ?? this.prefs.adaptivePower ?? true,
           keepConnected:
             settings.keepConnected === undefined
               ? this.prefs.keepConnected === true
@@ -796,6 +835,7 @@ class Peer {
         }
         this.db.set('mobilePrefs', prefs)
         this.prefs = prefs
+        require('../core/mobile-power.cjs').apply(this)
         for (const client of this.clients.values())
           require('../core/sync.cjs').queue(client, {
             ...prefs,
@@ -856,6 +896,7 @@ class Peer {
           this.routes = this.routes.filter((x) => x.key !== route.key)
         }
         if (route.key === directory.COMMUNITY) this.db.del('communityLeft')
+        this.db.del('declined:' + route.key)
         this.routes.push(route)
         this.db.set('routes', this.routes)
         await this.connect(route)
@@ -998,8 +1039,9 @@ class Peer {
             )
           }
           if (!room && this.callKey === key) this.callKey = null
-          await c.request('voice', { room })
+          await c.request('voice', { room, takeover })
           if (room) this.callKey = key
+          require('../core/mobile-power.cjs').apply(this)
           return this.emit()
         }
         if (op === 'signal') return c.signal(room, to, value)

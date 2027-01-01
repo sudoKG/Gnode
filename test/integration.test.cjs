@@ -114,6 +114,149 @@ test('Network device approvals, encrypted sync and revocation', async (t) => {
   await wait(() => denied.status === 'Denied')
   assert.equal(h.m.owner, a.me)
 })
+test('Moving a live call requires an explicit takeover and retains attendance', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client(owner),
+    other = client()
+  await wait(() => [a, b, other].every((c) => c.status === 'Connected'))
+  const room = h.m.channels.find((x) => x.type === 'voice').id
+  await a.request('voice', { room })
+  await other.request('voice', { room })
+  await assert.rejects(b.request('voice', { room }), /other device/)
+  await assert.rejects(b.request('voice', { room: 'wrong', takeover: true }))
+  assert.equal(a.activeVoice, room)
+  const switched = once(a, 'voiceSwitch'),
+    reset = once(other, 'voiceSwitch')
+  await b.request('voice', { room, takeover: true })
+  assert.equal((await switched)[0].user, a.me)
+  assert.equal((await reset)[0].user, a.me)
+  assert.equal(a.activeVoice, null)
+  await a.request('voice', {})
+  assert.equal(b.activeVoice, room)
+  assert.equal([...h.clients].filter((s) => s.voice === room).length, 2)
+})
+test('Approved workspace sync keeps private hosts and device permissions local', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client(owner)
+  await wait(() => [a, b].every((c) => c.status === 'Connected'))
+  const { online } = await a.request('devices', { action: 'list' })
+  const key = id(newSeed()),
+    joined = [],
+    draft = key + 'general'
+  const first = {
+    theme: 'dark',
+    turnPass: 'secret',
+    drafts: { [draft]: 'hello' },
+  }
+  const second = { drafts: {} }
+  for (const [c, prefs] of [
+    [a, first],
+    [b, second],
+  ]) {
+    c.workspace = {
+      prefs: () => prefs,
+      clients: new Map(),
+      hosts: new Map(),
+      join: (r) => joined.push(r),
+    }
+    c.on('syncPrefs', (data) => Object.assign(prefs, data))
+  }
+  a.workspace.clients.set(key, {
+    key,
+    meta: { members: { [a.me]: {} } },
+    prefs: { internet: true },
+    route: { publicDht: true, code: 'never' },
+    after: 42,
+  })
+  await assert.rejects(
+    a.request('syncDevice', { action: 'workspace', enable: true }),
+  )
+  await a.request('devices', { action: 'update', previous: [], ids: online })
+  for (const c of [a, b]) {
+    await c.request('syncDevice', { action: 'workspace', enable: true })
+    await require('../core/workspace-sync.cjs').tick(c)
+  }
+  assert.deepEqual(joined, [
+    { key, hosts: [], publicDht: true, internet: true, historyThrough: 42 },
+  ])
+  assert.equal(second.theme, 'dark')
+  assert.equal(second.drafts[draft].text, 'hello')
+  assert.equal(second.turnPass, undefined)
+  const packet = h.db.get(
+    'workspace:' + h.key + ':' + a.me + ':' + id(a.deviceSeed),
+  )
+  assert(!JSON.stringify(packet).includes('hello'))
+  await a.request('syncDevice', { action: 'workspace', enable: false })
+  assert(!h.db.get('workspace:' + h.key + ':' + a.me + ':' + id(a.deviceSeed)))
+})
+test('Adaptive power and Mesh load keep calls live while avoiding exhausted peers', () => {
+  const power = require('../core/mobile-power.cjs'),
+    balance = require('../core/balance.cjs')
+  const c = { attempt: 10, pool: {} },
+    p = {
+      background: true,
+      hosts: new Map(),
+      prefs: {},
+      level: 10,
+      web: { enabled: () => false },
+    }
+  c.powerMode = power.mode(p, c)
+  assert.equal(power.delay(c, 1), 90000)
+  c.activeVoice = 'voice'
+  assert.equal(power.mode(p, c), 'normal')
+  const pool = { budget: { used: 99 * 1048576, config: { daily: 100 } }, c }
+  assert.equal(balance.pressure(pool, []), 4)
+  assert(!balance.available({ slots: 10, load: 1, pressure: 4 }))
+  assert(
+    balance.score({ key: 'a', slots: 10, load: 2, pressure: 3 }, 'me') >
+      balance.score({ key: 'b', slots: 10, load: 4 }, 'me'),
+  )
+})
+test('Encrypted downloads resume across clients and accept the 2 GiB boundary', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client()
+  await wait(() => [a, b].every((c) => c.status === 'Connected'))
+  const parts = require('../core/parts.cjs'),
+    room = h.m.channels[0].id,
+    count = 8192,
+    hash = 'b'.repeat(64)
+  const { key } = await a.request('transferPart', {
+    room,
+    action: 'progress',
+    count,
+    hash,
+  })
+  const file = { id: key, count, size: 2 ** 31, hash, name: 'document' }
+  assert(parts.valid(file))
+  assert(!parts.valid({ ...file, count: count + 1, size: file.size + 1 }))
+  await a.request('transferPart', {
+    key,
+    room,
+    action: 'put',
+    count,
+    index: 0,
+    content: 'YWJj',
+  })
+  const args = {
+    author: a.me,
+    room,
+    key,
+    count,
+    hash,
+    index: 0,
+    action: 'get',
+    resume: true,
+  }
+  assert.equal((await b.request('transferPart', args)).content, 'YWJj')
+  const fresh = new Client(b.db, b.seed, b.profile, b.route)
+  assert.equal((await fresh.request('transferPart', args)).content, 'YWJj')
+  await fresh.request('transferPart', { ...args, action: 'clearDownload' })
+  await assert.rejects(fresh.request('transferPart', args))
+  await fresh.stop()
+})
 test('Network tools check authorization, transfer chunks, purge timers and pause joins', async (t) => {
   const { client, owner, h } = await setup(t)
   const a = client(owner),

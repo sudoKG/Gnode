@@ -60,3 +60,9 @@ No mandatory telemetry, ads, central accounts, remote fonts or automatic link pr
 Protected modes apply to joining remote Networks. Local listeners remain active. No anonymity guarantee. Read [transport rules](NETWORKING.md) before enabling privacy settings.
 
 Recovery phrases and account backups are created locally. A phrase grants access to the account identity. For automatic backups, the active account stores a derived encryption key and selected destination inside its local vault. Choosing a synced folder or cloud document provider shares encrypted files, dates, sizes and a short public ID prefix with that provider. Android system alerts omit message contents and names. Notification preferences apply locally. Manual update checks contact GitHub even when periodic checks are disabled.
+
+## Optional account sync and public listings
+
+Account sync sends a sealed snapshot to the approved devices selected when you enable it. The primary can see device IDs, timing and packet sizes. Snapshots include Internet Network keys, friend and group connection details, selected preferences and recent text drafts including DMs. Direct access permissions and hosting credentials stay local. Disabling requests deletion of this device's stored snapshot and cannot erase delivered copies.
+
+The public Network browser uses a separate site-operated catalog. Submitting a public page shares its key, name, description, category, rules and events with the site for moderation and publication. No listings are created automatically. Each site controls its own listings. A removed listing does not revoke an invite or unpublish the original public page. The directory uses a keyed address identifier to limit submissions. Expired entries are pruned on later submissions. Site access logs may have different retention policies.

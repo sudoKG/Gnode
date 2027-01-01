@@ -1,3 +1,4 @@
+const { score, available } = require('../core/balance.cjs')
 // A browser joins only as a recipient. It reuses the same sealed WebRTC
 // introduction as a standby login, with its own per-tab opt-in.
 const { check, token } = require('../core/crypto.cjs')
@@ -106,14 +107,14 @@ class BrowserMesh {
         c.emit('change')
       } else if (!route) {
         for (const row of status.rows.sort(
-          (a, b) => a.load / a.slots - b.load / b.slots,
+          (a, b) => score(a, c.me) - score(b, c.me),
         )) {
           const host = p.hosts.find(
             (x) => x.key === row.key && x.user === row.user,
           )
           if (
             !host ||
-            row.load >= row.slots ||
+            !available(row) ||
             !this.valid(host) ||
             this.failures.get(host.key) > Date.now()
           )

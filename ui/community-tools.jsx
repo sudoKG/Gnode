@@ -2,9 +2,21 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import { Scan } from '../android/scan'
-import { FolderPlus, FolderOpen, Folder, Flag, ShieldCheck } from 'lucide-react'
+import { NetworkIcon } from './photo'
+import {
+  Plus,
+  Check,
+  Pipette,
+  Search,
+  Trash2,
+  FolderPlus,
+  FolderOpen,
+  Folder,
+  Flag,
+  ShieldCheck,
+} from 'lucide-react'
 import './community-tools.css'
-export function Sheet({ title, close, children }) {
+export function Sheet({ title, close, children, className = '' }) {
   return createPortal(
     <div
       className="ctShade"
@@ -25,7 +37,7 @@ export function Sheet({ title, close, children }) {
         role="dialog"
         aria-label={title}
         aria-modal="true"
-        className="ctSheet"
+        className={('ctSheet ' + className).trim()}
       >
         <header>
           <h3>{title}</h3>
@@ -40,8 +52,7 @@ export function Sheet({ title, close, children }) {
   )
 }
 export function Rail({ list, folders = [], save, unread, children }) {
-  const [edit, set] = useState(null),
-    [error, fail] = useState('')
+  const [edit, set] = useState(null)
   const valid = Array.isArray(folders)
     ? folders.filter((f) => f?.id && Array.isArray(f.keys))
     : []
@@ -89,101 +100,233 @@ export function Rail({ list, folders = [], save, unread, children }) {
         title="Manage Network folders"
         aria-label="Manage Network folders"
         className="ctAdd"
-        onClick={() => {
-          fail('')
-          set({ name: '', keys: [], color: '#59dafa' })
-        }}
+        onClick={() => set(emptyFolder())}
       >
         <FolderPlus size={19} />
       </button>
       {edit && (
-        <Sheet title="Network folders" close={() => set(null)}>
-          <div className="ctWrap">
-            {valid.map((f) => (
-              <button key={f.id} onClick={() => set(f)}>
-                {f.name}
-              </button>
-            ))}
-            <button
-              onClick={() => set({ name: '', keys: [], color: '#59dafa' })}
-            >
-              + New
-            </button>
-          </div>
-          <label>
-            Folder name
-            <input
-              autoFocus
-              maxLength={28}
-              value={edit.name}
-              onChange={(e) => set({ ...edit, name: e.target.value })}
-            />
-          </label>
-          <label>
-            Color
-            <input
-              type="color"
-              value={edit.color}
-              onChange={(e) => set({ ...edit, color: e.target.value })}
-            />
-          </label>
-          <p>Choose Networks here or drag a bubble onto a folder.</p>
-          {list.map((n) => (
-            <label key={n.key} className="ctCheck">
-              <input
-                type="checkbox"
-                checked={edit.keys.includes(n.key)}
-                onChange={(e) =>
-                  set({
-                    ...edit,
-                    keys: e.target.checked
-                      ? [...edit.keys, n.key]
-                      : edit.keys.filter((k) => k !== n.key),
-                  })
-                }
-              />
-              {n.meta?.name || n.name || n.label || n.key}
-            </label>
-          ))}
-          <button
-            className="primary"
-            disabled={!edit.name.trim()}
-            onClick={async () => {
-              try {
-                const f = {
-                  ...edit,
-                  name: edit.name.trim(),
-                  id: edit.id || crypto.randomUUID(),
-                }
-                const next = valid
-                  .filter((v) => v.id !== f.id)
-                  .map((v) => ({
-                    ...v,
-                    keys: v.keys.filter((k) => !f.keys.includes(k)),
-                  }))
-                await save([...next, f])
-                set(null)
-              } catch (e) {
-                fail(e.message)
-              }
-            }}
-          >
-            Save folder
-          </button>
-          {edit.id && (
-            <button
-              onClick={async () => {
-                await save(valid.filter((v) => v.id !== edit.id))
-                set(null)
-              }}
-            >
-              Remove folder and keep Networks
-            </button>
-          )}
-          {error && <p role="alert">{error}</p>}
-        </Sheet>
+        <FolderEditor
+          initial={edit}
+          list={list}
+          folders={valid}
+          save={save}
+          close={() => set(null)}
+        />
       )}
     </>
+  )
+}
+const swatches = {
+  Cyan: '#59dafa',
+  Blue: '#749bff',
+  Violet: '#b19aff',
+  Rose: '#ff8eb2',
+  Orange: '#ffab69',
+  Gold: '#f5d570',
+  Mint: '#51e6b5',
+}
+const emptyFolder = () => ({ name: '', keys: [], color: swatches.Cyan })
+function FolderEditor({ initial, folders, list, save, close }) {
+  const [draft, set] = useState(initial)
+  const [query, search] = useState('')
+  const [error, fail] = useState('')
+  const [busy, lock] = useState(false)
+  const input = useRef(null)
+  const change = (f) => {
+    set(f)
+    search('')
+    fail('')
+    input.current?.focus()
+  }
+  const title = (n) => n.meta?.name || n.name || n.label || n.key
+  const rows = list.filter((n) =>
+    (title(n) + ' ' + n.key).toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  const toggle = (key, checked) =>
+    set((old) => ({
+      ...old,
+      keys: checked ? [...old.keys, key] : old.keys.filter((k) => k !== key),
+    }))
+  async function commit(remove) {
+    if (busy || (!remove && !draft.name.trim())) return
+    lock(true)
+    try {
+      const f = {
+        ...draft,
+        name: draft.name.trim(),
+        id: draft.id || crypto.randomUUID(),
+      }
+      const next = remove
+        ? folders.filter((v) => v.id !== draft.id)
+        : folders.map((v) =>
+            v.id === f.id
+              ? f
+              : { ...v, keys: v.keys.filter((k) => !f.keys.includes(k)) },
+          )
+      if (!remove && !draft.id) next.push(f)
+      await save(next)
+      close()
+    } catch (e) {
+      fail(e.message)
+      lock(false)
+    }
+  }
+  const custom = !Object.values(swatches).includes(draft.color)
+  return (
+    <Sheet title="Network folders" close={close} className="folderSheet">
+      {folders.length > 0 && (
+        <div className="folderTabs" aria-label="Choose a folder">
+          <button
+            aria-pressed={!draft.id}
+            onClick={() => change(emptyFolder())}
+          >
+            <Plus size={16} /> New
+          </button>
+          {folders.map((f) => (
+            <button
+              key={f.id}
+              aria-pressed={f.id === draft.id}
+              onClick={() => change(f)}
+            >
+              <Folder size={15} color={f.color} fill={f.color} />
+              <span>{f.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="folderFields" style={{ '--swatch': draft.color }}>
+        <div className="folderPreview">
+          <FolderOpen size={30} strokeWidth={1.8} />
+        </div>
+        <label>
+          Folder name
+          <input
+            type="text"
+            autoFocus
+            ref={input}
+            placeholder="Friends, gaming, work…"
+            maxLength={28}
+            value={draft.name}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit(false)
+            }}
+            onChange={(e) => set({ ...draft, name: e.target.value })}
+          />
+        </label>
+      </div>
+      <div className="folderColors" role="group" aria-label="Folder color">
+        {Object.entries(swatches).map(([name, color]) => (
+          <button
+            key={name}
+            title={name}
+            aria-label={name}
+            aria-pressed={draft.color === color}
+            style={{ '--swatch': color }}
+            onClick={() => set({ ...draft, color })}
+          >
+            {draft.color === color && <Check size={16} strokeWidth={3} />}
+          </button>
+        ))}
+        <label
+          title="Custom color"
+          className={custom ? 'custom active' : 'custom'}
+          style={{ '--swatch': draft.color }}
+        >
+          <Pipette size={16} />
+          <input
+            type="color"
+            aria-label="Custom color"
+            value={draft.color}
+            onChange={(e) => set({ ...draft, color: e.target.value })}
+          />
+        </label>
+      </div>
+      <div className="folderListHead">
+        <strong>Networks</strong>
+        <span aria-live="polite">
+          {list.filter((n) => draft.keys.includes(n.key)).length} selected
+        </span>
+      </div>
+      {list.length > 5 && (
+        <label className="folderSearch">
+          <Search size={16} />
+          <input
+            aria-label="Search Networks"
+            type="search"
+            placeholder="Find a Network"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+      )}
+      <div className="folderNetworks">
+        {rows.map((n) => {
+          const name = title(n),
+            other = folders.find(
+              (f) => f.id !== draft.id && f.keys.includes(n.key),
+            )
+          const selected = draft.keys.includes(n.key)
+          return (
+            <label
+              key={n.key}
+              className={selected ? 'picked' : ''}
+              title={name}
+            >
+              <NetworkIcon
+                photo={n.meta?.photo || n.photo}
+                name={name}
+                size={34}
+              />
+              <span className="folderRowText">
+                <strong>
+                  {name === n.key && name.length > 20
+                    ? name.slice(0, 10) + '…' + name.slice(-6)
+                    : name}
+                </strong>
+                {other && (
+                  <small>
+                    {selected ? 'Moving from ' : 'In '}
+                    {other.name}
+                  </small>
+                )}
+              </span>
+              <input
+                type="checkbox"
+                checked={selected}
+                onChange={(e) => toggle(n.key, e.target.checked)}
+              />
+            </label>
+          )
+        })}
+        {!rows.length && (
+          <p>
+            {query ? 'No matching Networks' : 'Join a Network to add it here.'}
+          </p>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="folderActions">
+        {draft.id && (
+          <button
+            className="removeFolder"
+            aria-label="Remove folder and keep Networks"
+            title="Remove folder and keep Networks"
+            disabled={busy}
+            onClick={() => commit(true)}
+          >
+            <Trash2 size={18} />
+          </button>
+        )}
+        <button onClick={close}>Cancel</button>
+        <button
+          className="primary"
+          disabled={busy || !draft.name.trim()}
+          onClick={() => commit(false)}
+        >
+          Save folder
+        </button>
+      </div>
+    </Sheet>
   )
 }
 export function moveToFolder(folders, id, target) {

@@ -26,7 +26,10 @@ public final class Main extends Activity {
     volatile boolean visible;
     private String invite;
     private PermissionRequest pending;
-    private volatile byte[][] exportParts;
+    private volatile File exportParts;
+    private String exportId;
+    private int nextPart;
+    private volatile boolean pickingFile;
     private ValueCallback<Uri[]> photoChoice;
     private static final String ROOT="https://gnode.invalid/";
     private static final Map<String,String> ASSETS = new HashMap<>();
@@ -40,6 +43,8 @@ public final class Main extends Activity {
     }
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        File[] stale=getCacheDir().listFiles((parent,name)->name.startsWith("gnode-transfer-")&&name.endsWith(".part"));
+        if(stale!=null)for(File f:stale)if(f.lastModified()<System.currentTimeMillis()-86400000L)f.delete();
         Engine.attach(this);
         getWindow().setStatusBarColor(Color.rgb(15,18,25));
         getWindow().setNavigationBarColor(Color.rgb(15,18,25));
@@ -146,16 +151,16 @@ public final class Main extends Activity {
             return;
         }
         if(code==82){
-            final byte[][] chunks=exportParts;
-            exportParts=null;
+            final File chunks=exportParts;
+            exportParts=null; pickingFile=false;
             if(chunks!=null && result==RESULT_OK && data!=null && data.getData()!=null){
                 final Uri target=data.getData();
                 new Thread(()->{
-                    try(OutputStream out=getContentResolver().openOutputStream(target,"wt")){
-                        for(byte[] chunk:chunks)out.write(chunk);
-                    }catch(Exception ex){runOnUiThread(()->android.widget.Toast.makeText(this,"File save failed",android.widget.Toast.LENGTH_LONG).show());}
+                    try(InputStream in=new FileInputStream(chunks);OutputStream out=getContentResolver().openOutputStream(target,"wt")){
+                        byte[] buffer=new byte[65536];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                    }catch(Exception ex){runOnUiThread(()->android.widget.Toast.makeText(this,"File save failed",android.widget.Toast.LENGTH_LONG).show());}finally{chunks.delete();}
                 }).start();
-            }
+            }else if(chunks!=null)chunks.delete();
             return;
         }
         if(RecoveryFiles.result(this,code,result,data)) return;
@@ -219,6 +224,7 @@ public final class Main extends Activity {
     }
     @Override public void onDestroy(){
         stopCallService();
+        if(exportParts!=null){exportParts.delete();exportParts=null;}
         if(photoChoice!=null){photoChoice.onReceiveValue(null);photoChoice=null;}
         if(pending!=null){pending.deny();pending=null;}
         Engine.post("{\"op\":\"leaveCalls\"}");
@@ -262,20 +268,34 @@ public final class Main extends Activity {
         stopService(new Intent(this,CallService.class));
     }
     private final class Bridge {
-        @JavascriptInterface public boolean savePart(String name,int index,int count,String text){
-            if(!visible||count<1||count>256||index<0||index>=count||text.length()>349528)return false;
+        @JavascriptInterface public synchronized void cancelPart(String id){
+            if(!pickingFile && exportParts!=null && id.equals(exportId)){
+                exportParts.delete(); exportParts=null;
+            }
+        }
+        @JavascriptInterface public synchronized boolean savePart(String name,int index,int count,String text,String id){
+            if(!visible||pickingFile||count<1||count>8192||index<0||index>=count||text.length()>349528)return false;
             try{
-                if(index==0)exportParts=new byte[count][];
-                byte[][] parts=exportParts;
-                if(parts==null||parts.length!=count||index>0&&parts[index-1]==null)return false;
-                parts[index]=android.util.Base64.decode(text,android.util.Base64.DEFAULT);
-                if(index==count-1)runOnUiThread(()->{
-                    try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name.replaceAll("[^a-zA-Z0-9 ._-]","_")),82);}
-                    catch(ActivityNotFoundException e){exportParts=null;}
-                });
+                if(index==0){
+                    if(exportParts!=null)return false;
+                    exportParts=File.createTempFile("gnode-transfer-",".part",getCacheDir());
+                    exportId=id;nextPart=0;
+                }
+                if(exportParts==null||!id.equals(exportId)||nextPart!=index)return false;
+                try(FileOutputStream out=new FileOutputStream(exportParts,true)){
+                    out.write(android.util.Base64.decode(text,android.util.Base64.DEFAULT));
+                }
+                nextPart++;
+                if(nextPart==count){
+                    pickingFile=true;
+                    runOnUiThread(()->{
+                        try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name.replaceAll("[^a-zA-Z0-9 ._-]","_")),82);}
+                        catch(ActivityNotFoundException e){pickingFile=false;cancelPart(id);}
+                    });
+                }
                 return true;
-            }catch(Exception e){exportParts=null;return false;}
+            }catch(Exception e){cancelPart(id);return false;}
         }
         @JavascriptInterface public void openImage(String url){
             if(url!=null && url.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/[a-f0-9]{48}\\.(gif|webp|png|jpeg)"))

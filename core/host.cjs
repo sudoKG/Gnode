@@ -992,10 +992,24 @@ class Host {
     if (op === 'voice') {
       community.requireRules(m, u, r.room)
       if (r.room) {
-        check(
-          ![...this.clients].some((c) => c !== s && c.user === u && c.voice),
-          'Leave the call on your other device first',
+        const other = [...this.clients].find(
+          (c) => c !== s && c.user === u && c.voice,
         )
+        if (other) {
+          check(
+            r.takeover === true && other.voice === r.room && !s.voice,
+            'Leave the call on your other device first',
+          )
+          check(
+            !this.delegated &&
+              s.device &&
+              other.device &&
+              other.device !== s.device &&
+              (!m.locks?.[u] ||
+                [s.device, other.device].every((k) => m.locks[u].includes(k))),
+            'Move calls between two linked native devices on the primary host',
+          )
+        }
         check(
           permission(m, u, 'voice') && !(member.until > Date.now()),
           'Voice access denied',
@@ -1006,14 +1020,29 @@ class Host {
             m.channels.some((x) => x.id === r.room && x.type === 'voice'),
         )
         check(
-          [...this.clients].filter((c) => c !== s && c.voice === r.room)
-            .length <
+          [...this.clients].filter(
+            (c) => c !== s && c !== other && c.voice === r.room,
+          ).length <
             Math.min(
               m.sharing?.mesh || m.mesh ? 16 : 8,
               m.channels.find((x) => x.id === r.room)?.limit || 8,
             ),
           'Call is full',
         )
+        if (other) {
+          other.voice = null
+          for (const peer of this.clients)
+            if (
+              peer === other ||
+              (peer.voice === r.room && this.allowed(peer.user, r.room))
+            ) {
+              try {
+                this.send(peer, { voiceSwitch: { user: u, room: r.room } })
+              } catch {
+                peer.destroy()
+              }
+            }
+        }
       }
       s.voice = r.room || null
       this.broadcast()

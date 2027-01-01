@@ -223,6 +223,27 @@ function connect(n) {
           internet: prefs.mode === 'standard' && (n.internet ?? prefs.internet),
         },
   )
+  c.workspace = {
+    clients,
+    hosts,
+    prefs: () => prefs,
+    join(route) {
+      if (
+        clients.get(key) !== c ||
+        quitting ||
+        prefs.mode !== 'standard' ||
+        prefs.internet === false ||
+        networks.length >= 32 ||
+        networks.some((n) => n.route.key === route.key)
+      )
+        return
+      const n = { route, internet: true }
+      networks.push(n)
+      connect(n)
+      save()
+      update()
+    },
+  }
   c.friends = friends
   clients.set(key, c)
   directory.attach(c, clients)
@@ -256,7 +277,7 @@ function watch(c) {
     version++
     update()
   })
-  for (const type of ['signal', 'typing', 'warning', 'activity'])
+  for (const type of ['signal', 'voiceSwitch', 'typing', 'warning', 'activity'])
     c.on(type, (data) => emit(type, { key, data }))
   c.on('message', (m) => {
     if (m.author === c.me || prefs.blocked?.includes(m.author)) return
@@ -375,6 +396,7 @@ function addCommunity() {
   return n
 }
 function removeMembership(key, c) {
+  require('../core/workspace-sync.cjs').left(c)
   friends?.leaving(c)
   db.del(c.pool.mesh.slot)
   db.del(c.pool.mesh.pendingSlot)
@@ -730,6 +752,7 @@ async function command(_event, op, a = {}) {
         n = { route }
         networks.push(n)
       }
+      db.del('declined:' + route.key)
       n.internet = route.publicDht && allow
       connect(n)
       save()
@@ -913,6 +936,44 @@ async function command(_event, op, a = {}) {
       }
     }
     case 'request': {
+      if (a.op === 'transferPart' && a.args?.action === 'saveDownload') {
+        const parts = require('../core/parts.cjs'),
+          r = a.args
+        check(parts.valid({ ...r, id: r.key }))
+        const slot = parts.checkpoint(c, r)
+        const dest = await dialog.showSaveDialog(win, {
+          title: 'Save attachment',
+          defaultPath:
+            r.name.replace(/[^\w .()-]/g, '_').replace(/^\.+/, '') ||
+            'download',
+        })
+        if (dest.canceled) return false
+        const temp =
+          dest.filePath + '.' + require('node:crypto').randomUUID() + '.part'
+        const hash = require('node:crypto').createHash('sha256')
+        const out = await fs.promises.open(temp, 'wx', 0o600)
+        try {
+          try {
+            for (let i = 0; i < r.count; i++) {
+              check(clients.get(c.key) === c, 'Account changed')
+              const block = Buffer.from(
+                c.db.event(slot, r.key + '.' + i).content,
+                'base64',
+              )
+              hash.update(block)
+              await out.writeFile(block)
+            }
+            check(hash.digest('hex') === r.hash, 'File verification failed')
+          } finally {
+            await out.close()
+          }
+          await fs.promises.rename(temp, dest.filePath)
+          return true
+        } catch (e) {
+          await fs.promises.unlink(temp).catch(() => {})
+          throw e
+        }
+      }
       if (a.op === 'voice' && a.args?.room) {
         check(
           prefs.mode !== 'tor' &&

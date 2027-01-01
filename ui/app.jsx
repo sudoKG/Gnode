@@ -206,9 +206,15 @@ function App() {
     (s?.groupInvites?.length || 0) + Number(!!s?.friendCode?.request)
   const requests = m?.social?.filter((x) => x.to === me && !x.accepted).length
   const memberMenu = useMemberMenu(net?.key + '|' + me + '|' + active)
+  const canMoveCall = (id) =>
+    !window.gnode.web &&
+    !call &&
+    !m?.standby &&
+    !m?.independent &&
+    m?.members?.[me]?.voice === id
   const startCall = (room, approvedPeer) => {
     if (call) throw Error('Disconnect from your current call first.')
-    C({ room, key: net.key, approvedPeer })
+    C({ room, key: net.key, approvedPeer, takeover: canMoveCall(room) })
   }
   view.current = { key: net?.key, room: active }
   useEffect(() => {
@@ -601,7 +607,12 @@ function App() {
                                     })}
                                   >
                                     <IconC />
-                                    <span>{c.name}</span>
+                                    <span>
+                                      {canMoveCall(c.id)
+                                        ? 'Move call here · '
+                                        : ''}
+                                      {c.name}
+                                    </span>
                                     {count(c.id) && <b>{count(c.id)}</b>}
                                   </button>
                                   {staff && (
@@ -829,7 +840,11 @@ function App() {
                         onClick={safe(() => startCall(active))}
                       >
                         <Phone size={16} />
-                        {dm ? 'Start or join call' : 'Join voice'}
+                        {canMoveCall(active)
+                          ? 'Move call here'
+                          : dm
+                            ? 'Start or join call'
+                            : 'Join voice'}
                       </button>
                     )}
                   <Chat

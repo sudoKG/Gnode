@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-Setup-0.4.34.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-Android-0.4.34.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-0.4.34-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-desktop-0.4.34-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.34](https://github.com/sudoKG/Gnode/releases/tag/v0.4.34) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-Setup-0.4.35.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-Android-0.4.35.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-0.4.35-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-desktop-0.4.35-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.35](https://github.com/sudoKG/Gnode/releases/tag/v0.4.35) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.34 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.35 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -26,7 +26,15 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-## New in 0.4.34
+## New in 0.4.35
+
+**Mesh 3.0** selects volunteer routes based on available resources. Desktop and Android members can resume encrypted downloads up to 2 GiB and get chunks from two eligible volunteer caches.
+
+**Linked devices** can sync Internet Network memberships, friend and group links, selected preferences and drafts. Move a call to another device in the same room. Android can slow idle background work to conserve battery. [Setup and limits](docs/mesh-and-devices.md)
+
+**Network folders** have color presets, search and a clearer Network selection list. [Browse public Networks](https://gnode.chat/servers/) or [host an independent directory](https://github.com/sudoKG/gnodeSite/tree/main/servers).
+
+## Mesh 2.0
 
 **Gnode Mesh 2.0 Stages 2 and 3.** Devices can agree on message order after a split. Owners can delegate a one-time grant extension and short timeouts to existing admins. Standalone web members can opt into encrypted channel delivery through a volunteer for the current session.
 
@@ -219,12 +227,12 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.34 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.35 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
 
-Allow Internet discovery for Internet-enabled Networks when prompted. A LAN-only Network stays local. Link again to copy newly joined Networks. Pending messages and blocked lists stay local. To sync supported appearance and sound preferences and text channel drafts between desktop and Android, go to **Network settings → Safety & access → Devices & encrypted sync**. Approve both devices and enable automatic sharing on each. **Sync now** requests an immediate exchange. Offline edits wait for the primary host. Pending local edits take priority when both devices edit the same field. DM drafts and connection credentials are excluded. Read positions sync when the relevant host or linked device is reachable. Updated primary hosts allow one active call per account per Network.
+Allow Internet discovery for Internet-enabled Networks when prompted. A LAN-only Network stays local. Enable account sync or link again to copy newly joined Internet Networks. Pending messages and blocked lists stay local. To sync supported appearance and sound preferences and text channel drafts between desktop and Android, go to **Network settings → Safety & access → Devices & encrypted sync**. Approve both devices and enable automatic sharing on each. **Sync now** requests an immediate exchange. Offline edits wait for the primary host. Pending local edits take priority when both devices edit the same field. The separate account sync switch also shares DM drafts and friend connection details with the approved devices. Direct access still needs local approval. Read positions sync when the relevant host or linked device is reachable. Updated primary hosts allow one active call per account per Network.
 
 Pairing leaves hosting keys on the original device. Switching accounts under **Linked devices** pauses hosting for the previous account on that device. To test a hosting handoff, use a separate member identity.
 

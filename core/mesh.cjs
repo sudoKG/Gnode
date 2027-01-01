@@ -5,17 +5,7 @@ const copies = require('./mesh-copies.cjs')
 const gateway = require('./mesh-gateway.cjs')
 const Delivery = require('./mesh-delivery.cjs')
 
-// Weigh actual utilization and a stable per-member tie break. Avoid a
-// reconnect stampede onto the first member of a newly published roster.
-function score(row, me, latency = 0) {
-  let n = 2166136261
-  for (const ch of me + row.key) n = Math.imul(n ^ ch.charCodeAt(0), 16777619)
-  return (
-    row.load / row.slots +
-    ((n >>> 0) / 4294967296) * 0.18 +
-    Math.min(latency, 1500) / 5000
-  )
-}
+const { score, pressure, cost, available } = require('./balance.cjs')
 class Mesh {
   constructor(pool) {
     this.pool = pool
@@ -162,7 +152,7 @@ class Mesh {
         h.mesh === 1 &&
         h.gateway === 1 &&
         h.user !== this.c.me &&
-        !this.health?.rows.some((x) => x.key === h.key && x.slots <= x.load) &&
+        !this.health?.rows.some((x) => x.key === h.key && !available(x)) &&
         targets.some((x) => x.host?.key === h.key) &&
         !(this.failures.get(h.key) > Date.now()),
     )
@@ -334,6 +324,13 @@ class Mesh {
   tick() {
     if (!this.enabled) return this.refresh()
     this.calls.tick()
+    if (
+      this.extra &&
+      !this.pool.proof.data.hosts.some(
+        (h) => h.mesh === 1 && h.key === this.extra.key,
+      )
+    )
+      this.closeExtra()
     if (this.serving) this.links.tick()
     if (this.route?.ready && Date.now() - this.route.last > 13500)
       this.dropRoute(true)
@@ -343,7 +340,26 @@ class Mesh {
       this.route.beat = Date.now()
       send(this.route.s, { beat: 1 })
     }
-    if (this.online && !this.polling) this.poll()
+    const idle =
+      !this.serving &&
+      !this.route &&
+      !this.waiting.length &&
+      !this.c.activeVoice &&
+      !this.c.migrating
+    const pause =
+      this.c.powerMode === 'save'
+        ? 32000
+        : this.c.powerMode === 'idle'
+          ? 12000
+          : 0
+    if (
+      this.online &&
+      !this.polling &&
+      !(idle && pause && this.lastPoll > Date.now() - pause)
+    ) {
+      this.lastPoll = Date.now()
+      this.poll()
+    }
   }
   async poll() {
     const p = this.pool,
@@ -363,6 +379,8 @@ class Mesh {
           ? {
               load: this.feeds.size,
               slots: this.config.slots,
+              pressure: pressure(p, this.feeds),
+              files: !!p.options.cacheFiles,
               links: [...this.links.peers.keys()],
               copies: copies.report(this, grant),
               ack: p.options.cursors[c.key] || 0,
@@ -422,7 +440,7 @@ class Mesh {
           !p.next &&
           !c.s.destroying &&
           !c.s.destroyed &&
-          rows.some((row) => row.load < row.slots)
+          rows.some(available)
         ) {
           const choice = this.preferred(p.candidates())
           if (
@@ -437,7 +455,7 @@ class Mesh {
         const best = rows
           .filter(
             (x) =>
-              x.slots > x.load &&
+              available(x) &&
               x.user !== c.me &&
               !(this.failures.get(x.key) > Date.now()),
           )
@@ -451,8 +469,12 @@ class Mesh {
           best &&
           current.key !== best.key &&
           Date.now() - this.route.started > 30000 &&
-          current.load / current.slots >= 0.85 &&
-          (best.load + 1) / best.slots + 0.35 < current.load / current.slots
+          !c.activeVoice &&
+          !c.migrating &&
+          !c.sending &&
+          !this.fileJobs?.size &&
+          cost(current) >= 0.85 &&
+          cost(best, 1) + 0.35 < cost(current)
         )
           this.dropRoute()
         if (best && !this.route)
@@ -468,28 +490,79 @@ class Mesh {
       if (this.polling === stream) this.polling = null
     }
   }
-  connect(host, inner) {
+  fileSource() {
+    if (
+      !this.canUse ||
+      !this.route?.ready ||
+      this.fileRetry > Date.now() ||
+      this.c.powerMode === 'save'
+    )
+      return
+    const rows = this.health?.rows || []
+    if (this.extra && !rows.some((x) => x.key === this.extra.key && x.files))
+      this.closeExtra()
+    if (!this.extra) {
+      const candidates = rows.filter(
+        (x) =>
+          x.key !== this.route.key &&
+          x.files &&
+          available(x) &&
+          x.user !== this.c.me &&
+          !(this.failures.get(x.key) > Date.now()),
+      )
+      const best = candidates.sort(
+        (a, b) =>
+          score(a, this.c.me, this.latency.get(a.key)) -
+          score(b, this.c.me, this.latency.get(b.key)),
+      )[0]
+      const host =
+        best &&
+        this.pool.proof.data.hosts.find(
+          (h) => h.key === best.key && h.mesh === 1,
+        )
+      if (!host) return
+      this.connect(host, null, true)
+    }
+    clearTimeout(this.fileIdle)
+    this.fileIdle = setTimeout(() => this.closeExtra(), 12000)
+    this.fileIdle.unref?.()
+    return this.extra
+  }
+  closeExtra() {
+    clearTimeout(this.fileIdle)
+    const old = this.extra
+    this.extra = null
+    old?.s?.destroy()
+  }
+  connect(host, inner, extra = false) {
+    const field = extra ? 'extra' : 'route'
     const c = this.c,
-      r = (this.route = { key: host.key, user: host.user, inner })
+      r = (this[field] = { key: host.key, user: host.user, inner })
     const start = Date.now()
     const failed = () => {
-      if (this.route === r) this.dropRoute(true)
+      if (this[field] === r) {
+        if (extra) {
+          this.extra = null
+          this.fileRetry = Date.now() + 15000
+        } else this.dropRoute(true)
+      }
     }
     inner?.once('close', failed)
     open(this, host, false, (s, ready) => {
-      check(this.route === r && this.canUse)
+      check(this[field] === r && this.canUse)
       send(s, {
         op: 'hello',
         rid: token(),
         network: c.key,
         meshFeed: 1,
-        callRoute: 1,
+        callRoute: extra ? 0 : 1,
+        fileOnly: extra ? 1 : undefined,
         gateway: inner ? 1 : undefined,
         device: c.deviceSeed ? id(c.deviceSeed) : undefined,
       })
       let challenged = false
       s.meshChannel = (packet, size) => {
-        check(this.route === r && this.canUse)
+        check(this[field] === r && this.canUse)
         const q = packet.deviceChallenge
         if (q && c.deviceSeed && !challenged && !r.ready) {
           check(
@@ -525,6 +598,7 @@ class Mesh {
         }
         if (packet.fileResult)
           return require('./mesh-files.cjs').result(this, s, packet)
+        if (extra) return
         if (packet.beat === 1) {
           if (
             Array.isArray(packet.mediaPeers) &&
@@ -547,13 +621,14 @@ class Mesh {
     })
       .then((s) => {
         if (!s || s.destroyed) return failed()
-        if (this.route !== r) return s.destroy()
+        if (this[field] !== r) return s.destroy()
         r.s = s
         s.once('close', failed)
       })
       .catch(failed)
   }
   dropRoute(failure = false) {
+    this.closeExtra()
     const r = this.route
     if (!r) return
     this.route = null
@@ -571,9 +646,11 @@ class Mesh {
         hello.meshFeed === 1 &&
         hello.network === this.c.key &&
         this.pool.proof.data.members[user] &&
-        this.feeds.size < this.config.slots,
+        this.feeds.size < this.config.slots &&
+        pressure(this.pool, this.feeds) < 4,
       'Mesh host unavailable',
     )
+    s.fileOnly = hello.fileOnly === 1
     s.feed = user
     s.callRoute = hello.callRoute === 1 && !s.webMember
     this.feeds.add(s)
@@ -618,6 +695,7 @@ class Mesh {
     if (d.room.startsWith('dm:')) return
     for (const s of this.feeds)
       if (
+        !s.fileOnly &&
         !s.destroyed &&
         d.boxes[s.feed] &&
         this.pool.listener.allowed(s.feed, d.room)

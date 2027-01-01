@@ -1060,6 +1060,58 @@ test('Mesh 3 encrypted file copies refill a later volunteer and serve a live rec
   assert(!c.db.get('volunteerFiles:' + c.key))
 })
 
+test('Mesh reads distinct chunks from two consented file caches', async (t) => {
+  const { a, b, c, d, room } = await setup(t)
+  await a.request('hosting', {
+    mode: 'trusted',
+    allowed: [b.me, c.me],
+    mesh: 2,
+  })
+  await wait(() => b.meta.sharing.mesh)
+  for (const v of [b, c]) {
+    v.pool.mesh.configure({ use: false, slots: 5 })
+    await v.pool.volunteer(true)
+    await v.request('transferPart', { action: 'cache', enable: true })
+  }
+  const m = d.pool.mesh
+  m.configure({ use: true, slots: 0 })
+  await wait(
+    () => m.report().via && m.health?.rows.filter((x) => x.files).length === 2,
+  )
+  const { key } = await a.request('transferPart', {
+    action: 'progress',
+    room,
+    count: 2,
+    hash: 'a'.repeat(64),
+  })
+  for (let index = 0; index < 2; index++)
+    await a.request('transferPart', {
+      action: 'put',
+      room,
+      key,
+      count: 2,
+      index,
+      content: index ? 'ZGVm' : 'YWJj',
+    })
+  await wait(() =>
+    [b, c].every((p) => p.db.get('volunteerFiles:' + p.key)?.[key]?.next === 2),
+  )
+  const req = { action: 'get', room, key, count: 2, author: a.me }
+  assert.equal(
+    (await d.request('transferPart', { ...req, index: 0 })).content,
+    'YWJj',
+  )
+  await wait(() => m.extra?.ready)
+  assert.notEqual(m.route.key, m.extra.key)
+  assert.equal(
+    (await d.request('transferPart', { ...req, index: 1 })).content,
+    'ZGVm',
+  )
+  assert.equal(m.fileReads, 2)
+  assert([b, c].every((p) => [...p.pool.mesh.feeds].some((s) => s.nextFile)))
+  m.configure({ use: false, slots: 0 })
+  assert(!m.extra)
+})
 test('Mesh 2 browser delivery uses an approved feed only after consent', async (t) => {
   const { a, b, d, room } = await setup(t)
   await a.request('hosting', { mode: 'trusted', allowed: [b.me], mesh: 2 })

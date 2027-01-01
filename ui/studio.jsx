@@ -172,6 +172,30 @@ function DevicePanel({ request, prefs, savePrefs, run }) {
                 primary host. Pending local edits take priority in the same
                 field.
               </p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!sync.workspace}
+                  onChange={(e) => {
+                    const enable = e.target.checked
+                    run(async () => {
+                      await request('syncDevice', {
+                        action: 'workspace',
+                        enable,
+                      })
+                      await refresh()
+                    })
+                  }}
+                />{' '}
+                Sync my account across these approved devices
+              </label>
+              <p>
+                Enable here on both devices. Shares Internet Network
+                memberships, friend and group links, appearance, and text drafts
+                including DMs. Histories load from available hosts or trusted
+                friends. Hosting keys and direct connection permissions stay on
+                this device. Re-enable to add newly approved devices.
+              </p>
               {auto && (
                 <div className="nsStack">
                   <small role="status">

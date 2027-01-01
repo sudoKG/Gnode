@@ -36,6 +36,8 @@ async function run(c, r) {
     'Use a desktop or Android primary connection',
   )
   const { allowed, current } = await c.request('devices', { action: 'list' })
+  if (r.action === 'workspace')
+    return require('./workspace-sync.cjs').configure(c, r.enable)
   if (r.action === 'status') return !!c.db.get('autoSync:' + c.key)
   if (r.action === 'details') return details(c)
   if (r.action === 'now') {
@@ -89,6 +91,7 @@ async function run(c, r) {
 }
 function details(c) {
   return {
+    workspace: require('./workspace-sync.cjs').enabled(c),
     pending: !!c.db.get('pendingSync:' + c.key),
     sent: c.db.get('sentSync:' + c.key),
     received: c.db.get('lastSync:' + c.key),

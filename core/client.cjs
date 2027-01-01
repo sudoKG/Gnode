@@ -401,6 +401,8 @@ class Client extends EventEmitter {
         else if (r.activity && !host) this.emit('activity', r.activity)
         else if (r.browse) this.emit('browse', r.browse)
         else if (r.media) this.media.receive(r)
+        else if (!host && r.workspaceAvailable)
+          require('./workspace-sync.cjs').notify(this)
         else if (!host && r.syncAvailable) require('./sync.cjs').receive(this)
         else if (!host && r.partMirror)
           require('./parts.cjs').receive(this, r.partMirror)
@@ -455,7 +457,11 @@ class Client extends EventEmitter {
           }
           this.reads.connected(host ? undefined : r.reads)
           this.pool.connected(host, target)
-          if (!host) require('./sync.cjs').receive(this)
+          if (!host) {
+            require('./sync.cjs').receive(this)
+            this.lastWorkspace = null
+            require('./workspace-sync.cjs').notify(this)
+          }
           this.flush()
         } else if (!host && r.unfriend) {
           this.friends?.revokeTag(r.unfriend, this.key)
@@ -469,6 +475,16 @@ class Client extends EventEmitter {
           this.pool.mesh.delivery.enqueue(r, s)
         } else if (r.item) {
           this.receiveItem(r.item, host, key)
+        } else if (r.voiceSwitch) {
+          const { user, room } = r.voiceSwitch
+          if (this.activeVoice === room) {
+            if (user === this.me) {
+              this.activeVoice = null
+              this.migrating = null
+              this.media.prune(true)
+            }
+            this.emit('voiceSwitch', { room, user })
+          }
         } else if (r.typing) this.emit('typing', r)
         else if (r.signal) {
           const { data } = r.signal
@@ -527,11 +543,7 @@ class Client extends EventEmitter {
         this.timer = null
         this.start()
       },
-      this.pool.next
-        ? 0
-        : this.attempt % n
-          ? 150
-          : Math.min(12000, 700 * 2 ** Math.min(4, this.attempt / n - 1)),
+      this.pool.next ? 0 : require('./mobile-power.cjs').delay(this, n),
     )
   }
   receiveItem(item, host, key) {
@@ -912,6 +924,7 @@ class Client extends EventEmitter {
     this.closed = true
     clearTimeout(this.expiryTimer)
     clearTimeout(this.waking)
+    clearTimeout(this.workspaceTimer)
     clearTimeout(this.syncTimer)
     clearTimeout(this.reads.timer)
     clearTimeout(this.timer)

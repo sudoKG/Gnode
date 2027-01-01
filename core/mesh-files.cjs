@@ -54,7 +54,12 @@ function pull(m, s) {
     return
   const all = files().prune(m.c)
   for (const { key, next } of s.catalog || []) {
-    if (!valid(key) || !Number.isInteger(next) || next < 1 || next > 256)
+    if (
+      !valid(key) ||
+      !Number.isInteger(next) ||
+      next < 1 ||
+      next > files().MAX
+    )
       continue
     const index = all[key]?.next || 0
     if (index >= next) continue
@@ -72,7 +77,12 @@ function peer(m, s, other, msg) {
   }
   if (msg.fileWant) {
     const { key, index } = msg.fileWant
-    check(valid(key) && Number.isInteger(index) && index >= 0 && index < 256)
+    check(
+      valid(key) &&
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index < files().MAX,
+    )
     const fileCopy = read(m, key, index, other)
     if (fileCopy) send(s, { fileCopy })
     return
@@ -111,8 +121,26 @@ function result(m, s, frame) {
   if (job?.s === s) job.done(frame.packet)
 }
 async function download(c, { room, key, count, index, author }) {
-  const m = c.pool.mesh,
-    r = m?.route
+  const m = c.pool.mesh
+  if (!m?.route?.ready || room.startsWith('dm:')) return
+  const extra = count > 1 && m.fileSource?.()
+  const routes = [m.route, extra].filter(
+    (x) => x?.ready && x.files && x.s && !x.s.destroyed,
+  )
+  if (index % 2) routes.reverse()
+  for (const route of routes) {
+    const value = await get(c, route, {
+      room,
+      key,
+      count,
+      index,
+      author,
+    }).catch(() => null)
+    if (value) return value
+  }
+}
+async function get(c, r, { room, key, count, index, author }) {
+  const m = c.pool.mesh
   if (
     !r?.ready ||
     !r.files ||
@@ -137,7 +165,7 @@ async function download(c, { room, key, count, index, author }) {
   })
   if (
     !packet ||
-    m.route !== r ||
+    (m.route !== r && m.extra !== r) ||
     packet.data?.author !== author ||
     packet.data.kind !== 'part' ||
     packet.data.room !== room ||

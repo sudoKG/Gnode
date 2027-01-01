@@ -174,7 +174,11 @@ const mobile = {
     if (op === 'request' && ['watch', 'studio'].includes(data.op))
       return ask(data.op, { key: data.key, args: data.args })
     if (op === 'request' && data.op === 'voice')
-      return ask('voice', { key: data.key, room: data.args.room })
+      return ask('voice', {
+        key: data.key,
+        room: data.args.room,
+        takeover: data.args.takeover,
+      })
     if (op === 'signal' || op === 'media') return ask(op, data)
     return Promise.reject(Error('Unsupported call operation'))
   },
@@ -303,6 +307,10 @@ function App() {
       if (d.activity)
         window.dispatchEvent(
           new CustomEvent('activity', { detail: d.activity }),
+        )
+      if (d.voiceSwitch)
+        window.dispatchEvent(
+          new CustomEvent('voiceSwitch', { detail: d.voiceSwitch }),
         )
       if (d.signal)
         window.dispatchEvent(new CustomEvent('signal', { detail: d.signal }))
@@ -459,7 +467,7 @@ function App() {
     }
   }, [me])
   useEffect(() => {
-    if (!room || dm || !me || !drafts[current]) return
+    if (!room || !me || !drafts[current]) return
     const handle = setTimeout(
       () => ask('mobileDraft', { key, room, text: draft.text }).catch(() => {}),
       600,
@@ -532,8 +540,13 @@ function App() {
     setTarget(id)
     P('calls')
   }
-  function begin(video) {
-    if (!connected || !callName(target)) return
+  const canMoveCall = (id) =>
+    !call &&
+    !s.independent &&
+    !s.standby &&
+    people.some((p) => p.id === me && p.voice === id)
+  function begin(video, destination = target) {
+    if (!connected || !callName(destination)) return
     if (media.ice && !/^(stun|turn|turns):[^\s/]+$/.test(media.ice))
       return notify(
         'Enter a STUN or TURN URL, or leave it empty to use the default route.',
@@ -553,7 +566,13 @@ function App() {
       return notify('Check the media server URL and credentials.')
     }
     close()
-    setCall({ key, room: target, name: callName(target), video })
+    setCall({
+      key,
+      room: destination,
+      name: callName(destination),
+      video,
+      takeover: canMoveCall(destination),
+    })
   }
   const voiceRow = (id) => {
     const members = people.filter((p) => connected && p.voice === id)
@@ -561,11 +580,19 @@ function App() {
       <div key={id} className="voiceGroup">
         <button
           className={'row ' + (call?.room === id ? 'chosen' : '')}
-          onClick={() => chooseCall(id)}
+          onClick={() => {
+            if (canMoveCall(id)) {
+              Phone.notifications()
+              begin(false, id)
+            } else chooseCall(id)
+          }}
           disabled={!connected || !!call}
         >
           {id.startsWith('dm:') ? <PhoneIcon /> : <Volume2 />}
-          <span className="grow">{callName(id)}</span>
+          <span className="grow">
+            {canMoveCall(id) ? 'Move call here · ' : ''}
+            {callName(id)}
+          </span>
           {!!members.length && <small>{members.length}</small>}
           <ChevronRight />
         </button>
@@ -1512,7 +1539,7 @@ function App() {
             onClick={() => begin(false)}
           >
             <Mic />
-            Join voice
+            {canMoveCall(target) ? 'Move call here' : 'Join voice'}
           </button>
           <button
             className="secondary"

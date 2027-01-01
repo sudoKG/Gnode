@@ -10,7 +10,7 @@ const {
   isKey,
 } = require('./crypto.cjs')
 const { audience, permission, admin } = require('./rules.cjs')
-const MAX = 256,
+const MAX = 8192,
   DAY = 86400000
 function valid(f) {
   return (
@@ -23,7 +23,7 @@ function valid(f) {
     f.name.length <= 160 &&
     Number.isInteger(f.size) &&
     f.size > 0 &&
-    f.size <= 64 * 1048576 &&
+    f.size <= MAX * 262144 &&
     f.count === Math.ceil(f.size / 262144) &&
     /^[a-f0-9]{64}$/.test(f.hash)
   )
@@ -75,7 +75,8 @@ function receive(c, r) {
     index !== (item?.next || 0) ||
     (!item &&
       (Object.keys(all).length >= 30 ||
-        Object.values(all).reduce((n, x) => n + x.count, 0) + count > 512))
+        Object.values(all).reduce((n, x) => n + x.count, 0) + count >
+          MAX + 512))
   )
     return
   if (!pool.budget.allow(length, length)) return
@@ -174,10 +175,10 @@ function host(h, s, r) {
     const files = Object.values(all)
     check(
       files.length < 150 &&
-        files.reduce((n, x) => n + x.count, 0) + count <= 2048 &&
+        files.reduce((n, x) => n + x.count, 0) + count <= 2 * MAX + 2048 &&
         files.filter((x) => x.user === u).reduce((n, x) => n + x.count, 0) +
           count <=
-          512,
+          MAX + 512,
       'Seven-day file quota reached',
     )
     all[key] = {
@@ -221,7 +222,50 @@ function host(h, s, r) {
     }
   return { next: index + 1, until: all[key].until }
 }
+function checkpoint(c, r) {
+  check(
+    isKey(r.author) &&
+      /^[\w-]{24}$/.test(r.key) &&
+      /^[a-f0-9]{64}$/.test(r.hash) &&
+      Number.isInteger(r.count) &&
+      r.count > 0 &&
+      r.count <= MAX,
+  )
+  const slot = 'receiving:' + c.key
+  const all = c.db.get(slot) || {}
+  const now = Date.now()
+  for (const [name, until] of Object.entries(all))
+    if (until < now) {
+      c.db.clear(name)
+      delete all[name]
+    }
+  const scope = [slot, r.author, r.key, r.hash, r.count].join(':')
+  if (r.action === 'clearDownload') {
+    c.db.clear(scope)
+    delete all[scope]
+  } else if (!all[scope]) {
+    check(
+      Object.keys(all).length < 20,
+      'Too many partial downloads. Finish a transfer first.',
+    )
+    all[scope] = now + 7 * DAY
+  } else return scope
+  c.db.set(slot, all)
+  return scope
+}
+async function pace(c, count) {
+  if (count <= 128) return
+  // Allow headroom for chat and signaling on a busy connection.
+  const at = Math.max(c.nextTransfer || 0, Date.now())
+  c.nextTransfer = at + 35
+  if (at > Date.now())
+    await new Promise((resolve) => setTimeout(resolve, at - Date.now()))
+}
 async function client(c, r) {
+  if (r.action === 'clearDownload') {
+    checkpoint(c, r)
+    return true
+  }
   const { room, action, index, author } = r
   if (action === 'cache') {
     const options = c.pool.options
@@ -267,6 +311,7 @@ async function client(c, r) {
     'Invalid part',
   )
   if (action === 'put') {
+    await pace(c, count)
     check(
       typeof r.content === 'string' && r.content.length <= 349528,
       'Invalid data',
@@ -283,8 +328,20 @@ async function client(c, r) {
     return c.request('parts', { room, action, key, index, count, packet })
   }
   check(action === 'get' && isKey(author), 'Invalid sender')
+  const scope = r.resume ? checkpoint(c, r) : null
+  const saved = scope && c.db.event(scope, ref)
+  if (saved) return { content: saved.content }
+  const remember = (value) => {
+    check(
+      typeof value.content === 'string' && value.content.length <= 349528,
+      'Invalid part',
+    )
+    if (scope) c.db.append(scope, ref, { content: value.content })
+    return value
+  }
   const cached = await require('./mesh-files.cjs').download(c, r)
-  if (cached) return cached
+  if (cached) return remember(cached)
+  await pace(c, count)
   const packet = await c.request('parts', { room, action, key, index, count })
   const d = packet.data
   check(
@@ -294,6 +351,6 @@ async function client(c, r) {
       d.ref === ref,
     'File does not match message',
   )
-  return open(c.seed, c.key, packet)
+  return remember(open(c.seed, c.key, packet))
 }
-module.exports = { valid, host, client, prune, drop, receive }
+module.exports = { MAX, checkpoint, valid, host, client, prune, drop, receive }

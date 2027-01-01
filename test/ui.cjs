@@ -326,11 +326,22 @@ async function test() {
   await click(a, 'Manage Network folders')
   const folderPanel = a.getByRole('dialog', { name: 'Network folders' })
   await folderPanel.getByLabel('Folder name').fill('Favorites lab')
+  await click(folderPanel, 'Mint')
   await folderPanel.getByRole('checkbox').first().check()
   await click(folderPanel, 'Save folder')
   await click(a, 'Favorites lab')
   await a.locator('.ctFolder[aria-expanded=false]').waitFor()
   await a.locator('.ctFolder').click({ button: 'right' })
+  assert.equal(
+    await folderPanel
+      .getByRole('button', { name: 'Mint' })
+      .getAttribute('aria-pressed'),
+    'true',
+  )
+  assert.equal(
+    await folderPanel.getByLabel('Folder name').inputValue(),
+    'Favorites lab',
+  )
   await click(folderPanel, 'Remove folder and keep Networks')
   await a.locator('.ctFolder').waitFor({ state: 'detached' })
   await a.locator('.center header .ctPrivacy').click()
