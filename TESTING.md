@@ -2,6 +2,14 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.34 | Gnode Mesh 2.0 Stages 2 and 3
+
+The isolated Windows VM upgraded 0.4.33 through Update now and verified the publisher signature, installed payload and restart. The packaged release passed the web, desktop, Android UI and hosting suites and all 124 automated tests. The standalone web test used the preview code with a local signaling fixture and verified WebRTC delivery through a volunteer, opt-out, primary loss and return, and deduplication.
+
+The loopback room test admitted 16 accounts and refused a seventeenth. Fourteen accounts on one volunteer exchanged 182 encrypted test packets. This checks routing and capacity controls. It does not measure live 16-camera performance. The call handoff test verified audio before and after switching hosts. Other tests covered grant renewal, stale timeouts, message order, missing file chunks, tampered expiry metadata and alternate call routes.
+
+The APK signing certificate matched 0.4.33. The Linux x64 AppImage and Debian package contained the same app archive as Windows. Physical Android, a graphical Linux session and real LTE handoffs remain untested.
+
 ## 0.4.33 | Gnode Mesh 2.0 Stage 1
 
 The headless Windows VM upgraded from 0.4.32 with Update now, verified the publisher signature and installed payload, and passed all 116 automated unit and integration tests. Web, Windows, mobile UI and hosting suites passed, including a shared connection and call recovery across primary loss and return.

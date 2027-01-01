@@ -64,6 +64,7 @@ export function member(info, emit) {
         publicDht: true,
         local: false,
         pool: {
+          mesh: c?.pool.mesh.report(),
           webHosts:
             r.webHosts?.expires > Date.now() ? r.webHosts.hosts.length : 0,
         },
@@ -153,6 +154,8 @@ export function member(info, emit) {
   return async (op, a = {}) => {
     const c = clients.get(a.key)
     switch (op) {
+      case 'webMesh':
+        return c.pool.mesh.configure(a.enabled)
       case 'state':
         return state()
       case 'ownMessages': {

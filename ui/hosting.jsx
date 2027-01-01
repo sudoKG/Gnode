@@ -22,6 +22,7 @@ export function Hosting({ net, me, ask, prefs, close }) {
   const [offlineJoins, setOfflineJoins] = useState(p?.offlineJoins !== false)
   const [publicJoins, setPublicJoins] = useState(p?.publicJoins !== false)
   const [inviteJoins, setInviteJoins] = useState(p?.inviteJoins !== false)
+  const [delegation, setDelegation] = useState(!!p?.mesh?.delegation)
   const [mesh, setMesh] = useState(p?.mesh?.copies || false)
   const [confirm, setConfirm] = useState(false)
   const [internet, setInternet] = useState(!!net.publicDht)
@@ -83,7 +84,10 @@ export function Hosting({ net, me, ask, prefs, close }) {
   const save = run(async () => {
     await ask('hosting', {
       offlineJoins,
-      ...(p.meshSupported && { mesh: mode === 'owner' ? false : mesh }),
+      ...(p.meshSupported && {
+        mesh: mode === 'owner' ? false : mesh,
+        delegation,
+      }),
       publicJoins,
       inviteJoins,
       mode,
@@ -95,6 +99,7 @@ export function Hosting({ net, me, ask, prefs, close }) {
     offlineJoins !== (p?.offlineJoins !== false) ||
     publicJoins !== (p?.publicJoins !== false) ||
     inviteJoins !== (p?.inviteJoins !== false) ||
+    (mode !== 'owner' && mesh && delegation !== !!p?.mesh?.delegation) ||
     (mode !== 'owner' && mesh !== (p?.mesh?.copies || false)) ||
     mode !== p?.mode ||
     (mode === 'trusted' &&
@@ -128,6 +133,9 @@ export function Hosting({ net, me, ask, prefs, close }) {
           owner={owner}
           online={primary}
           name={(u) => m.members[u]?.name || 'Member'}
+          administer={(meshAction) =>
+            api('insights', { key: net.key, args: { meshAction } })
+          }
           save={(mesh) => api('insights', { key: net.key, args: { mesh } })}
         />
         {net.local && prefs.mode === 'standard' && (
@@ -251,6 +259,8 @@ export function Hosting({ net, me, ask, prefs, close }) {
                     {p.meshSupported && (
                       <MeshPolicy
                         copies={mesh}
+                        delegation={delegation}
+                        delegate={setDelegation}
                         change={setMesh}
                         disabled={busy}
                       />

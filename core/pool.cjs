@@ -189,6 +189,7 @@ class Pool {
   }
   delegated(host, proof, live, joins) {
     const c = this.c
+    proof = require('./mesh-grants.cjs').merge(this.proof, proof)
     const original = verifyProof(c.key, proof, this.proof?.data.version || 0)
     const d = roster(original, host.key, joins)
     check(
@@ -197,7 +198,12 @@ class Pool {
       ) && d.members[c.me],
       'Unauthorized standby',
     )
-    if (!this.proof || this.proof.sig !== proof.sig) {
+    if (
+      !this.proof ||
+      this.proof.sig !== proof.sig ||
+      this.proof.data.expires < proof.data.expires ||
+      JSON.stringify(this.proof.sanctions) !== JSON.stringify(proof.sanctions)
+    ) {
       this.proof = proof
       this.db.set('proof:' + c.key, proof)
       if (this.listener) {
@@ -207,6 +213,12 @@ class Pool {
     }
     host.user = d.hosts.find((x) => x.key === host.key).user
     this.active = d
+    clearTimeout(this.expire)
+    this.expire = setTimeout(
+      () => c.s?.destroy(),
+      Math.max(1, d.expires - Date.now()),
+    )
+    this.expire.unref?.()
     c.meta = delegateView(d, live, c.home, c.me, host)
     c.meta.provisional = !original.members[c.me]
   }
@@ -228,7 +240,13 @@ class Pool {
         key: h.transport,
         port: h.opts.port,
         publicDht: !!h.opts.internet,
-        ...(this.mesh.config.slots && { mesh: 1, gateway: 1 }),
+        ...(this.mesh.config.slots && {
+          mesh: 1,
+          gateway: 1,
+          reserve: 1,
+          ...(h.opts.internet &&
+            process.platform !== 'android' && { webFeed: 1 }),
+        }),
       }
       let progress = c.delegate
         ? await c.request('mirror', { key: h.transport, after })
@@ -430,10 +448,6 @@ class Pool {
     } else {
       this.probeDelay = 4000
       this.scheduleProbe()
-      this.expire = setTimeout(
-        () => this.c.s?.destroy(),
-        Math.max(1, this.proof.data.expires - Date.now()),
-      )
     }
     if (!host && !this.options && this.db.get(this.revocation))
       this.sendWithdrawal().catch(() => {})

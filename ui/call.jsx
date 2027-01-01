@@ -326,6 +326,12 @@ function ConnectedCall({
   const independent = net?.meta?.independent
   const relay = path === 'turn'
   const tunnel = path === 'host'
+  const [holdUntil, hold] = useState(0)
+  useEffect(() => {
+    if (!holdUntil) return
+    const timer = setTimeout(() => hold(0), Math.max(1, holdUntil - Date.now()))
+    return () => clearTimeout(timer)
+  }, [holdUntil])
   const ask = (op, args) => api('request', { key, op, args })
   const signal = (to, value) =>
     api('signal', {
@@ -679,6 +685,19 @@ function ConnectedCall({
       net.connectedAt &&
       session.connectedAt !== net.connectedAt
     if (connected) session.connectedAt = net.connectedAt
+    if (!connected && net.pool?.mesh?.migrating) return
+    if (
+      switched &&
+      net.meta?.standby &&
+      net.pool?.mesh?.migrations &&
+      people[me]?.voice === room
+    ) {
+      clearTimeout(session.timer)
+      session.needed = false
+      session.joined = true
+      hold(Date.now() + 3000)
+      return
+    }
     if (!connected || switched) {
       if (!session.needed) {
         session.needed = true
@@ -718,10 +737,20 @@ function ConnectedCall({
       exit()
       return
     }
-    for (const u of pcs.keys()) if (!peers.includes(u)) remove(u)
+    for (const u of pcs.keys())
+      if (!peers.includes(u) && (!holdUntil || !people[u] || people[u].voice))
+        remove(u)
     for (const u of peers)
       if (me < u && !pcs.has(u)) offer(u).catch((e) => notice(e.message))
-  }, [peers.join(), people[me]?.voice, net?.status, net?.connectedAt, ready])
+  }, [
+    peers.join(),
+    people[me]?.voice,
+    net?.status,
+    net?.connectedAt,
+    ready,
+    holdUntil,
+    net?.pool?.mesh?.migrating,
+  ])
   useEffect(
     () =>
       on(
@@ -981,7 +1010,15 @@ function ConnectedCall({
         video: {
           deviceId: prefs.camera ? { exact: prefs.camera } : undefined,
           facingMode: mobile ? { ideal: prefs.facing || 'user' } : undefined,
-          width: { ideal: mobile ? Number(prefs.width) || 640 : 1280 },
+          width: {
+            ideal:
+              peers.length >= 8
+                ? 480
+                : mobile
+                  ? Number(prefs.width) || 640
+                  : 1280,
+          },
+          ...(peers.length >= 8 && { frameRate: { ideal: 15, max: 20 } }),
         },
       })
       if (!alive.current || (mobile && document.hidden)) return stop(stream)

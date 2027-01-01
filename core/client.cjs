@@ -197,7 +197,7 @@ class Client extends EventEmitter {
     const targets = this.pool.candidates()
     const entry =
       this.pool.next ||
-      this.pool.mesh?.preferred(targets) ||
+      this.pool.mesh?.preferred?.(targets) ||
       targets[this.attempt % targets.length]
     this.pool.next = null
     const { target, key, host } = entry
@@ -225,7 +225,13 @@ class Client extends EventEmitter {
           })
           .catch(() => {})
       }
-      s = await this.dial(entry)
+      if (entry.reserved?.destroyed || entry.reserved?.destroying) {
+        this.migrating = null
+        this.activeVoice = null
+        this.media.prune(true)
+        return this.retry(targets.length)
+      }
+      s = entry.reserved || (await this.dial(entry))
     } catch {
       if (!this.closed) return this.retry(targets.length)
       return
@@ -256,7 +262,7 @@ class Client extends EventEmitter {
       }, 550)
     s.setKeepAlive(4000)
     s.setTimeout(15000)
-    s.on('connect', () => {
+    const login = () => {
       if (encode(s.remotePublicKey) !== key) return s.destroy()
       clearTimeout(handoff)
       s.gnodeAuthenticated = true
@@ -267,6 +273,7 @@ class Client extends EventEmitter {
         replay: 1,
         device: this.deviceSeed ? id(this.deviceSeed) : undefined,
         history: !host,
+        resumeRoom: entry.reserved ? entry.room : undefined,
         rid: token(),
         ...(host
           ? {
@@ -281,13 +288,22 @@ class Client extends EventEmitter {
         minVersion: this.pool.proof?.data.version || 0,
         after: host ? this.afterByPeer[key] || 0 : this.after,
       })
-    })
+    }
+    if (entry.reserved) queueMicrotask(login)
+    else s.on('connect', login)
     s.on('close', () => {
       clearTimeout(handoff)
       clearTimeout(timer)
       if (this.s !== s) return
-      this.activeVoice = null
-      this.media.prune(true)
+      const backup = !this.pool.next && this.pool.mesh?.calls?.take()
+      if (backup) {
+        this.pool.next = backup
+        this.migrating = backup.room
+      } else {
+        this.migrating = null
+        this.activeVoice = null
+        this.media.prune(true)
+      }
       if (target.gateway && !this.closed && !this.pool.next)
         this.pool.next = targets[0]
       this.pool.disconnected()
@@ -388,7 +404,7 @@ class Client extends EventEmitter {
         else if (!host && r.syncAvailable) require('./sync.cjs').receive(this)
         else if (!host && r.partMirror)
           require('./parts.cjs').receive(this, r.partMirror)
-        else if (!host && r.meshMux) this.pool.mesh?.downstream(r.meshMux)
+        else if (!host && r.meshMux) this.pool.mesh?.downstream?.(r.meshMux)
         else if (r.copy) this.pool.receive(r.copy, host)
         else if (r.copied) this.pool.copied(host)
         else if (r.replayMore && !s.mediaReady) {
@@ -415,6 +431,17 @@ class Client extends EventEmitter {
                   : target.tor
                     ? 'Tor'
                     : 'TCP'
+          if (this.migrating) {
+            if (this.meta.members[this.me]?.voice === this.migrating) {
+              this.pool.mesh.calls.migrations++
+              this.mediaHoldUntil = Date.now() + 3000
+              setTimeout(() => this.media.prune(), 3100).unref?.()
+            } else {
+              this.activeVoice = null
+              this.media.prune(true)
+            }
+            this.migrating = null
+          }
           this.connectedAt = Date.now()
           this.update('Connected')
           if (!host && (this.route.publicJoin || this.route.fallback)) {
@@ -544,7 +571,7 @@ class Client extends EventEmitter {
       this.after = item.seq
       this.db.set('primaryCursor:' + this.key, this.after)
       this.db.remove(this.pool.unsent, d.uid)
-      this.pool.mesh?.track(item)
+      this.pool.mesh?.track?.(item)
     }
   }
   apply(item, via, delivery) {
@@ -559,6 +586,8 @@ class Client extends EventEmitter {
         require('./moderation.cjs').reason(this.meta, d.author, d.room, body)
       )
         return
+      const ordering = require('./mesh-order.cjs')
+      ordering.observe(this, d)
       const msg = this.messages.get(d.ref)
       if (d.kind === 'message') {
         const m = {
@@ -566,7 +595,8 @@ class Client extends EventEmitter {
           id: d.uid,
           room: d.room,
           author: d.author,
-          time: item.time,
+          time: d.clock ? ordering.stamp(d, item.time)[0] : item.time,
+          ...(d.clock && { meshOrder: ordering.stamp(d, item.time) }),
           reactions: {},
           votes: {},
         }
@@ -596,7 +626,11 @@ class Client extends EventEmitter {
         )
           this.emit('message', m)
       } else if (msg && msg.room === d.room) {
-        if (d.kind === 'edit' && msg.author === d.author) {
+        if (
+          d.kind === 'edit' &&
+          msg.author === d.author &&
+          ordering.wins(msg, d, item)
+        ) {
           if (msg.expires) {
             this.expiringEdits ??= new Map()
             let refs = this.expiringEdits.get(msg.id)
@@ -630,13 +664,15 @@ class Client extends EventEmitter {
             }
           }
         }
-        if (d.kind === 'pin') msg.pin = !!body.active
+        if (d.kind === 'pin' && ordering.wins(msg, d, item))
+          msg.pin = !!body.active
         if (
           d.kind === 'reaction' &&
           typeof body.text === 'string' &&
           (body.text.length <= 16 ||
             (!d.room.startsWith('dm:') && /^:gnode:[\w-]{24}$/.test(body.text)))
         ) {
+          if (!ordering.wins(msg, d, item, body.text)) return
           const set = new Set(
             Object.hasOwn(msg.reactions, body.text)
               ? msg.reactions[body.text]
@@ -646,7 +682,11 @@ class Client extends EventEmitter {
           else set.delete(d.author)
           msg.reactions = { ...msg.reactions, [body.text]: [...set] }
         }
-        if (d.kind === 'vote' && Number.isInteger(body.index))
+        if (
+          d.kind === 'vote' &&
+          Number.isInteger(body.index) &&
+          ordering.wins(msg, d, item)
+        )
           msg.votes[d.author] = body.index
       }
       this.emit('change')
@@ -657,7 +697,9 @@ class Client extends EventEmitter {
   // Only the signed Network state can add these rows. Chat payloads
   // cannot impersonate a join or trigger a new-message notification.
   timeline(room) {
-    const messages = this.messages.inRoom(room)
+    const messages = require('./mesh-order.cjs').sort(
+      this.messages.inRoom(room),
+    )
     const welcomes = (this.meta?.welcomes || []).filter(
       (x) => x.room === room && this.meta.members[x.user],
     )
@@ -681,6 +723,14 @@ class Client extends EventEmitter {
     return recent.page(this, room, older)
   }
   request(op, args = {}) {
+    if (op === 'meshAdmin')
+      args = {
+        decision: require('./mesh-grants.cjs').create(
+          this,
+          args.action,
+          args.target,
+        ),
+      }
     if (op === 'transferPart') return require('./parts.cjs').client(this, args)
     if (op === 'pageAlias')
       return require('./page-alias.cjs').manage(this, args)
@@ -698,7 +748,10 @@ class Client extends EventEmitter {
       this.calls.set(rid, (r) => {
         this.calls.delete(rid)
         clearTimeout(timeout)
-        if (!r.error && op === 'voice') this.activeVoice = args.room
+        if (!r.error && op === 'voice') {
+          this.activeVoice = args.room
+          this.pool.mesh?.calls?.tick()
+        }
         r.error
           ? reject(Error(r.error))
           : resolve(
@@ -790,6 +843,9 @@ class Client extends EventEmitter {
       users,
       body,
       shareText,
+      this.meta.sharing?.mesh && !room.startsWith('dm:')
+        ? require('./mesh-order.cjs').next(this)
+        : undefined,
     )
     check(event.data.body.length < 8200000, 'Attachment too large')
     this.pending.push({ event })

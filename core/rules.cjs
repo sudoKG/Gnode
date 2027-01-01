@@ -45,7 +45,7 @@ function channel(p) {
     category: field(p.category || '', 32),
     private: !!p.private || !!p.allow,
     allow: p.allow || '',
-    limit: Math.min(8, Math.max(1, Math.floor(Number(p.limit) || 8))),
+    limit: Math.min(16, Math.max(1, Math.floor(Number(p.limit) || 8))),
     slow: Math.min(3600, Math.max(0, Math.floor(Number(p.slow) || 0))),
   }
 }

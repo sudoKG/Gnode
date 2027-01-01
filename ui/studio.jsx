@@ -501,9 +501,10 @@ export function Studio({
             <details>
               <summary>Volunteer file cache</summary>
               <p>
-                Store future encrypted files sent to you while you are online,
-                for up to seven days. Your normal hosting limits apply. Turning
-                this off removes this volunteer cache.
+                Cache encrypted files addressed to you for up to seven days. On
+                Mesh, other volunteers can fill gaps in your cache and fetch
+                chunks addressed to them. Hosting limits apply. Turning this off
+                removes your cached copies.
               </p>
               <button
                 onClick={() =>

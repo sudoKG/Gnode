@@ -66,7 +66,12 @@ function receive(c, r) {
     item = all[key],
     length = bytes(packet).length
   if (
-    length > 500000 ||
+    length > 900000 ||
+    (item &&
+      (item.room !== d.room ||
+        item.count !== count ||
+        item.user !== d.author ||
+        item.until !== until)) ||
     index !== (item?.next || 0) ||
     (!item &&
       (Object.keys(all).length >= 30 ||
@@ -74,7 +79,7 @@ function receive(c, r) {
   )
     return
   if (!pool.budget.allow(length, length)) return
-  c.db.append(slot + ':' + key, d.ref, { packet })
+  c.db.append(slot + ':' + key, d.ref, { packet, stamp: r.stamp })
   all[key] = {
     user: d.author,
     room: d.room,
@@ -152,7 +157,7 @@ function host(h, s, r) {
       d.author === u &&
       d.kind === 'part' &&
       d.ref === ref &&
-      bytes(packet).length < 500000 &&
+      bytes(packet).length < 900000 &&
       verify(u, d, packet.sig),
     'Invalid encrypted part',
   )
@@ -187,6 +192,12 @@ function host(h, s, r) {
   h.db.append(scope, ref, { packet })
   all[key].next++
   h.db.set(slot, all)
+  const stamp = h.m.sharing.mesh
+    ? require('./crypto.cjs').sign(
+        h.opts.seed,
+        require('./mesh-files.cjs').stamp(h.key, packet, count, all[key].until),
+      )
+    : undefined
   for (const peer of h.clients)
     if (
       peer.mirror &&
@@ -197,7 +208,14 @@ function host(h, s, r) {
     ) {
       try {
         h.send(peer, {
-          partMirror: { packet, key, count, index, until: all[key].until },
+          partMirror: {
+            packet,
+            key,
+            count,
+            index,
+            stamp,
+            until: all[key].until,
+          },
         })
       } catch {}
     }
@@ -206,9 +224,13 @@ function host(h, s, r) {
 async function client(c, r) {
   const { room, action, index, author } = r
   if (action === 'cache') {
-    check(c.pool.options && c.pool.listener, 'Start volunteering first')
-    await c.request('cacheFiles', { enable: !!r.enable })
-    c.pool.options.cacheFiles = !!r.enable
+    const options = c.pool.options
+    check(options && (!r.enable || c.pool.listener), 'Start volunteering first')
+    if (r.enable) await c.request('cacheFiles', { enable: true })
+    else if (c.status === 'Connected' && !c.delegate)
+      c.request('cacheFiles', { enable: false }).catch(() => {})
+    if (c.pool.options !== options) return
+    options.cacheFiles = !!r.enable
     if (!r.enable) {
       drop(c)
       c.pool.budget.size = null
@@ -261,6 +283,8 @@ async function client(c, r) {
     return c.request('parts', { room, action, key, index, count, packet })
   }
   check(action === 'get' && isKey(author), 'Invalid sender')
+  const cached = await require('./mesh-files.cjs').download(c, r)
+  if (cached) return cached
   const packet = await c.request('parts', { room, action, key, index, count })
   const d = packet.data
   check(

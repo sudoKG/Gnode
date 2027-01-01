@@ -1,5 +1,5 @@
 const { check, bytes } = require('./crypto.cjs')
-const { digest } = require('./mesh-host.cjs')
+const { digest } = require('./mesh-digest.cjs')
 
 // Order comes exclusively from the authenticated primary stream. Data can
 // arrive first on either connection. A missing body must never advance the

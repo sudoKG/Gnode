@@ -115,6 +115,7 @@ function seal(
   recipients,
   content,
   shareText = false,
+  clock,
 ) {
   const k = randomBytes(32)
   const boxes = Object.fromEntries(
@@ -145,6 +146,7 @@ function seal(
     author: id(seed),
     uid,
     ...(shareText ? { shareText: true } : {}),
+    ...(clock && { clock }),
     boxes,
     body: encode(lock(k, bytes(content))),
   }

@@ -809,7 +809,7 @@ export function NetworkSettings({
                       ? editRow('Participant limit', 'limit', 1, {
                           type: 'number',
                           min: 1,
-                          max: 8,
+                          max: m?.sharing?.mesh ? 16 : 8,
                         })
                       : editRow('Slow mode in seconds', 'slow', 4, {
                           type: 'number',

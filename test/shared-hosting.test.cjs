@@ -14,7 +14,7 @@ const wait = async (fn, time = 15000) => {
   }
   throw Error('Timed out waiting for ' + fn)
 }
-async function setup(t) {
+async function setup(t, uses = 12) {
   const hostdb = db(),
     seed = newSeed(),
     owner = newSeed()
@@ -25,7 +25,7 @@ async function setup(t) {
     return host
   }
   const h = await start()
-  const route = parse(h.makeInvite(1, 12))
+  const route = parse(h.makeInvite(1, uses))
   route.hosts = route.hosts.slice(-1)
   async function client(seed = newSeed(), store = db()) {
     const c = new Client(store, seed, { name: 'User' }, route).start()
@@ -861,6 +861,368 @@ test('Mesh ignores a supplied body that does not match its primary history ticke
   assert.equal(back.via, 'TCP')
   assert.equal(back.messages.get(uid).text, 'authentic')
   assert.equal(back.pool.mesh.history, 0)
+})
+
+test('Mesh 2 offline admins renew only the signed checkpoint and apply bounded timeouts', async (t) => {
+  const { a, b, c, d, h, room } = await setup(t)
+  await a.request('role', { user: c.me, role: 'admin' })
+  await a.request('hosting', {
+    mode: 'trusted',
+    allowed: [b.me],
+    mesh: 2,
+    delegation: true,
+  })
+  await wait(() => b.meta.sharing.mesh?.delegation)
+  b.pool.mesh.configure({ use: false, slots: 5 })
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.proof && c.pool.proof)
+  const base = c.pool.proof.data.expires
+  await a.stop()
+  await h.stop()
+  await wait(() =>
+    [b, c, d].every((x) => x.status === 'Connected' && x.delegate),
+  )
+  assert.throws(() => d.request('meshAdmin', { action: 'renew' }))
+  assert.throws(() =>
+    c.request('meshAdmin', { action: 'timeout', target: c.me }),
+  )
+  await assert.rejects(c.request('ban', { user: d.me }))
+  await c.request('meshAdmin', { action: 'renew' })
+  await wait(() => d.pool.proof.data.expires > base)
+  assert.equal(d.pool.proof.data.expires, base + 7 * 86400000)
+  const fake = structuredClone(d.pool.proof)
+  fake.data.owner = c.me
+  assert.throws(() => verifyProof(c.key, fake))
+  const extra = structuredClone(d.pool.proof)
+  extra.data.expires += 1000
+  assert.throws(() => verifyProof(c.key, extra))
+  await c.request('meshAdmin', { action: 'timeout', target: d.me })
+  await wait(() => d.meta.members[d.me].until > Date.now())
+  const blocked = seal(d.seed, h.key, room, 'message', '', [d.me, b.me], {
+    text: 'no',
+  })
+  await assert.rejects(d.request('post', { event: blocked }), /timed out/)
+  assert.equal(d.meta.owner, a.me)
+})
+test('Mesh 2 channel order and edit winners converge regardless of arrival order', async (t) => {
+  const { a, b, c, h, room } = await setup(t)
+  const at = Date.now()
+  const item = (kind, ref, text, n) => ({
+    event: seal(
+      a.seed,
+      h.key,
+      room,
+      kind,
+      ref,
+      [a.me, b.me, c.me],
+      { text },
+      false,
+      [at, n],
+    ),
+    time: Date.now(),
+    seq: n + 1,
+  })
+  const future = seal(
+    a.seed,
+    h.key,
+    room,
+    'message',
+    '',
+    [a.me, b.me],
+    { text: 'future' },
+    false,
+    [Date.now() + 300000, 0],
+  )
+  await assert.rejects(
+    a.request('post', { event: future }),
+    /Invalid Mesh timestamp/,
+  )
+  const first = item('message', '', 'one', 1),
+    second = item('message', '', 'two', 2)
+  const uid = first.event.data.uid
+  const early = item('edit', uid, 'early', 3),
+    late = item('edit', uid, 'late', 4)
+  for (const row of [first, second, early, late]) b.apply(row)
+  for (const row of [second, first, late, early]) c.apply(row)
+  assert.deepEqual(
+    b
+      .timeline(room)
+      .filter((m) => [uid, second.event.data.uid].includes(m.id))
+      .map((m) => m.text),
+    ['late', 'two'],
+  )
+  assert.deepEqual(
+    c
+      .timeline(room)
+      .filter((m) => [uid, second.event.data.uid].includes(m.id))
+      .map((m) => m.text),
+    ['late', 'two'],
+  )
+})
+test('Mesh 3 call backup is authenticated before failure and takes over without a new dial', async (t) => {
+  const { a, b, c, d, h } = await setup(t)
+  await a.request('hosting', { mode: 'trusted', allowed: [b.me], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  b.pool.mesh.configure({ use: false, slots: 6 })
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.proof && c.pool.proof)
+  const room = h.m.channels.find((x) => x.type === 'voice').id
+  for (const x of [c, d]) {
+    x.pool.mesh.configure({ use: true, slots: 0 })
+    await x.request('voice', { room })
+  }
+  await wait(() =>
+    [c, d].every(
+      (x) =>
+        x.pool.mesh.calls.backup?.ready && x.pool.mesh.route?.mediaPeers?.size,
+    ),
+  )
+  const ready = d.pool.mesh.calls.backup.s
+  assert(![...b.pool.listener.clients].some((s) => s.voice))
+  let frame
+  d.media.receive = (r) => (frame = r)
+  require('../core/transport.cjs').send(c.media.stream(d.me), {
+    media: 'opaque',
+    to: d.me,
+  })
+  await wait(() => frame)
+  assert.equal(frame.from, c.me)
+  assert.equal(b.pool.mesh.calls.forwarded, 1)
+  await a.stop()
+  await h.stop()
+  await wait(
+    () =>
+      d.status === 'Connected' &&
+      d.delegate &&
+      c.status === 'Connected' &&
+      c.delegate,
+  )
+  assert.equal(d.s, ready)
+  assert.equal(d.pool.mesh.calls.migrations, 1)
+  assert.equal(d.activeVoice, room)
+  await wait(() => d.meta.members[c.me].voice === room)
+})
+test('Mesh 3 encrypted file copies refill a later volunteer and serve a live recipient', async (t) => {
+  const { a, b, c, d, room } = await setup(t)
+  await a.request('hosting', {
+    mode: 'trusted',
+    allowed: [b.me, c.me],
+    mesh: 2,
+  })
+  await wait(() => b.meta.sharing.mesh)
+  for (const v of [b, c]) {
+    v.pool.mesh.configure({ use: false, slots: 5 })
+    await v.pool.volunteer(true)
+  }
+  await wait(
+    () => b.pool.mesh.links.peers.size && d.pool.mesh.health?.rows.length === 2,
+  )
+  await b.request('transferPart', { action: 'cache', enable: true })
+  const { key } = await a.request('transferPart', {
+    action: 'progress',
+    room,
+    count: 1,
+    hash: 'e'.repeat(64),
+  })
+  await a.request('transferPart', {
+    action: 'put',
+    room,
+    key,
+    count: 1,
+    index: 0,
+    content: 'YWJj',
+  })
+  await wait(() => b.db.get('volunteerFiles:' + b.key)?.[key])
+  await c.request('transferPart', { action: 'cache', enable: true })
+  const file = b.db.get('volunteerFiles:' + b.key)[key]
+  const copy = b.db.event('volunteerFiles:' + b.key + ':' + key, key + '.0')
+  assert.equal(typeof copy.packet.data.body, 'string')
+  assert.equal(copy.packet.data.content, undefined)
+  const forged = { ...copy, key, index: 0, count: 1, until: file.until + 1 }
+  assert.throws(() =>
+    require('../core/mesh-files.cjs').peer(
+      c.pool.mesh,
+      { files: true, fetching: { key, index: 0 } },
+      b.me,
+      { fileCopy: forged },
+    ),
+  )
+  assert(!c.db.get('volunteerFiles:' + c.key)?.[key])
+  for (const peer of b.pool.mesh.links.peers.values()) peer.fileOffer = 0
+  b.pool.mesh.tick()
+  await wait(() => c.pool.mesh.fileCopies === 1, 20000)
+  d.pool.mesh.configure({ use: true, slots: 0 })
+  await wait(() => d.pool.mesh.report().via)
+  const req = { action: 'get', room, key, index: 0, count: 1, author: a.me }
+  assert.equal((await d.request('transferPart', req)).content, 'YWJj')
+  assert.equal(d.pool.mesh.fileReads, 1)
+  await c.request('transferPart', { action: 'cache', enable: false })
+  assert(!c.db.get('volunteerFiles:' + c.key))
+})
+
+test('Mesh 2 browser delivery uses an approved feed only after consent', async (t) => {
+  const { a, b, d, room } = await setup(t)
+  await a.request('hosting', { mode: 'trusted', allowed: [b.me], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  b.pool.mesh.configure({ use: false, slots: 6 })
+  await b.pool.volunteer(true)
+  await wait(() => d.pool.proof?.data.hosts.length && b.pool.mesh.serving)
+  // Loopback transport substitutes for the RTC data channel in this test.
+  const dial = d.dial.bind(d),
+    p = d.pool.proof.data
+  const pool = {
+    c: d,
+    proof: {
+      data: {
+        ...p,
+        webMembers: true,
+        hosts: p.hosts.map((h) => ({ ...h, publicDht: true, webFeed: 1 })),
+      },
+    },
+  }
+  d.dial = (entry) =>
+    entry.target?.web
+      ? dial(d.pool.candidates().find((x) => x.host?.key === entry.key))
+      : dial(entry)
+  d.pool.mesh.disconnect()
+  const BrowserMesh = require('../web/mesh.cjs')
+  const mesh = (d.pool.mesh = new BrowserMesh(pool))
+  mesh.refresh()
+  assert(!mesh.route)
+  mesh.configure(true)
+  await wait(() => mesh.report().via === b.me)
+  const uid = a.post(room, { text: 'in browser' })
+  await wait(() => d.timeline(room).some((m) => m.id === uid))
+  assert.equal(mesh.received, 1)
+  mesh.configure(false)
+  assert(!mesh.route)
+  await wait(() => !b.pool.mesh.feeds.size)
+})
+test('Mesh 3 larger voice rooms enforce the configured attendance limit', async (t) => {
+  const { a, b, c, d, h, client } = await setup(t, 18)
+  const ch = h.m.channels.find((x) => x.type === 'voice')
+  const edit = () =>
+    a.request('channel', { id: ch.id, channel: { ...ch, limit: 16 } })
+  await assert.rejects(edit(), /Mesh/)
+  await a.request('hosting', { mode: 'trusted', allowed: [b.me], mesh: 2 })
+  await edit()
+  const people = [a, b, c, d]
+  while (people.length < 17) people.push(await client())
+  b.pool.mesh.configure({ use: false, slots: 20 })
+  await b.pool.volunteer(true)
+  const routed = people.slice(2, 16)
+  for (const user of routed) user.pool.mesh.configure({ use: true, slots: 0 })
+  for (const user of people.slice(0, 16))
+    await user.request('voice', { room: ch.id })
+  await assert.rejects(people[16].request('voice', { room: ch.id }), /full/)
+  await wait(
+    () =>
+      routed.every(
+        (x) => x.pool.mesh.route?.mediaPeers?.size === routed.length - 1,
+      ),
+    30000,
+  )
+  const { send } = require('../core/transport.cjs')
+  const { lock, unlock, encode } = require('../core/crypto.cjs')
+  const keys = new Map(),
+    delivered = new Set()
+  for (const u of routed) {
+    u.media.receive = ({ from, media }) => {
+      const pair = from + u.me
+      assert.equal(unlock(keys.get(pair), decode(media)).toString(), pair)
+      delivered.add(pair)
+    }
+  }
+  for (const u of routed)
+    for (const v of routed) {
+      if (u === v) continue
+      const pair = u.me + v.me,
+        key = decode(newSeed())
+      keys.set(pair, key)
+      const stream = u.media.stream(v.me)
+      assert.equal(stream, u.pool.mesh.route.s)
+      send(stream, { media: encode(lock(key, Buffer.from(pair))), to: v.me })
+    }
+  await wait(() => delivered.size === keys.size)
+  assert.equal(b.pool.mesh.calls.forwarded, 182)
+})
+
+test('Mesh 2 peers retain signed renewal and timeout across stale snapshots', async (t) => {
+  const { a, b, c, d, h } = await setup(t)
+  await a.request('role', { user: c.me, role: 'admin' })
+  await a.request('hosting', {
+    mode: 'trusted',
+    allowed: [b.me, c.me],
+    mesh: 2,
+    delegation: true,
+  })
+  await wait(() => b.meta.sharing.mesh?.delegation)
+  for (const x of [b, c]) {
+    x.pool.mesh.configure({ use: false, slots: 4 })
+    await x.pool.volunteer(true)
+  }
+  await wait(
+    () =>
+      b.pool.mesh.links.peers.size &&
+      c.pool.mesh.links.peers.size &&
+      b.pool.proof.sig === c.pool.proof.sig,
+  )
+  const prior = structuredClone(b.pool.proof)
+  await a.stop()
+  await h.stop()
+  await wait(() => [b, c].every((x) => x.delegate && x.status === 'Connected'))
+  await c.request('meshAdmin', { action: 'renew' })
+  await c.request('meshAdmin', { action: 'timeout', target: d.me })
+  await wait(() =>
+    [b, c].every(
+      (x) =>
+        x.pool.listener.proof.extension &&
+        x.pool.listener.m.members[d.me].until > Date.now(),
+    ),
+  )
+  const grants = require('../core/mesh-grants.cjs')
+  const current = grants.merge(b.pool.proof, prior)
+  assert.equal(
+    verifyProof(h.key, current).expires,
+    prior.data.expires + 7 * 86400000,
+  )
+  assert(verifyProof(h.key, current).members[d.me].until > Date.now())
+  const changed = structuredClone(current)
+  changed.sanctions[0].data.until += 1
+  assert.throws(() => verifyProof(h.key, changed))
+  await assert.rejects(c.request('meshAdmin', { action: 'renew' }))
+})
+test('Mesh 3 reservations try another address and close on member opt out', async (t) => {
+  const { a, b, c, h } = await setup(t)
+  await a.request('hosting', { mode: 'trusted', allowed: [b.me], mesh: 2 })
+  await wait(() => b.meta.sharing.mesh)
+  b.pool.mesh.configure({ use: false, slots: 3 })
+  await b.pool.volunteer(true)
+  await wait(() => c.pool.proof?.data.hosts.length)
+  const candidates = c.pool.candidates.bind(c.pool)
+  const bad = {
+    ...candidates().find((x) => x.host),
+    target: { host: '127.0.0.1', port: 1 },
+  }
+  c.pool.candidates = () => [bad, ...candidates()]
+  const dial = c.dial.bind(c)
+  let missed = 0
+  c.dial = (entry) => {
+    if (entry === bad) {
+      missed++
+      throw Error('No route')
+    }
+    return dial(entry)
+  }
+  c.pool.mesh.configure({ use: true, slots: 0 })
+  const room = h.m.channels.find((x) => x.type === 'voice').id
+  await c.request('voice', { room })
+  await wait(() => missed)
+  await wait(() => c.pool.mesh.calls.backup?.ready)
+  const backup = c.pool.mesh.calls.backup.s
+  c.pool.mesh.configure({ use: false, slots: 0 })
+  await wait(() => backup.destroyed)
+  assert.equal(c.activeVoice, room)
 })
 
 test('Mesh topology is symmetric and bounded at 32 volunteers', () => {

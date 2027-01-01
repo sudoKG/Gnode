@@ -56,6 +56,16 @@ function receive(c, room, { event, entries, before, more }) {
   const verified = new Map()
   for (const entry of entries) {
     const { id, revision, time, author } = entry
+    if (entry.order !== undefined) {
+      const o = entry.order
+      check(
+        Array.isArray(o) &&
+          o.length === 3 &&
+          o[2] === id &&
+          require('./mesh-order.cjs').valid(o.slice(0, 2)),
+        'Invalid history order',
+      )
+    }
     const row = rows.find((x) => x.id === id && x.revision === revision)
     if (!row) continue
     const { text, sig } = row
@@ -73,7 +83,8 @@ function receive(c, room, { event, entries, before, more }) {
       id,
       room,
       author,
-      time,
+      time: entry.order?.[0] ?? time,
+      ...(entry.order && { meshOrder: entry.order }),
       text,
       edited: revision !== id,
       reactions: {},

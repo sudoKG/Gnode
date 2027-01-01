@@ -26,6 +26,7 @@ class Mesh {
     this.waiting = pool.db.get(this.pendingSlot) || []
     this.delivery = new Delivery(this)
     this.links = new Links(this)
+    this.calls = new (require('./mesh-calls.cjs'))(this)
     this.feeds = new Set()
     this.opening = new Set()
     this.attempts = new Map()
@@ -222,6 +223,26 @@ class Mesh {
     return {
       ...this.config,
       standard: this.pool.standard,
+      admin:
+        !!this.c.delegate &&
+        this.c.status === 'Connected' &&
+        require('./mesh-grants.cjs').authorized(
+          this.pool.proof?.data,
+          this.c.me,
+        ),
+      extended: !!this.pool.proof?.extension,
+      expires: this.pool.proof?.data.expires,
+      targets:
+        this.c.delegate && this.pool.proof?.data.mesh?.delegation
+          ? Object.entries(this.pool.proof.data.members)
+              .filter(
+                ([u, x]) =>
+                  u !== this.pool.proof.data.owner &&
+                  x.role !== 'admin' &&
+                  !x.bot,
+              )
+              .map(([u]) => u)
+          : [],
       serving: this.serving,
       rows: this.health?.rows || [],
       latest: this.health?.latest || 0,
@@ -229,9 +250,18 @@ class Mesh {
       ping: active ? this.latency.get(this.route.key) : undefined,
       awaiting: this.waiting.length,
       shared: !!(active && this.route.inner),
+      reserve: this.calls.backup?.ready
+        ? this.calls.backup.entry.host.user
+        : null,
+      migrating: !!this.c.migrating,
+      migrations: this.calls.migrations,
+      routedMedia: this.route?.mediaPeers?.size || 0,
+      forwardedMedia: this.calls.forwarded,
       history: this.history,
       received: this.received,
       repaired: this.repaired,
+      fileReads: this.fileReads || 0,
+      fileCopies: this.fileCopies || 0,
       delivered: this.delivered,
       links: [...this.links.peers.keys()],
       imported: this.links.imported,
@@ -243,7 +273,22 @@ class Mesh {
     }
   }
   refresh() {
+    const h = this.pool.listener
+    if (h)
+      for (const s of h.clients) {
+        const u = s.reservedUser
+        if (!u || !s.reserved) continue
+        if (
+          !this.serving ||
+          !h.m.members[u] ||
+          h.m.members[u].until > Date.now() ||
+          (h.m.locks?.[u] && !h.m.locks[u].includes(s.device)) ||
+          !h.allowed(u, s.reserved)
+        )
+          s.destroy()
+      }
     if (!this.enabled) {
+      this.calls.clear()
       clearInterval(this.timer)
       this.timer = null
       this.health = null
@@ -288,6 +333,7 @@ class Mesh {
   }
   tick() {
     if (!this.enabled) return this.refresh()
+    this.calls.tick()
     if (this.serving) this.links.tick()
     if (this.route?.ready && Date.now() - this.route.last > 13500)
       this.dropRoute(true)
@@ -437,6 +483,7 @@ class Mesh {
         rid: token(),
         network: c.key,
         meshFeed: 1,
+        callRoute: 1,
         gateway: inner ? 1 : undefined,
         device: c.deviceSeed ? id(c.deviceSeed) : undefined,
       })
@@ -464,6 +511,7 @@ class Mesh {
         r.last = Date.now()
         if (!r.ready) {
           check(packet.feed === 1)
+          r.files = packet.files === 1
           if (inner) {
             check(packet.gateway === 1)
             gateway.bind(inner, (tunnel) => send(s, { tunnel }))
@@ -475,7 +523,19 @@ class Mesh {
           this.soon()
           return
         }
-        if (packet.beat === 1) return
+        if (packet.fileResult)
+          return require('./mesh-files.cjs').result(this, s, packet)
+        if (packet.beat === 1) {
+          if (
+            Array.isArray(packet.mediaPeers) &&
+            packet.mediaPeers.length <= 64
+          ) {
+            r.mediaPeers = new Set(packet.mediaPeers)
+            s.mediaReady = true
+          }
+          return
+        }
+        if (typeof packet.media === 'string') return c.media.receive(packet)
         if (inner && packet.tunnel) return gateway.input(inner, packet.tunnel)
         // The feed only carries this member's encrypted channel traffic.
         const d = packet.event?.data
@@ -515,6 +575,7 @@ class Mesh {
       'Mesh host unavailable',
     )
     s.feed = user
+    s.callRoute = hello.callRoute === 1 && !s.webMember
     this.feeds.add(s)
     s.once('close', () => {
       this.feeds.delete(s)
@@ -525,6 +586,10 @@ class Mesh {
       gateway.attach(this, s)
     }
     s.meshChannel = (r) => {
+      if (r.fileGet)
+        return require('./mesh-files.cjs').serve(this, s, r.fileGet)
+      if (typeof r.media === 'string' && s.callRoute && this.feeds.has(s))
+        return this.calls.forward(s, r)
       if (
         s.forwardBytes &&
         r.tunnel &&
@@ -536,9 +601,9 @@ class Mesh {
       check(r.beat === 1 && this.feeds.has(s) && this.serving && this.online)
       if (s.lastBeat > Date.now() - 500) return
       s.lastBeat = Date.now()
-      send(s, { beat: 1 })
+      send(s, { beat: 1, mediaPeers: this.calls.peers(s).map((p) => p.feed) })
     }
-    send(s, { feed: 1, gateway: s.forwardBytes ? 1 : undefined })
+    send(s, { feed: 1, files: 1, gateway: s.forwardBytes ? 1 : undefined })
     this.soon()
   }
   forward(item) {
@@ -563,6 +628,7 @@ class Mesh {
   }
   peer(s, r) {
     check(this.serving && r.version === 1 && r.network === this.c.key)
+    s.files = r.files === 1
     this.links.attach(s, false)
   }
   stopServing() {
@@ -576,6 +642,7 @@ class Mesh {
     this.pool.db.set(this.slot, this.config)
   }
   disconnect() {
+    this.calls.clear()
     this.health = null
     this.delivery.clear()
     this.dropRoute()

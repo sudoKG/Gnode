@@ -1046,7 +1046,7 @@ async function run() {
           gnode.call('request', {
             key: (await gnode.call('state')).networks[0].key,
             op: 'hosting',
-            args: { mode: 'community', allowed: [] },
+            args: { mode: 'community', allowed: [], mesh: 2 },
           }),
         )
         await waitNet(web, 'primary')
@@ -1096,6 +1096,44 @@ async function run() {
           async () => (await gnode.call('state')).networks[0].meta,
         )
         assert(view.sharing.hosts[0].publicDht)
+        await peer.evaluate(async () =>
+          gnode.call('insights', {
+            key: (await gnode.call('state')).networks[0].key,
+            args: { mesh: { slots: 4, use: false } },
+          }),
+        )
+        await click(web, 'Network hosting')
+        const consent = web.getByRole('checkbox', {
+          name: 'Use Mesh delivery in this session',
+        })
+        await consent.waitFor()
+        assert.equal(await consent.isChecked(), false)
+        // The controlled checkbox updates on the debounced member state event.
+        await consent.click()
+        await web
+          .getByRole('checkbox', {
+            name: 'Use Mesh delivery in this session',
+            checked: true,
+          })
+          .waitFor()
+        await web.getByText(/Receiving via Sky/).waitFor({ timeout: 60000 })
+        await other.fill('Volunteer delivery over WebRTC')
+        await other.press('Enter')
+        await web
+          .getByText(/Receiving via Sky .*1 post/)
+          .waitFor({ timeout: 15000 })
+        await consent.click()
+        await web
+          .getByRole('checkbox', {
+            name: 'Use Mesh delivery in this session',
+            checked: false,
+          })
+          .waitFor()
+        await click(web, 'Close')
+        await web
+          .getByText('Volunteer delivery over WebRTC', { exact: true })
+          .waitFor()
+        console.log('PASS Web consent, live Mesh WebRTC delivery and opt out')
         const offlineLink = await host.evaluate(async () =>
           gnode.call('request', {
             key: (await gnode.call('state')).networks[0].key,
@@ -1184,6 +1222,20 @@ async function run() {
         volunteer = null
       } catch (err) {
         console.error(err.message.slice(0, 300))
+        console.error(
+          'Mesh',
+          await web
+            .evaluate(async () => {
+              const n = (await gnode.call('state')).networks[0]
+              return [
+                n?.pool?.mesh?.use,
+                !!n?.pool?.mesh?.via,
+                n?.pool?.mesh?.received,
+                n?.meta?.sharing?.hosts?.[0]?.webFeed,
+              ]
+            })
+            .catch(() => []),
+        )
         console.error(
           'packets',
           packets.size,

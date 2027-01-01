@@ -1,11 +1,7 @@
 // The primary authenticates ordering and permissions on its existing connection.
 // Volunteers deliver the large encrypted events, never the authoritative headers.
-const { createHash } = require('node:crypto')
-const { check, bytes, encode } = require('./crypto.cjs')
-
-function digest(event) {
-  return encode(createHash('sha256').update(bytes(event)).digest())
-}
+const { check } = require('./crypto.cjs')
+const { digest } = require('./mesh-digest.cjs')
 function ticket(item) {
   const { event, seq, time, mentionGrants, shareText } = item
   return {

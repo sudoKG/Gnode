@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Network, Radio, Check } from 'lucide-react'
 import './mesh.css'
 
-export function MeshPolicy({ copies, change, disabled }) {
+export function MeshPolicy({ copies, change, disabled, delegation, delegate }) {
   return (
     <div className="gmPolicy">
       <label className="gmSwitch">
@@ -17,8 +17,9 @@ export function MeshPolicy({ copies, change, disabled }) {
         />
       </label>
       <p>
-        Share encrypted channel delivery with willing member hosts. Membership
-        and calls stay on the primary while it’s online.
+        Share encrypted channel messages, file transfers and native call traffic
+        with willing member hosts. Membership stays on the primary while it’s
+        online.
       </p>
       {!!copies && (
         <>
@@ -44,6 +45,24 @@ export function MeshPolicy({ copies, change, disabled }) {
             backups still sync. A host can report storage without keeping its
             copy.
           </p>
+          {delegate && (
+            <>
+              <label className="gmSwitch">
+                <strong>Allow offline administration</strong>
+                <input
+                  type="checkbox"
+                  checked={!!delegation}
+                  disabled={disabled}
+                  onChange={(e) => delegate(e.target.checked)}
+                />
+              </label>
+              <p>
+                While the primary is offline, existing admins can extend this
+                hosting grant once by seven days and time out members for ten
+                minutes. Host selection, roles and bans stay with the primary.
+              </p>
+            </>
+          )}
         </>
       )}
     </div>
@@ -149,7 +168,15 @@ function Topology({ rows, via }) {
   )
 }
 
-export function MeshPanel({ pool, sharing, owner, name, save, online }) {
+export function MeshPanel({
+  pool,
+  sharing,
+  owner,
+  name,
+  save,
+  online,
+  administer,
+}) {
   const mesh = pool?.mesh,
     policy = sharing?.mesh
   if (!policy || !mesh) return null
@@ -243,6 +270,25 @@ export function MeshPanel({ pool, sharing, owner, name, save, online }) {
           Your recent posts awaiting copies · {mesh.awaiting}
         </small>
       )}
+      {mesh.reserve && <p>Call backup ready with {name(mesh.reserve)}</p>}
+      {!!mesh.migrations && (
+        <p>Call handoffs this session &middot; {mesh.migrations}</p>
+      )}
+      {!!mesh.routedMedia && (
+        <p>Call peers using Mesh &middot; {mesh.routedMedia}</p>
+      )}
+      {!!mesh.forwardedMedia && (
+        <p>Encrypted media packets forwarded &middot; {mesh.forwardedMedia}</p>
+      )}
+      {!!(mesh.fileCopies || mesh.fileReads) && (
+        <p>
+          File chunks &middot; {mesh.fileCopies} replicated &middot;{' '}
+          {mesh.fileReads} received via Mesh
+        </p>
+      )}
+      {!online && mesh.admin && administer && (
+        <OfflineActions {...{ mesh, name, administer }} />
+      )}
       {mesh.paused && <small className="gmWarn">{mesh.paused}</small>}
       {save &&
         !owner &&
@@ -263,6 +309,67 @@ export function MeshPanel({ pool, sharing, owner, name, save, online }) {
   )
 }
 
+function OfflineActions({ mesh, name, administer }) {
+  const [target, select] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+  async function run(action) {
+    setBusy(true)
+    try {
+      await administer({ action, target })
+      setStatus(
+        action === 'renew'
+          ? 'Hosting grant extended.'
+          : 'Ten-minute timeout applied.',
+      )
+    } catch (e) {
+      setStatus(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <strong>Offline administration</strong>
+      <p>
+        Hosting expires {new Date(mesh.expires).toLocaleString()}. Only devices
+        with the same signed Network settings can apply these decisions.
+      </p>
+      <button
+        type="button"
+        className="gmSave"
+        disabled={busy || mesh.extended}
+        onClick={() => run('renew')}
+      >
+        {mesh.extended ? 'Grant extended' : 'Extend by seven days'}
+      </button>
+      {!!mesh.targets.length && (
+        <>
+          <label className="gmSlots">
+            Member
+            <select value={target} onChange={(e) => select(e.target.value)}>
+              <option value="">Choose a member</option>
+              {mesh.targets.map((u) => (
+                <option value={u} key={u}>
+                  {name(u)} ({u.slice(0, 6)})
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="gmSave"
+            disabled={busy || !mesh.targets.includes(target)}
+            onClick={() => run('timeout')}
+          >
+            Time out for 10 minutes
+          </button>
+        </>
+      )}
+      {status && <p role="status">{status}</p>}
+    </>
+  )
+}
 function MeshControls({ mesh, enabled, save }) {
   const [active, set] = useState(enabled ? !!mesh.slots : mesh.use)
   const [shared, setShared] = useState(!!mesh.gateway)
@@ -290,8 +397,8 @@ function MeshControls({ mesh, enabled, save }) {
       </label>
       <p>
         {enabled
-          ? 'Share bandwidth with members and other hosts. They can see your IP. Storage, hours and daily transfer limits still apply.'
-          : 'Let an available volunteer deliver encrypted channel messages. Volunteers can see your IP address.'}
+          ? 'Forward encrypted messages, call traffic and opted-in file copies for members. They can see your IP. Storage, hours and daily transfer limits still apply.'
+          : 'Let a volunteer deliver encrypted channel messages, cached files and call traffic. Volunteers can see your IP address.'}
       </p>
       {!enabled && active && (
         <>

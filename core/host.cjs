@@ -454,7 +454,16 @@ class Host {
             buf.length < 256
           )
         )
-          budget -= req.op === 'parts' ? 0.14 : 1 + buf.length / 1048576
+          budget -=
+            req.op === 'parts'
+              ? 0.14
+              : (s.voice &&
+                req.op === 'post' &&
+                req.event?.data?.kind === 'signal' &&
+                buf.length < 210000
+                  ? 0.3
+                  : 1) +
+                buf.length / 1048576
         check(budget >= 0, 'Too many requests')
         if (s === this.secondary) return this.replicaAck(req)
         check(typeof req.rid === 'string' && req.rid.length <= 32)
@@ -499,7 +508,9 @@ class Host {
           const hello = studio.challenge(this, s, req)
           if (!hello) return
           studio.authorize(this.m, s, encode(s.remotePublicKey))
-          if (hello.meshFeed && this.delegated)
+          if (hello.reserve && this.delegated)
+            this.client.pool.mesh.calls.reserve(s, hello)
+          else if (hello.meshFeed && this.delegated)
             this.client.pool.mesh.subscribe(s, hello)
           else this.login(s, hello)
           clearTimeout(login)
@@ -995,8 +1006,12 @@ class Host {
             m.channels.some((x) => x.id === r.room && x.type === 'voice'),
         )
         check(
-          [...this.clients].filter((c) => c.voice === r.room).length <
-            (m.channels.find((x) => x.id === r.room)?.limit || 8),
+          [...this.clients].filter((c) => c !== s && c.voice === r.room)
+            .length <
+            Math.min(
+              m.sharing?.mesh || m.mesh ? 16 : 8,
+              m.channels.find((x) => x.id === r.room)?.limit || 8,
+            ),
           'Call is full',
         )
       }
@@ -1097,6 +1112,10 @@ class Host {
     } else if (op === 'rename') m.name = field(r.name, 48, true)
     else if (op === 'channel') {
       const c = channel(r.channel)
+      check(
+        !(c.limit > 8) || !!m.sharing?.mesh,
+        'Enable Mesh for more than eight participants',
+      )
       check(
         !c.allow ||
           (typeof c.allow === 'string' && Object.hasOwn(m.roles, c.allow)),
@@ -1261,6 +1280,7 @@ class Host {
         d.ref.length <= 64,
     )
     check(!p.until || p.until <= Date.now(), 'Member timed out')
+    require('./mesh-order.cjs').validate(d)
     const users = audience(m, d.room, u)
     const channel = m.channels.find((c) => c.id === d.room)
     const recipients = Object.keys(d.boxes)

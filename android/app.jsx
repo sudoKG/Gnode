@@ -910,6 +910,9 @@ function App() {
         owner={s.owner}
         online={connected && !s.standby}
         name={who}
+        administer={(meshAction) =>
+          ask('insights', { key, args: { meshAction } })
+        }
         save={(mesh) => ask('insights', { key, args: { mesh } })}
       />
       {connected && !s.local && (
@@ -948,6 +951,18 @@ function App() {
             {s.sharing.meshSupported && (
               <MeshPolicy
                 copies={s.sharing.mesh?.copies || false}
+                delegation={s.sharing.mesh?.delegation}
+                delegate={(delegation) =>
+                  doIt('manage', {
+                    action: 'hosting',
+                    args: {
+                      mode: s.mode,
+                      allowed: s.sharing.allowed,
+                      delegation,
+                      mesh: s.sharing.mesh?.copies,
+                    },
+                  })
+                }
                 disabled={busy}
                 change={(mesh) =>
                   doIt('manage', {
@@ -2089,6 +2104,7 @@ function App() {
                   : {
                       status: s.status,
                       connectedAt: s.connectedAt,
+                      pool: s.pool,
                       meta: {
                         independent: s.independent,
                         owner: s.ownerId,

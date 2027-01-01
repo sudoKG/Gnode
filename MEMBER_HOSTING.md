@@ -27,9 +27,9 @@ A reachable volunteer checks the applicant’s signed request against the most r
 1. Update the Windows or Linux primary and volunteers to a build with web fallback. Enable Internet access on the Network, authorize volunteers and let them sync while the primary is online. Both devices must allow web members in **Settings → Connections**. Desktop web access defaults on in Standard mode. Android volunteers must enable **Allow web access when I host as a volunteer** and keep Gnode open. The website cannot volunteer.
 2. Join from Gnode Web while the primary is reachable. Click the Network status to check for saved member hosts. A recent portable desktop backup made after synchronization can also supply these addresses on first restore to a browser. A recovery phrase alone contains no Network list.
 3. With the primary offline, keep an authorized volunteer online. The browser tries the primary and then its saved volunteers over WebRTC. Allow time for each connection attempt. **Connected · Member host** means the fallback is active. When the volunteer reconnects to the primary, browser sessions reconnect too.
-4. To opt out on a volunteer, disable its web access or stop sharing. Disabling web access on the primary renews the Network policy. Volunteers that are disconnected can still use the last signed permission for up to seven days.
+4. To opt out on a volunteer, disable its web access or stop sharing. Disabling web access on the primary renews the Network policy. Volunteers that are disconnected can still use the last signed permission for seven days, or up to fourteen with a signed Mesh renewal.
 
-A volunteer can route messages and calls. Creating invitations and administration wait for the primary. If you have no current addresses, reconnect to the primary for an updated list. A saved address does not guarantee reachability. Unsent messages live in the browser tab, so keep it open until they sync.
+A volunteer can route messages and calls. Creating invitations, issuing bans and changing roles wait for the primary. If you have no current addresses, reconnect to the primary for an updated list. A saved address does not guarantee reachability. Unsent messages live in the browser tab, so keep it open until they sync.
 
 ## Run a trial with three computers
 
@@ -39,10 +39,10 @@ With a primary, a volunteer and another member online, send a test message. Quit
 
 ## During an outage
 
-- Clients try the primary and use the ordered list of authorized volunteers if necessary. Existing members need a cached, unexpired list. They keep their Network identity, roles and channels. Limited-use invites, friend changes and administration wait for the primary.
+- Clients try the primary and use the ordered list of authorized volunteers if necessary. Existing members need a cached, unexpired list. They keep their Network identity, roles and channels. Limited-use invites, friend changes, role changes and bans wait for the primary.
 - Calls can briefly drop. gnode attempts to reconnect for up to 30 seconds. Restart screen sharing manually.
 - If all hosts disappear, read cached history and queue messages locally. Keep the sending device's profile intact and reconnect it later.
-- The primary renews authorization while online. A signed copy expires seven days after issuance. Even an active volunteer will eventually need the primary back. For longer uninterrupted operation, consider a [dedicated host](SELF_HOSTING.md) when creating a Network.
+- The primary renews authorization while online. A signed copy expires seven days after issuance. With [Mesh offline administration](docs/mesh-preview.md) enabled, an existing admin can extend that grant once by seven days or issue ten-minute timeouts on compatible standby hosts. Even an active volunteer will eventually need the primary back. For longer uninterrupted operation, consider a [dedicated host](SELF_HOSTING.md) when creating a Network.
 - Different groups can reach different hosts during a network split. When the primary returns, clients automatically reconnect and resubmit signed events. The primary checks permissions and ignores duplicate IDs. Leave the devices that exchanged messages online until their histories agree. Replication is asynchronous. A message can be lost if its only copies disappear, or rejected if access changed.
 
 ## Choose volunteers carefully

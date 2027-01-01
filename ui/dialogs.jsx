@@ -235,6 +235,27 @@ export function Dialogs({
                 ' Gnode tries them automatically if the primary goes offline. A saved host must be online with web access enabled.'
               : 'No current web fallback saved. Connect while the primary and a web-enabled volunteer are synchronized.'}
           </p>
+          {net.pool.mesh?.eligible && (
+            <>
+              <Toggle
+                checked={net.pool.mesh.use}
+                onChange={safe((enabled) =>
+                  api('webMesh', { key: net.key, enabled }),
+                )}
+              >
+                Use Mesh delivery in this session
+              </Toggle>
+              <p>
+                {net.pool.mesh.via
+                  ? 'Receiving via ' +
+                    (m.members[net.pool.mesh.via]?.name || 'a volunteer') +
+                    ' (' +
+                    net.pool.mesh.received +
+                    (net.pool.mesh.received === 1 ? ' post)' : ' posts)')
+                  : 'A web-enabled volunteer can forward encrypted channel posts over WebRTC. That host may see your IP. DMs stay on the primary.'}
+              </p>
+            </>
+          )}
           <p>
             Keep a recent encrypted account file to bring these connections to
             another browser.
@@ -1014,7 +1035,7 @@ export function Dialogs({
           input('limit', 'Participant limit', {
             type: 'number',
             min: 1,
-            max: 8,
+            max: m?.sharing?.mesh ? 16 : 8,
             placeholder: '8',
           })}
         {data?.id && (

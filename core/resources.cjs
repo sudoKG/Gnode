@@ -123,6 +123,7 @@ function inspect(c, h, args = {}) {
   const db = c.db,
     p = c.pool,
     b = p.budget
+  if (args.meshAction) return c.request('meshAdmin', args.meshAction)
   if (args.mesh) p.mesh.configure(args.mesh)
   if (args.limits) {
     b.config = settings(args.limits)

@@ -11,6 +11,9 @@ function record(index, item) {
     rows.byId.set(d.uid, {
       id: d.uid,
       revision: d.uid,
+      ...(d.clock && {
+        order: require('./mesh-order.cjs').stamp(d, item.time),
+      }),
       author: d.author,
       time: item.time,
     })
@@ -20,7 +23,12 @@ function record(index, item) {
     if (!row) return
     if (d.kind === 'delete' || !item.shareText || !d.shareText)
       rows.delete(d.ref)
-    else rows.set(d.ref, { ...row, revision: d.uid })
+    else {
+      const order = require('./mesh-order.cjs'),
+        stamp = order.stamp(d, item.time)
+      if (!row.editOrder || order.compare(stamp, row.editOrder) > 0)
+        rows.set(d.ref, { ...row, revision: d.uid, editOrder: stamp })
+    }
   }
 }
 function index(h) {

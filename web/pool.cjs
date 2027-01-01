@@ -9,6 +9,7 @@ const { joinHosts, COMMUNITY, checked } = require('../core/directory.cjs')
 module.exports = class WebPool {
   constructor(client) {
     this.c = client
+    this.mesh = new (require('./mesh.cjs'))(this)
     this.pending = new Map()
     this.unsent = 'return:' + client.key
     this.version = client.route.webHosts?.version || 0
@@ -110,6 +111,7 @@ module.exports = class WebPool {
     this.pending.set(event.data.uid, event)
   }
   connected(host) {
+    this.mesh.refresh()
     if (!host) this.reconcile(this.c.s)
   }
   async reconcile(stream) {
@@ -131,6 +133,7 @@ module.exports = class WebPool {
     }
   }
   disconnected() {
+    this.mesh.disconnect()
     this.active = null
     clearTimeout(this.retry)
     clearTimeout(this.expire)

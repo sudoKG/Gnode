@@ -61,15 +61,19 @@ function validateOffer(s, request, key) {
     ...(offer.mesh === 1 && {
       mesh: 1,
       ...(offer.gateway === 1 && { gateway: 1 }),
+      ...(offer.reserve === 1 && { reserve: 1 }),
+      ...(offer.webFeed === 1 && { webFeed: 1 }),
     }),
   }
 }
 function snapshot(h) {
   const { members, owner, name, roles, channels, sharing } = h.m
+  const expires = Date.now() + lease
   const data = {
     network: h.key,
     version: sharing.version,
-    expires: Date.now() + lease,
+    expires,
+    ...(sharing.mesh?.delegation && { meshBase: expires }),
     webMembers: h.m.sharing.webMembers === true && !!h.opts.internet,
     owner,
     name,
@@ -150,7 +154,12 @@ function settings(h, s, r) {
       if (r[flag] !== undefined) p[flag] = r[flag]
     }
     if (mode === 'owner' || r.mesh === false) delete p.mesh
-    else if (r.mesh) p.mesh = { version: 1, copies: r.mesh }
+    else if (r.mesh) p.mesh = { ...p.mesh, version: 1, copies: r.mesh }
+    if (p.mesh && r.delegation !== undefined) {
+      check(typeof r.delegation === 'boolean')
+      if (r.delegation) p.mesh.delegation = true
+      else delete p.mesh.delegation
+    }
     p.mode = mode
     p.allowed = mode === 'trusted' ? [...new Set(r.allowed)] : []
     h.log(

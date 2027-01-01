@@ -46,12 +46,11 @@ class WebAccess {
   }
   static standby(c) {
     const h = c?.pool.listener
-    // A healthy primary owns the browser sessions. Only take over after
-    // losing it, and stop accepting immediately when it returns.
+    // While the primary is online, this endpoint accepts only Mesh feeds.
     if (
       !h ||
       c.closed ||
-      (c.status === 'Connected' && !c.delegate) ||
+      (c.status === 'Connected' && !c.delegate && !c.pool.mesh?.serving) ||
       !c.pool.options?.synced ||
       !h.opts.internet ||
       !h.proof?.data.webMembers ||
@@ -90,7 +89,17 @@ class WebAccess {
   }
   prune() {
     for (const s of this.sessions.values())
-      if (this.hosts.get(s.key) !== s.host || !this.enabled(s.host))
+      // A Mesh volunteer keeps its mailbox open for feeds when the
+      // primary returns. Close full standby logins so they reconnect to
+      // the primary, without tearing down independent feed sessions.
+      if (
+        this.hosts.get(s.key) !== s.host ||
+        !this.enabled(s.host) ||
+        (s.host.delegated &&
+          s.socket?.user &&
+          s.host.client?.status === 'Connected' &&
+          !s.host.client.delegate)
+      )
         this.close(s.sid)
   }
   close(sid) {
@@ -209,6 +218,7 @@ class WebAccess {
         (data) => this.emit('memberData', { sid, data }),
         () => this.close(sid),
       )
+      s.socket.webMember = true
       s.host.accept(s.socket)
     } else if (action === 'data') {
       check(

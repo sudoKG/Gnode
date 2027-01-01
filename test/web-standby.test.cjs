@@ -145,4 +145,21 @@ test('a synchronized standby accepts only its own authenticated member requests 
   c.status = 'Connected'
   access.prune()
   assert.equal(access.sessions.size, 0)
+  listener.client = c
+  c.pool.mesh = { serving: true }
+  const attach = (sid, props) =>
+    access.sessions.set(sid, {
+      sid,
+      host: listener,
+      key,
+      socket: { ...props, destroy() {} },
+    })
+  attach('feed', { feed: id(member) })
+  attach('fallback', { user: id(member) })
+  c.delegate = host
+  access.prune()
+  assert.equal(access.sessions.size, 2)
+  c.delegate = null
+  access.prune()
+  assert.deepEqual([...access.sessions.keys()], ['feed'])
 })

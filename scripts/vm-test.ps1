@@ -85,7 +85,7 @@ function New-GnodeDisc {
         $files+=@('host/manager.cjs','host/manager.html','host/manager.js','host/manager.css')
     }
     if($Suite -in @('all','unit','scale')){
-        $files+=@('test/vm-network.cjs','web/pool.cjs','examples/bot.cjs','ui/mention-draft.cjs','assets/community.webp','host/relay.cjs','host/replica.cjs','android/AndroidManifest.xml','android/node_modules/jsqr')
+        $files+=@('test/vm-network.cjs','web/pool.cjs','web/mesh.cjs','examples/bot.cjs','ui/mention-draft.cjs','assets/community.webp','host/relay.cjs','host/replica.cjs','android/AndroidManifest.xml','android/node_modules/jsqr')
         $files+=@(Get-ChildItem test -File -Filter '*.test.cjs'|ForEach-Object {'test/'+$_.Name})
     }
     if($Suite -eq 'invites'){

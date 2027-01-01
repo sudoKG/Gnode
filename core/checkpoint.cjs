@@ -7,11 +7,10 @@ function verifyProof(key, proof, version = 0) {
     d?.network === key &&
       Number.isSafeInteger(d.version) &&
       d.version >= version &&
-      d.expires > Date.now() &&
-      verify(key, d, proof.sig),
+      d.expires > Date.now(),
     'Expired or invalid Network authorization',
   )
-  return d
+  return require('./mesh-grants.cjs').checked(key, proof)
 }
 function delegateView(data, live, home, user, host) {
   const members = {}

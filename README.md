@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.33/gnode-Setup-0.4.33.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.33/gnode-Android-0.4.33.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.33/gnode-0.4.33-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.33/gnode-desktop-0.4.33-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.33](https://github.com/sudoKG/Gnode/releases/tag/v0.4.33) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-Setup-0.4.34.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-Android-0.4.34.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-0.4.34-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.34/gnode-desktop-0.4.34-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.34](https://github.com/sudoKG/Gnode/releases/tag/v0.4.34) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.33 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.34 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -26,7 +26,13 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-## New in 0.4.33
+## New in 0.4.34
+
+**Gnode Mesh 2.0 Stages 2 and 3.** Devices can agree on message order after a split. Owners can delegate a one-time grant extension and short timeouts to existing admins. Standalone web members can opt into encrypted channel delivery through a volunteer for the current session.
+
+**Calls and file sharing.** Mesh voice rooms support up to 16 participants. Native clients can prepare backup signaling, forward encrypted media through a shared volunteer and recover missing file chunks from opted-in caches. [Try Mesh on your Network](docs/mesh-preview.md)
+
+## Mesh foundations
 
 **Gnode Mesh 2.0 Stage 1.** Share encrypted delivery and missed channel posts through volunteer hosts. Owners enable Mesh in **Network hosting**. Each member can choose whether to serve traffic or share a host connection. Volunteers can see connecting IPs and traffic timing. [Set up Mesh](docs/mesh-preview.md)
 
@@ -198,7 +204,7 @@ Updated clients request history in pages of up to 64 events, pausing after about
 
 </details>
 
-**What still needs the primary?** Confirming temporary memberships, issuing invites, using limited-use links and administration. A volunteer’s signed authorization expires seven days after issuance. Replication is asynchronous, so the newest messages can be lost if their only copies disappear. If all hosts go offline, members can read cached history and queue messages locally.
+**What still needs the primary?** Confirming temporary memberships, issuing invites, using limited-use links, managing roles and issuing bans. A volunteer’s signed authorization lasts seven days. With offline administration enabled, an existing administrator can extend the current grant once by seven days and issue ten-minute timeouts. Replication is asynchronous, so the newest messages can be lost if their only copies disappear. If all hosts go offline, members can read cached history and queue messages locally.
 
 To test a handoff, quit the primary from the Windows tray. Closing the window can leave hosting active. Keep the volunteer awake and connected, exchange a message, then reopen the primary and check that it arrives once.
 
@@ -213,7 +219,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.33 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.34 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.
@@ -315,7 +321,7 @@ On Android, long-press a message or tap **… → Copy text**. Copying preserves
 
 **Privacy boundaries.** Hosts can see membership, routing, timing and traffic sizes. The primary controls future membership. Direct calls can expose IP addresses to peers. A compromised account key can expose stored history. Gnode has no forward-secret message ratchet.
 
-**Current limits.** A Network supports up to 2,048 member accounts, 128 direct connections (up to 256 total sessions with Mesh) and 100 channels. Older 0.4.29 hosts retain the earlier 96-account and 80-session limits. Updated primary hosts send signed roster changes to compatible clients. Android users can opt into [background messaging](ANDROID.md#background-messaging). Calls and independent groups are capped at eight people, Network group DMs at 16 and individual attachments at 4 MiB. These are software limits. See [known limitations](KNOWN_LIMITATIONS.md) for testing and reliability caveats.
+**Current limits.** A Network supports up to 2,048 member accounts, 128 direct connections (up to 256 total sessions with Mesh) and 100 channels. Older 0.4.29 hosts retain the earlier 96-account and 80-session limits. Updated primary hosts send signed roster changes to compatible clients. Android users can opt into [background messaging](ANDROID.md#background-messaging). Calls default to eight people and Mesh voice rooms allow up to 16. Independent groups are capped at eight people, Network group DMs at 16 and individual attachments at 4 MiB. These are software limits. See [known limitations](KNOWN_LIMITATIONS.md) for testing and reliability caveats.
 
 [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Threat model](THREAT_MODEL.md)
 

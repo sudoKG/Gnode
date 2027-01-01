@@ -280,6 +280,7 @@ class Peer {
         key: call.key,
         status: call.status,
         connectedAt: call.connectedAt,
+        pool: call.pool?.report,
         meta: {
           independent: call.route.independent,
           roles: call.meta?.roles,

@@ -110,6 +110,11 @@ async function test() {
   await a.getByRole('checkbox', { name: 'Trust Sky' }).check()
   await a.getByRole('checkbox', { name: 'Gnode Mesh' }).check()
   await a.getByRole('button', { name: /Balanced/ }).waitFor()
+  const delegation = a.getByRole('checkbox', {
+    name: 'Allow offline administration',
+  })
+  assert(!(await delegation.isChecked()))
+  await delegation.check()
   await click(a, 'Save hosting settings')
   await click(c, 'Network hosting')
   await c
@@ -162,6 +167,9 @@ async function test() {
   await audio(b, c)
   await click(b, 'general')
   await click(c, 'general')
+  await click(c, 'Network hosting')
+  await c.getByText('Call backup ready with Sky').waitFor()
+  await click(c, 'Close')
   await a.crash()
   await c.getByText(/Connected · Member host/).waitFor()
   await b.getByText(/Connected · Hosting here/).waitFor()

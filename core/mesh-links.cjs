@@ -103,6 +103,11 @@ class Links {
       if (!targets.some((h) => h.key === key)) s.destroy()
       else {
         send(s, { beat: 1 })
+        const other = targets.find((x) => x.key === key)
+        if (other && !(s.fileOffer > Date.now() - 12000)) {
+          s.fileOffer = Date.now()
+          require('./mesh-files.cjs').offer(this.mesh, s, other.user)
+        }
         s.pump()
       }
     }
@@ -123,12 +128,14 @@ class Links {
         open(this.mesh, host, true, (s, ready) => {
           send(s, {
             op: 'meshPeer',
+            files: 1,
             network: this.mesh.c.key,
             version: 1,
             rid: token(),
           })
           s.meshChannel = (r) => {
             check(r.meshReady === 1)
+            s.files = r.files === 1
             ready()
             this.attach(s, true)
           }
@@ -156,7 +163,10 @@ class Links {
     }
     s.outgoing = outgoing
     this.peers.set(key, s)
-    if (!outgoing) send(s, { meshReady: 1 })
+    if (!outgoing) send(s, { meshReady: 1, files: 1 })
+    const grants = require('./mesh-grants.cjs')
+    const decisions = grants.bundle(h.proof)
+    if (decisions) send(s, { decisions })
     let cursor = 0,
       waiting = 0,
       deadline = 0,
@@ -209,6 +219,14 @@ class Links {
       last = now
       check(credit >= 0)
       if (packet.beat === 1) return
+      if (packet.decisions) return grants.apply(h, packet.decisions)
+      if (packet.fileWant || packet.fileCopy || packet.fileList)
+        return require('./mesh-files.cjs').peer(
+          mesh,
+          s,
+          this.targets().find((x) => x.key === key).user,
+          packet,
+        )
       if (packet.ack) {
         check(packet.ack === waiting)
         if (packet.retry && !rewind) {

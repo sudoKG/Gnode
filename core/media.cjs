@@ -75,6 +75,19 @@ class Media {
     this.paths = new Map()
   }
   stream(user) {
+    const c = this.client,
+      route = c.pool?.mesh?.route
+    if (
+      route?.ready &&
+      route.s?.mediaReady &&
+      route.mediaPeers?.has(user) &&
+      !route.s.destroyed &&
+      !route.s.destroying &&
+      route.last > Date.now() - 9000 &&
+      c.activeVoice &&
+      c.meta?.members[user]?.voice === c.activeVoice
+    )
+      return route.s
     return this.client.route?.independent
       ? this.client.mediaSocket(user)
       : this.client.s
@@ -102,8 +115,21 @@ class Media {
     path.rx?.fill(0)
   }
   prune(all = false) {
-    for (const [user, path] of this.paths)
+    if (!all && this.client.migrating) return
+    for (const [user, path] of this.paths) {
+      const c = this.client,
+        peer = c.meta?.members[user]
+      if (
+        !all &&
+        c.mediaHoldUntil > Date.now() &&
+        c.meta?.members[c.me]?.voice === path.room &&
+        peer &&
+        !peer.voice &&
+        !(peer.until > Date.now())
+      )
+        continue
       if (all || !this.eligible(path.room, user)) this.close(user)
+    }
   }
   // A separate random key in each direction travels only in the existing
   // signed and encrypted SDP exchange. The host cannot read ICE or RTP here.
@@ -194,6 +220,7 @@ class Media {
           if (
             path.socket !== socket ||
             source.port !== path.port ||
+            !this.eligible(path.room, user) ||
             !available(this.stream(user))
           )
             return
@@ -224,7 +251,12 @@ class Media {
   }
   receive({ from, media }) {
     const path = this.paths.get(from)
-    if (!path?.socket || typeof media !== 'string' || media.length > 2900)
+    if (
+      !path?.socket ||
+      !this.eligible(path.room, from) ||
+      typeof media !== 'string' ||
+      media.length > 2900
+    )
       return
     try {
       const packet = unlock(path.rx, decode(media))

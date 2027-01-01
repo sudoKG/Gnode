@@ -106,6 +106,12 @@ class Standby extends Host {
     )
     this.m.members[u] = p
   }
+  canAdminister() {
+    return (
+      this.proof?.data.mesh?.delegation &&
+      (this.client.status !== 'Connected' || this.client.delegate)
+    )
+  }
   canJoin() {
     return !!(
       this.proof?.data.admission &&
@@ -114,6 +120,12 @@ class Standby extends Host {
     )
   }
   login(s, r) {
+    check(
+      !s.webMember ||
+        this.client.status !== 'Connected' ||
+        this.client.delegate,
+      'Use the primary for Web login',
+    )
     const user = encode(s.remotePublicKey)
     check(
       this.proof &&
@@ -134,6 +146,15 @@ class Standby extends Host {
     }
     s.user = user
     s.incremental = r.roster === 1
+    if (s.reserved && s.reserved === r.resumeRoom && this.proof.data.mesh) {
+      const room = s.reserved
+      s.reserved = null
+      try {
+        this.handle(s, { op: 'voice', room })
+      } catch {
+        s.voice = null
+      }
+    }
     this.broadcast()
     this.beginReplay(s, r)
   }
@@ -141,6 +162,7 @@ class Standby extends Host {
     if (!this.proof) return
     for (const s of this.clients) {
       if (!s.user || !this.m.members[s.user]) continue
+      if (this.m.members[s.user].until > Date.now()) s.voice = null
       const live = {}
       for (const c of this.clients)
         if (c.user && this.m.members[c.user])
@@ -165,6 +187,8 @@ class Standby extends Host {
         this.m.members[s.user],
       'Hosting grant expired',
     )
+    if (r.op === 'meshAdmin')
+      return require('./mesh-grants.cjs').handle(this, s, r)
     if (r.op === 'mirror' || r.op === 'more') {
       if (r.op === 'more') check(r.after === s.more, 'Invalid transfer cursor')
       check(

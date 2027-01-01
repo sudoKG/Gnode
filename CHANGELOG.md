@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.34 | Gnode Mesh 2.0 Stages 2 and 3
+
+- **Keep conversations in order.** Signed message clocks let devices agree on the order of accepted channel posts and resolve conflicting edits when volunteer hosts reconnect.
+- **Keep a Network running during outages.** Owners can let existing admins extend a signed hosting grant once by seven days and issue ten-minute timeouts. Volunteering alone grants no administrative rights. The primary retains control over roles, bans and ownership.
+- **Use Mesh in Gnode Web.** Choose Network hosting and enable Mesh delivery for the session. A compatible desktop volunteer can deliver encrypted channel posts over WebRTC. The browser remains a recipient.
+- **Bring more people into calls.** Mesh voice channels can now admit up to 16 participants. The default remains eight. Native clients can prepare a backup connection and route encrypted media through a shared volunteer. Handoffs can briefly interrupt calls. Video performance depends on bandwidth and device capacity.
+- **Recover file chunks from volunteers.** Opted-in caches can share missing encrypted chunks with authorized original recipients for up to seven days. This feature excludes DMs.
+
+Update the primary, volunteers and participating devices. Mesh requires Standard mode on native clients. Volunteers may see IP addresses and traffic timing. No new central Mesh service is required. [Setup and limits](https://github.com/sudoKG/Gnode/blob/v0.4.34/docs/mesh-preview.md)
+
 ## 0.4.33 | Gnode Mesh 2.0 Stage 1
 
 - **Share connections through member hosts.** Owners can enable Gnode Mesh under Network hosting. Volunteers choose how many connections to serve. Other members can opt into Mesh delivery and share a volunteer's connection to the primary. No new Gnode-operated service is required.
