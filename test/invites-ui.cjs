@@ -12,24 +12,64 @@ async function test() {
   const file = readFileSync(join(process.env.GNODE_DISC, 'invite.html'))
   const requests = [],
     errors = []
+  let ownerSubmission,
+    approvedChange = false
   const server = createServer((req, res) => {
     if (req.url.startsWith('/servers/')) {
-      const name = req.url.slice(9) || 'index.html'
+      const name = req.url.slice(9).split('?')[0] || 'index.html'
       if (name === 'api.php') {
         let body = ''
         req.on('data', (b) => (body += b))
         req.on('end', () => {
-          const { action } = JSON.parse(body)
+          const input = JSON.parse(body || '{}')
+          const { action } = input
+          if (action === 'ownerSubmit') ownerSubmission = input
+          if (action === 'approveChange') approvedChange = true
           const row = {
             name: 'A'.repeat(48),
             description: '<b>Sample description</b>',
             topic: 'Social',
             key: 'b'.repeat(43),
-            state: action === 'review' ? 'pending' : 'public',
-            fragment: '#network/test',
+            state: ['review', 'inspect'].includes(action)
+              ? 'pending'
+              : 'public',
+            tags: ['Gaming', 'Family'],
+            fragment: require('../core/public-page.cjs').fragment({
+              v: 1,
+              key: 'b'.repeat(43),
+              name: 'A'.repeat(48),
+              description: 'Test',
+              rules: 'Be kind',
+              events: [{ title: 'Game night', at: Date.now() + 3600000 }],
+            }),
+            slots: ['photo0', 'photo1'],
+            images: {
+              photo0:
+                'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=',
+              photo1:
+                'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=',
+            },
           }
           res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ total: 1, rows: [row] }))
+          const proposal = {
+            ...row,
+            state: 'change',
+            about: 'My private revision',
+            revision: 'proposal',
+          }
+          const rows =
+            ownerSubmission && !approvedChange && action === 'review'
+              ? [row, { ...proposal, images: undefined }]
+              : [row]
+          res.end(
+            JSON.stringify({
+              total: rows.length,
+              rows,
+              row: action === 'inspectChange' ? proposal : row,
+              live: action === 'inspectChange' ? row : undefined,
+              session: 'test-session',
+            }),
+          )
         })
       } else if (
         ['directory.js', 'directory.css', 'index.html'].includes(name)
@@ -206,7 +246,7 @@ async function test() {
     assert.equal(await directory.locator('article b').count(), 0)
     assert.equal(
       await directory.locator('article a').getAttribute('href'),
-      'https://gnode.chat/app/#network/test',
+      '?network=' + 'b'.repeat(43),
     )
     for (const width of [320, 390, 768, 1366]) {
       await directory.setViewportSize({ width, height: 730 })
@@ -216,6 +256,58 @@ async function test() {
         ),
         'directory width ' + width,
       )
+      await directory.click('article a')
+      await directory.getByText('Be kind').waitFor()
+      await directory.getByText('Game night').waitFor()
+      assert.equal(await directory.locator('#profile b').count(), 0)
+      assert(
+        await directory.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        'profile overflow at ' + width,
+      )
+      assert(
+        (
+          await directory.locator('.join a').first().getAttribute('href')
+        ).startsWith('gnode://join/'),
+      )
+      assert(
+        (
+          await directory.locator('.join a').last().getAttribute('href')
+        ).startsWith('https://gnode.chat/app/#network/'),
+      )
+      await directory.getByRole('button', { name: 'Copy page link' }).click()
+      assert.equal(
+        await directory.evaluate(() => window.copied),
+        directory.url(),
+      )
+      await directory.locator('.photos button').first().click()
+      await directory.keyboard.press('ArrowRight')
+      await directory.getByText(/2 \/ 2/).waitFor()
+      await directory.keyboard.press('Escape')
+      await directory.reload()
+      await directory.locator('#profile h1').waitFor()
+      if (width === 320) {
+        await directory
+          .getByRole('button', { name: 'Edit my listing', exact: true })
+          .click()
+        await directory.fill('#ownerCode', 'test-owner')
+        await directory.getByText('Open editor', { exact: true }).click()
+        await directory.locator('#submitDialog[open] #about').waitFor()
+        await directory.fill('#about', 'My private revision')
+        await directory.getByText('Submit changes for review').click()
+        await directory.locator('.submitted').waitFor()
+        assert.equal(ownerSubmission.session, 'test-session')
+        assert.equal(ownerSubmission.token, undefined)
+        assert.equal(
+          await directory
+            .getByText('My private revision', { exact: true })
+            .count(),
+          0,
+        )
+      }
+      await directory.getByText('← All Networks').click()
+      await directory.locator('article a').waitFor()
       await directory.click('#add')
       assert(
         await directory.evaluate(
@@ -229,16 +321,50 @@ async function test() {
     await directory.click('#add')
     await directory.fill('#link', 'https://gnode.chat/app/#network/example')
     await directory.selectOption('#topic', 'Social')
+    await directory.fill('#tags', 'Gaming, Co-op')
+    await directory.fill('#about', 'A sample Network')
+    await directory.locator('.cover input').setInputFiles({
+      name: 'cover.png',
+      mimeType: 'image/png',
+      buffer: await directory.screenshot(),
+    })
+    await directory.locator('.cover img').waitFor()
+    assert(
+      (await directory.locator('.cover img').getAttribute('src')).startsWith(
+        'data:image/jpeg;base64,',
+      ),
+    )
     await directory.click('#submission .primary')
     await directory.getByText(/Submitted for review/).waitFor()
     await directory.click('#operator')
     await directory.fill('#token', 'disposable')
     await directory.click('#auth .primary')
-    await directory.getByRole('button', { name: 'Approve' }).waitFor()
+    await directory
+      .getByRole('button', { name: 'Approve', exact: true })
+      .waitFor()
+    await directory.getByText('Review changes').click()
+    await directory.getByText('Approve changes').waitFor()
+    await directory
+      .locator('#profile')
+      .getByText('My private revision', { exact: true })
+      .waitFor()
+    await directory.getByText('Approve changes').click()
+    await directory.locator('#browse').waitFor()
+    assert(approvedChange)
+    await directory.getByText('Edit listing').click()
+    await directory.locator('#submitDialog[open] #tags').waitFor()
+    assert.equal(await directory.inputValue('#tags'), 'Gaming, Family')
+    await directory.keyboard.press('Escape')
+    await directory.locator('#submitDialog').waitFor({ state: 'hidden' })
+    await directory.locator('article .visit').click()
+    await directory.getByText('Pending review').waitFor()
+    await directory.getByText('← All Networks').click()
     await directory.click('#lock')
     await directory.locator('article').waitFor()
     assert.equal(
-      await directory.getByRole('button', { name: 'Approve' }).count(),
+      await directory
+        .getByRole('button', { name: 'Approve', exact: true })
+        .count(),
       0,
     )
     assert.deepEqual(errors, [])

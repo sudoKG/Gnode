@@ -168,6 +168,67 @@ function CustomAddress({ page, fragment, allowed, ready, request }) {
     </div>
   )
 }
+function DirectoryCode({ allowed, request }) {
+  const [directory, change] = useState('https://gnode.chat/servers/')
+  const [message, tell] = useState('')
+  const [busy, wait] = useState(false)
+  async function copy() {
+    wait(true)
+    tell('')
+    try {
+      const { code } = await request('pageAlias', {
+        action: 'directoryCode',
+        directory: directory.trim(),
+      })
+      await copyLink(code)
+      tell(
+        'Owner code copied. Paste it under Edit my listing within five minutes. Keep it private.',
+      )
+    } catch (error) {
+      tell(error.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="gpAddress">
+      <h4>
+        <Globe2 size={17} /> Directory listing
+      </h4>
+      <p>
+        Open your published listing and choose Edit my listing. Use a one-time
+        owner code to submit changes for moderator approval.
+      </p>
+      <label>
+        Directory address
+        <input
+          aria-label="Directory address"
+          type="url"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={256}
+          value={directory}
+          disabled={busy}
+          onChange={(e) => {
+            change(e.target.value)
+            tell('')
+          }}
+        />
+      </label>
+      <div className="nsActions">
+        <button
+          type="button"
+          disabled={!allowed || busy || !directory.trim()}
+          onClick={copy}
+        >
+          <Link2 size={16} />
+          Copy owner code
+        </button>
+      </div>
+      <div role="status">{message}</div>
+    </div>
+  )
+}
 export function PageEditor({ net, m, ready, access, request }) {
   const x = m.studio || {}
   const [description, edit] = useState(x.description || '')
@@ -277,6 +338,7 @@ export function PageEditor({ net, m, ready, access, request }) {
           </label>
         ))}
       </div>
+      <DirectoryCode {...{ allowed, request }} />
       <CustomAddress {...{ page, fragment, allowed, ready, request }} />
       <details className="gpPortable" onChange={() => set('')}>
         <summary>Portable link & HTML options</summary>

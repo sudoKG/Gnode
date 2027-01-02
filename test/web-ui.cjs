@@ -471,6 +471,8 @@ async function run() {
           .getByRole('button', { name: 'Make invite-only', exact: true })
           .waitFor()
         await click(host, 'Public page')
+        await click(host, 'Copy owner code')
+        await host.getByText(/Owner code copied/).waitFor()
         assert.equal(
           await host.getByLabel('Custom URL name').inputValue(),
           'local-web-test',

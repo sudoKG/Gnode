@@ -1,7 +1,31 @@
-const { check, sign, verify } = require('./crypto.cjs')
+const { check, sign, verify, token } = require('./crypto.cjs')
 const pages = require('./public-page.cjs')
 const type = 'gnode.chat/public-page/v1'
 const endpoint = 'https://gnode.chat/n/index.php'
+
+const ownerType = 'gnode/directory-edit/v1'
+function directoryURL(value) {
+  check(
+    typeof value === 'string' && value.length <= 256,
+    'Invalid directory address',
+  )
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    throw Error('Enter the HTTPS directory address.')
+  }
+  check(
+    url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      /^\/[a-zA-Z0-9._~/-]*$/.test(url.pathname),
+    'Use the directory HTTPS address without a query or fragment.',
+  )
+  return url.href.replace(/\/+$/, '') + '/'
+}
 
 // The primary signs a narrow snapshot, never an arbitrary redirect or HTML.
 // Unpublishing remains possible after switching a Network back to invite-only.
@@ -11,6 +35,20 @@ function authorize(h, s, r) {
     'Only the Network owner can publish pages',
   )
   const { action, slug } = r
+  if (action === 'directoryCode') {
+    check(
+      h.m.listed && h.opts.internet,
+      'Enable public access and Internet joins first',
+    )
+    const data = [
+      ownerType,
+      h.key,
+      directoryURL(r.directory),
+      Date.now(),
+      token(),
+    ]
+    return { data, sig: sign(h.opts.seed, data) }
+  }
   check(
     pages.slug(slug) && ['publish', 'unpublish'].includes(action),
     'Invalid page request',
@@ -35,11 +73,30 @@ function authorize(h, s, r) {
   return { data, sig: sign(h.opts.seed, data) }
 }
 
-async function manage(c, { action, slug, fragment }, post = fetch) {
+async function manage(c, { action, slug, fragment, directory }, post = fetch) {
   check(
     !c.delegate && c.status === 'Connected' && c.meta?.owner === c.me,
     'Connect as the owner to the primary host',
   )
+  if (action === 'directoryCode') {
+    const audience = directoryURL(directory)
+    const { data, sig } = await c.request('pageProof', {
+      action,
+      directory: audience,
+    })
+    check(
+      Array.isArray(data) &&
+        data.length === 5 &&
+        data[0] === ownerType &&
+        data[1] === c.key &&
+        data[2] === audience &&
+        Number.isSafeInteger(data[3]) &&
+        /^[a-zA-Z0-9_-]{24}$/.test(data[4]) &&
+        verify(c.key, data, sig),
+      'Invalid owner code',
+    )
+    return { code: [data[3], data[4], sig].join('.') }
+  }
   check(
     !c.prefs.mode || c.prefs.mode === 'standard',
     'Use Standard mode to contact gnode.chat',

@@ -137,6 +137,34 @@ test('custom address requires the public primary owner and a matching snapshot',
       return authorize(h, s, args)
     },
   }
+  const codeRequest = {
+    action: 'directoryCode',
+    directory: 'https://gnode.chat/servers',
+  }
+  const { code } = await manage(c, codeRequest)
+  const [issued, nonce, sig] = code.split('.')
+  assert(
+    require('../core/crypto.cjs').verify(
+      key,
+      [
+        'gnode/directory-edit/v1',
+        key,
+        'https://gnode.chat/servers/',
+        Number(issued),
+        nonce,
+      ],
+      sig,
+    ),
+  )
+  assert.throws(() => authorize(h, { user: 'member' }, codeRequest))
+  assert.throws(() => authorize({ ...h, delegated: true }, s, codeRequest))
+  assert.throws(() =>
+    authorize({ ...h, opts: { ...h.opts, internet: false } }, s, codeRequest),
+  )
+  await assert.rejects(
+    manage(c, { ...codeRequest, directory: 'http://plain.example/' }),
+  )
+  await assert.rejects(manage({ ...c, me: 'member' }, codeRequest))
   const post = async (url, opts) => {
     assert.equal(url, 'https://gnode.chat/n/index.php')
     assert.equal(JSON.parse(opts.body).data[5], r.fragment)
