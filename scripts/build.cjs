@@ -14,6 +14,7 @@ async function build() {
   const ico = (await import('png-to-ico')).default
   fs.writeFileSync('dist/icon.ico', await ico('dist/icon.png'))
   fs.copyFileSync('ui/index.html', 'dist/index.html')
+  fs.copyFileSync('ui/youtube.html', 'dist/youtube.html')
   for (const f of ['inter', 'manrope'])
     fs.copyFileSync(
       'node_modules/@fontsource-variable/' +
@@ -58,8 +59,13 @@ async function build() {
         '<title>Opening gnode…</title>',
         '<title>Gnode Web</title><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><link rel="icon" href="mark.svg"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gnode"><meta name="theme-color" content="#101217"><link rel="manifest" href="manifest.webmanifest">',
       )
-      .replace("connect-src 'none'", "manifest-src 'self'; connect-src 'self'"),
+      .replace('frame-src gnode-player://org.gnode.desktop', "frame-src 'self'")
+      .replace(
+        'connect-src https:',
+        "manifest-src 'self'; connect-src 'self' https:",
+      ),
   )
+  fs.copyFileSync('ui/youtube.html', web + '/youtube.html')
   fs.copyFileSync('web/manifest.webmanifest', web + '/manifest.webmanifest')
   fs.copyFileSync('web/connect.php', web + '/connect.php')
   await require('esbuild').build({

@@ -77,6 +77,7 @@ export function Dialogs({
             directFriends: true,
             ...prefs,
             ...editingProfile(s.profile),
+            shareGame: s.gameActivity?.enabled,
             voiceSounds: prefs.voiceSounds !== false,
           }
         : type === 'channel'
@@ -572,10 +573,18 @@ export function Dialogs({
           pronouns,
           status,
           statusUntil,
+          shareGame,
           presence,
           avatar,
           ...options
         } = v
+        if (
+          !window.gnode.web &&
+          s.gameActivity &&
+          !shareGame &&
+          s.gameActivity.enabled
+        )
+          await api('gameSharing', { enabled: false })
         await api('prefs', options)
         await api('profile', {
           name,
@@ -586,6 +595,13 @@ export function Dialogs({
           presence,
           avatar,
         })
+        if (
+          !window.gnode.web &&
+          s.gameActivity &&
+          shareGame &&
+          !s.gameActivity.enabled
+        )
+          await api('gameSharing', { enabled: true })
       },
       <>
         <div className="tabs">
@@ -633,6 +649,27 @@ export function Dialogs({
                 invisible: 'Invisible',
               })}
             </div>
+            {!window.gnode.web && s.gameActivity && (
+              <div className="gnGameShare">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!v.shareGame}
+                    onChange={(e) => set({ ...v, shareGame: e.target.checked })}
+                  />{' '}
+                  Show detected games on this PC
+                </label>
+                <small>
+                  Checks running apps locally every 15 seconds. Only the
+                  recognized game name appears on connected Networks with
+                  updated hosts. Pauses while invisible or outside Standard
+                  mode.
+                </small>
+                {s.gameActivity.title && (
+                  <small>Playing {s.gameActivity.title}</small>
+                )}
+              </div>
+            )}
             <div className="key">
               Identity <code>{me}</code>
               <CopyButton text={me} />

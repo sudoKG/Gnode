@@ -373,9 +373,15 @@ function ConnectedCall({
       movie: movie
         ? {
             id: movie.id,
+            ...(movie.youtube && {
+              youtube: movie.youtube,
+              at: movie.position(),
+              duration: movie.duration,
+            }),
+            ...(movie.live && { live: true }),
             playing: movie.playing,
             ...(!room.startsWith('dm:') && {
-              controls: true,
+              controls: !movie.live,
               duration: movie.duration,
               at: movie.position(),
             }),
@@ -1106,6 +1112,8 @@ function ConnectedCall({
     },
     mutedByHost: (id) => policyFor(net?.meta, id, room).muted,
     enabled: ready && !net?.meta?.standby && net?.status === 'Connected',
+    online:
+      (!prefs.mode || prefs.mode === 'standard') && prefs.internet !== false,
     canShare: room.startsWith('dm:') || canControl(net?.meta, me),
   })
   return (

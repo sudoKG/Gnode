@@ -46,6 +46,23 @@ async function setup(t, extra = {}) {
   }
   return { owner, h, route, client }
 }
+test('Game activity is a transient roster update and clears when the device disconnects', async (t) => {
+  const { client, owner, h } = await setup(t)
+  const a = client(owner),
+    b = client()
+  await wait(() => a.meta?.members[b.me] && b.status === 'Connected')
+  await b.request('gameActivity', { game: 'Terraria' })
+  await wait(() => a.meta.members[b.me].game === 'Terraria')
+  assert.equal(h.m.members[b.me].game, undefined)
+  await assert.rejects(b.request('gameActivity', { game: 'x'.repeat(70) }))
+  await b.request('gameActivity', { game: '' })
+  await wait(() => !a.meta.members[b.me].game)
+  await b.request('gameActivity', { game: 'Rust' })
+  await wait(() => a.meta.members[b.me].game === 'Rust')
+  b.stop()
+  await wait(() => !a.meta.members[b.me].game)
+})
+
 test('Only the owner can request a public page signature over a Network connection', async (t) => {
   const { client, owner, h } = await setup(t)
   const pages = require('../core/public-page.cjs')

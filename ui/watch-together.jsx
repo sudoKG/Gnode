@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Clapperboard,
+  FolderOpen,
+  Link2,
+  Radio,
+  MonitorPlay,
+  Globe,
+  LockKeyhole,
+  CircleAlert,
   Expand,
   Shrink,
   Pause,
@@ -10,6 +17,13 @@ import {
   X,
 } from 'lucide-react'
 import './watch-together.css'
+import links from '../core/watch-links.cjs'
+import { YouTubePlayer } from './youtube-player'
+import { playLive } from './live-stream'
+const newId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+    n.toString(16).padStart(2, '0'),
+  ).join('')
 
 const stamp = (n) =>
   [
@@ -88,11 +102,18 @@ export function useWatch({
   media,
   mutedByHost,
   enabled,
+  online,
   canShare,
 }) {
   const { peers, people, remotes, signal, setMovie, deaf, level, output } =
     media
   const { movieVolume, setMovieVolume } = media
+  const [choosing, choose] = useState(false)
+  const [url, enter] = useState('')
+  const [iptv, selectIPTV] = useState(false)
+  const linkInput = useRef()
+  const [inputError, warn] = useState('')
+  const player = useRef()
   const [file, load] = useState(null),
     [accepted, accept] = useState(null),
     [legacy, legacyFrom] = useState(null),
@@ -124,8 +145,15 @@ export function useWatch({
     .sort((a, b) => (a.user < b.user ? -1 : 1))[0]
   const host = remote?.user,
     id = remote?.state.movie.id
-  const offer = host && host + ':' + id
-  const joined = enabled && !!offer && accepted === offer
+  const incoming = remote?.state.movie?.youtube
+  const external =
+    typeof incoming === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(incoming)
+  // An accepted local stream must never become consent to a third-party player.
+  const offer = host && host + ':' + id + (external ? ':' + incoming : '')
+  const joined =
+    enabled && !!offer && accepted === offer && (!external || online)
+  const youtube = file?.youtube || (joined && external ? incoming : null)
+  const liveStream = file?.hls || (joined && remote?.state.movie?.live === true)
   const inviter = people[host]?.name || 'A participant'
   const viewers = remotes.filter(
     (p) => p.watching && p.watching === file?.id,
@@ -162,7 +190,7 @@ export function useWatch({
     reset()
   }
   function join() {
-    if (!enabled || !offer || file) return
+    if (!enabled || !offer || file || (external && !online)) return
     reset()
     accept(offer)
   }
@@ -205,7 +233,7 @@ export function useWatch({
       if (file) {
         source.current?.close()
         source.current = null
-        URL.revokeObjectURL(file.url)
+        if (file.url?.startsWith('blob:')) URL.revokeObjectURL(file.url)
       }
     },
     [file],
@@ -229,7 +257,7 @@ export function useWatch({
   }, [joined, offer, remote?.connected])
   useEffect(() => {
     delay(false)
-    if (!joined || blocked || (remote.connected && playing)) return
+    if (youtube || !joined || blocked || (remote.connected && playing)) return
     const timer = setTimeout(() => delay(true), 10000)
     return () => clearTimeout(timer)
   }, [joined, remote?.connected, playing, blocked])
@@ -244,7 +272,7 @@ export function useWatch({
       })
   }
   useEffect(() => {
-    if (!joined) return
+    if (!joined || youtube) return
     const el = video.current
     play(false)
     const mix = media.mobile ? phoneMixer(remote.screen) : null
@@ -257,12 +285,12 @@ export function useWatch({
       receiver.current = null
       mix?.audio.close().catch(() => {})
     }
-  }, [joined, remote?.screen])
+  }, [joined, remote?.screen, youtube])
   useEffect(() => {
     const mix = joined ? receiver.current : source.current
     if (mix) {
       mix.gain.gain.value = volume
-    } else if (joined) {
+    } else if (joined && !youtube) {
       video.current.muted = !volume
       video.current.volume = volume
     }
@@ -274,10 +302,89 @@ export function useWatch({
     if (target?.setSinkId) target.setSinkId(output || '').catch(() => {})
   }, [output, joined, duration, remote?.screen])
 
+  useEffect(() => {
+    if (!file?.hls) return
+    const el = video.current
+    let open = true
+    const close = playLive(el, file.url, (message) => {
+      if (open && video.current === el) {
+        leave()
+        fail(message)
+      }
+    })
+    return () => {
+      open = false
+      close?.()
+    }
+  }, [file])
+  useEffect(() => {
+    if (!online) {
+      if (file?.hls || youtube) leave()
+      enter('')
+    }
+    if (!enabled || !canShare || offer || tracks.screen) {
+      choose(false)
+      enter('')
+    }
+  }, [online, enabled, canShare, offer, tracks.screen])
+  function selectSource(live) {
+    if (live !== iptv) enter('')
+    selectIPTV(live)
+    warn('')
+    linkInput.current?.focus()
+  }
+  function changeLink(value) {
+    if (links.youtubeId(value.trim())) selectIPTV(false)
+    else if (!window.Phone && /\.m3u8(?:[?#]|$)/i.test(value)) selectIPTV(true)
+    enter(value)
+    warn('')
+  }
+  function shareLink() {
+    try {
+      const value = url.trim()
+      const videoId = links.youtubeId(value)
+      if (!online) throw Error('Use Standard mode with Internet enabled.')
+      const fileId = newId()
+      if (videoId) {
+        const item = {
+          id: fileId,
+          youtube: videoId,
+          playing: false,
+          duration: 0,
+          position: () => 0,
+          control: ({ action, time }) => player.current?.({ action, time }),
+        }
+        if (!setMovie(item)) throw Error('Stop screen sharing first.')
+        load({ id: fileId, youtube: videoId, name: 'YouTube' })
+      } else {
+        if (!iptv && !/\.m3u8(?:[?#]|$)/i.test(value))
+          throw Error('Paste a YouTube video link, such as https://youtu.be/…')
+        if (window.Phone)
+          throw Error(
+            'Start live IPTV on desktop or web. You can join from Android.',
+          )
+        load({
+          id: fileId,
+          url: links.streamURL(value, true),
+          name: 'Live IPTV',
+          hls: true,
+        })
+      }
+      choose(false)
+      enter('')
+      warn('')
+      reset()
+    } catch (err) {
+      warn(err.message)
+    }
+  }
   function ready(e) {
     const el = e.currentTarget
     if (source.current || !file) return
-    if (!el.videoWidth || !Number.isFinite(el.duration) || el.duration <= 0) {
+    if (
+      !el.videoWidth ||
+      (!file.hls && (!Number.isFinite(el.duration) || el.duration <= 0))
+    ) {
       leave()
       fail('Choose a playable video with a fixed duration.')
       return
@@ -288,10 +395,12 @@ export function useWatch({
         !setMovie({
           id: file.id,
           stream: source.current.stream,
-          duration: el.duration,
-          position: () => el.currentTime,
+          duration: file.hls ? 0 : el.duration,
+          live: !!file.hls,
+          position: () => (file.hls ? 0 : el.currentTime),
           control: ({ action, time }) => {
             if (video.current !== el || tracks.movie?.id !== file.id) return
+            if (file.hls) return
             if (action === 'seek') el.currentTime = time
             if (action === 'pause') el.pause()
             if (action === 'play' && el.paused) start(el)
@@ -303,7 +412,11 @@ export function useWatch({
         fail('Stop sharing your screen before starting a video.')
         return
       }
-      setDuration(el.duration)
+      setDuration(file.hls ? 0 : el.duration)
+      if (file.hls) {
+        source.current.gain.gain.value = volume
+        start(el)
+      }
     } catch {
       leave()
       fail(
@@ -404,16 +517,22 @@ export function useWatch({
     if (active) {
       hideControls(false)
       tile.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    } else if (invited) join()
-    else if (picker.current) picker.current.click()
-    else tile.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    } else if (invited && !external) join()
+    else if (picker.current) {
+      warn('')
+      selectIPTV(false)
+      enter('')
+      choose(!choosing)
+    } else tile.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   const status = file
-    ? !duration
-      ? 'Opening video…'
-      : viewers
-        ? viewers + ' watching'
-        : 'Waiting for viewers'
+    ? file.hls
+      ? 'Live IPTV'
+      : !duration
+        ? 'Opening video…'
+        : viewers
+          ? viewers + ' watching'
+          : 'Waiting for viewers'
     : !playing || !remote?.connected
       ? 'Connecting…'
       : running
@@ -457,7 +576,32 @@ export function useWatch({
           aria-label="Watch Together"
           ref={tile}
         >
-          {!active ? (
+          {youtube ? (
+            <>
+              <YouTubePlayer
+                id={youtube}
+                leader={!!file}
+                movie={movie}
+                command={player}
+                muted={!volume}
+                canControl={!!control}
+                send={send}
+                share={(data) => {
+                  if (tracks.movie?.id === file?.id && file) {
+                    setMovie({
+                      ...tracks.movie,
+                      position: () => data.time,
+                      duration: data.duration,
+                      playing: data.state === 1,
+                    })
+                  }
+                }}
+              />
+              <button type="button" className="gnStopYoutube" onClick={leave}>
+                {stopLabel}
+              </button>
+            </>
+          ) : !active ? (
             <div className="gnWatchOffer">
               <Clapperboard />
               <strong>Watch Together</strong>
@@ -468,8 +612,16 @@ export function useWatch({
                 </>
               ) : invited ? (
                 <>
-                  <span>{inviter} is sharing a video</span>
-                  <button onClick={join}>
+                  <span>
+                    {external
+                      ? inviter +
+                        ' invited you to YouTube. Joining connects to YouTube and shares your IP with it.'
+                      : inviter +
+                        (remote?.state.movie?.live
+                          ? ' is sharing live IPTV'
+                          : ' is sharing a video')}
+                  </span>
+                  <button disabled={external && !online} onClick={join}>
                     <Play /> Join stream
                   </button>
                 </>
@@ -492,7 +644,7 @@ export function useWatch({
                 {file ? (
                   <video
                     key={file.url}
-                    src={file.url}
+                    src={file.hls ? undefined : file.url}
                     ref={video}
                     playsInline
                     preload="auto"
@@ -507,7 +659,9 @@ export function useWatch({
                     onError={() => {
                       leave()
                       fail(
-                        'This video could not be opened. Try a WebM or MP4 supported by your device.',
+                        file.hls
+                          ? 'Cannot decode this stream. Try a compatible HLS source.'
+                          : 'This video could not be opened. Try a WebM or MP4 supported by your device.',
                       )
                     }}
                   />
@@ -529,7 +683,7 @@ export function useWatch({
               <div className="gnWatchHeading">
                 <Clapperboard />
                 <strong title={file ? file.name : inviter}>
-                  Watch Together
+                  {liveStream ? 'Live IPTV' : 'Watch Together'}
                 </strong>
                 <span>{status}</span>
               </div>
@@ -551,7 +705,7 @@ export function useWatch({
                   </div>
                 )}
                 <div className="gnWatchActions">
-                  {control && (
+                  {control && !liveStream && (
                     <button
                       disabled={!length}
                       aria-label={playbackLabel}
@@ -629,34 +783,155 @@ export function useWatch({
           )}
         </div>
       ) : !disabled ? (
-        <input
-          type="file"
-          accept="video/*"
-          ref={picker}
-          hidden
-          aria-label="Choose local video"
-          onChange={(e) => {
-            const f = e.target.files[0]
-            e.target.value = ''
-            if (
-              !f ||
-              !enabled ||
-              !canShare ||
-              tracks.screen ||
-              offer ||
-              !picker.current
-            )
-              return
-            reset()
-            load({
-              url: URL.createObjectURL(f),
-              name: f.name,
-              id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
-                n.toString(16).padStart(2, '0'),
-              ).join(''),
-            })
-          }}
-        />
+        <>
+          {choosing && (
+            <div
+              className="tile gnWatch gnChooser"
+              role="region"
+              aria-label="Watch Together sources"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  choose(false)
+                  enter('')
+                }
+              }}
+            >
+              <div className="gnSourcePanel">
+                <div className="gnSourceHeader">
+                  <Clapperboard aria-hidden="true" />
+                  <strong>Watch Together</strong>
+                  <button
+                    type="button"
+                    aria-label="Close source picker"
+                    onClick={() => {
+                      choose(false)
+                      enter('')
+                    }}
+                  >
+                    <X />
+                  </button>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Video source"
+                  className="gnSourceButtons"
+                >
+                  {online && (
+                    <>
+                      <button
+                        type="button"
+                        aria-pressed={!iptv}
+                        onClick={() => selectSource(false)}
+                      >
+                        <MonitorPlay /> YouTube
+                      </button>
+                      {!window.Phone && (
+                        <button
+                          type="button"
+                          aria-pressed={iptv}
+                          onClick={() => selectSource(true)}
+                        >
+                          <Radio /> Live IPTV
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Choose local video"
+                    onClick={() => picker.current.click()}
+                  >
+                    <FolderOpen /> Local file
+                  </button>
+                </div>
+                {online && (
+                  <div className="gnSourceEntry">
+                    <div>
+                      <Link2 aria-hidden="true" />
+                      <input
+                        ref={linkInput}
+                        aria-label="Video link"
+                        aria-invalid={!!inputError}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={url}
+                        type="url"
+                        placeholder={
+                          iptv
+                            ? 'Paste an HTTPS .m3u8 link'
+                            : 'Paste a YouTube link'
+                        }
+                        onChange={(e) => changeLink(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && url.trim()) shareLink()
+                        }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!url.trim()}
+                      onClick={shareLink}
+                    >
+                      <Play fill="currentColor" /> Share
+                    </button>
+                  </div>
+                )}
+                <div
+                  className="gnSourceHint"
+                  role={inputError ? 'alert' : undefined}
+                >
+                  {inputError ? (
+                    <CircleAlert />
+                  ) : online && !iptv ? (
+                    <Globe />
+                  ) : (
+                    <LockKeyhole />
+                  )}
+                  <span>
+                    {inputError ||
+                      (!online
+                        ? 'Stream a video from this device to the call.'
+                        : iptv
+                          ? 'Your link stays on this device. Only share streams you have permission to broadcast.'
+                          : 'Each viewer connects to YouTube when they join.')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+          <input
+            type="file"
+            accept="video/*"
+            ref={picker}
+            hidden
+            aria-label="Choose local video"
+            onChange={(e) => {
+              const f = e.target.files[0]
+              e.target.value = ''
+              if (
+                !f ||
+                !enabled ||
+                !canShare ||
+                tracks.screen ||
+                offer ||
+                !picker.current
+              )
+                return
+              choose(false)
+              enter('')
+              reset()
+              load({
+                url: URL.createObjectURL(f),
+                name: f.name,
+                id: Array.from(
+                  crypto.getRandomValues(new Uint8Array(16)),
+                  (n) => n.toString(16).padStart(2, '0'),
+                ).join(''),
+              })
+            }}
+          />
+        </>
       ) : null,
   }
 }

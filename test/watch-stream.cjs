@@ -58,6 +58,7 @@ async function join(page, shared = false) {
 async function share(page) {
   const picker = page.waitForEvent('filechooser')
   await click(page.locator('.callbar'), 'Watch together')
+  await click(page, 'Choose local video')
   await (await picker).setFiles('test/watch-fixture.webm')
   const panel = page.locator('.tiles > .tile.gnWatch')
   assert.equal(await page.locator('.gnCallWindow,.gnMini').count(), 0)
@@ -121,3 +122,238 @@ async function checkMix(phone, panel) {
   )
 }
 module.exports = { frame, join, share, observeMix, checkMix }
+
+// Offline guest only. Feed HLS.js a synthetic MPEG transport stream and
+// simulate the provider's iframe API. The Gnode call and signaling are real.
+module.exports.links = async function (a, b) {
+  const panel = a.locator('.tiles > .tile.gnWatch')
+  const other = b.locator('.tiles > .tile.gnWatch')
+  async function start(link) {
+    await click(a.locator('.callbar'), 'Watch together')
+    const input = panel.getByLabel('Video link')
+    await input.waitFor()
+    assert.equal(
+      await panel
+        .getByRole('button', { name: 'YouTube', exact: true })
+        .getAttribute('aria-pressed'),
+      'true',
+    )
+    const layout = await panel.evaluate((el) => {
+      const widths = [290, 355, 580]
+      const original = el.style.width
+      const ok = widths.every((w) => {
+        el.style.width = w + 'px'
+        return [
+          el,
+          ...el.querySelectorAll(
+            'button,.gnSourcePanel,.gnSourceEntry,.gnSourceButtons,.gnSourceHint',
+          ),
+        ].every(
+          (n) =>
+            n.scrollWidth <= n.clientWidth + 1 &&
+            n.scrollHeight <= n.clientHeight + 1,
+        )
+      })
+      el.style.width = original
+      return ok
+    })
+    assert(layout, 'Watch Together controls fit narrow and wide tiles')
+    await input.fill(link)
+    assert.equal(
+      await panel
+        .getByRole('button', {
+          name: link.includes('m3u8') ? 'Live IPTV' : 'YouTube',
+          exact: true,
+        })
+        .getAttribute('aria-pressed'),
+      'true',
+    )
+    await click(panel, 'Share')
+  }
+  await a.evaluate((ts) => {
+    const original = window.fetch
+    window.fixtureRequests = []
+    window.fetch = async function (request, ...args) {
+      if (!request.url?.startsWith('https://video.invalid/'))
+        return original(request, ...args)
+      window.fixtureRequests.push([
+        request.credentials,
+        request.redirect,
+        request.referrerPolicy,
+      ])
+      const playlist =
+        '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:6,\n0.ts\n#EXTINF:6,\n1.ts\n#EXTINF:6,\n2.ts\n#EXT-X-ENDLIST\n'
+      const resp = new Response(
+        request.url.includes('.m3u8')
+          ? playlist
+          : Uint8Array.from(atob(ts), (x) => x.charCodeAt(0)),
+      )
+      Object.defineProperty(resp, 'url', { value: request.url })
+      return resp
+    }
+    window.undoFixture = () => {
+      window.fetch = original
+    }
+  }, require('node:fs').readFileSync('test/watch-fixture.mpegts').toString('base64'))
+  await start('https://video.invalid/live.m3u8?key=private-token')
+  await other.getByText(/is sharing live IPTV/).waitFor()
+  assert(!(await other.innerText()).includes('private-token'))
+  await join(b, false)
+  const requests = await a.evaluate(() => {
+    window.undoFixture()
+    return window.fixtureRequests
+  })
+  assert(requests.length >= 2)
+  for (const r of requests)
+    assert.deepEqual(r, ['omit', 'error', 'no-referrer'])
+  await click(panel, 'Stop sharing')
+  await other.waitFor({ state: 'detached' })
+  console.log(
+    'PASS sender-only HLS fetch, video and audio in second call participant',
+  )
+  // Serve the real bootstrap when explicitly staged for the offline guest.
+  // Replace only the remote video endpoint with a cross-origin test document.
+  const fs = require('node:fs')
+  const file = '.cache/youtube-api-lab.json'
+  const widget =
+    fs.existsSync(file) &&
+    JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
+  const apiURL = 'https://www.youtube.com/iframe_api'
+  const embed = 'https://www.youtube-nocookie.com/embed/abcdefghijk*'
+  const prepare = async (page) => {
+    const serve = (body) => (route) =>
+      route.fulfill({ contentType: 'application/javascript', body })
+    await page.route(
+      apiURL,
+      serve(
+        widget
+          ? widget.api
+          : '// Offline stub installed when the wrapper loads',
+      ),
+    )
+    if (!widget) return
+    await page.route(widget.src, serve(widget.widget))
+    await page.route(embed, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body:
+          '<!doctype html><script>let playing=1;window.addEventListener("message",e=>{' +
+          'if(e.source!==parent)return;const m=JSON.parse(e.data);' +
+          'function send(event,info){parent.postMessage(JSON.stringify({channel:m.channel,id:m.id,event,info}),"*")}' +
+          'if(m.event==="listening"){send("initialDelivery",{apiInterface:["getPlayerState","getCurrentTime","getDuration","playVideo","pauseVideo","seekTo","mute","unMute"],duration:100,currentTime:10,playerState:playing});send("onReady",null)}' +
+          'if(m.func==="playVideo"||m.func==="pauseVideo"){playing=m.func==="playVideo"?1:2;send("infoDelivery",{playerState:playing,currentTime:10})}' +
+          '});</script>',
+      }),
+    )
+  }
+  await prepare(a)
+  await prepare(b)
+  const mock = async (page) => {
+    await page.locator('.gnYTPanel').waitFor()
+    const frm = await (
+      await page.locator('.gnYTPanel').elementHandle()
+    ).contentFrame()
+    await frm.waitForFunction(() => typeof window.control === 'function')
+    if (widget) {
+      const isolation = await frm.evaluate(() => {
+        let isolated = false
+        try {
+          void top.document
+        } catch {
+          isolated = true
+        }
+        return { origin: window.origin, isolated, bridge: !!window.gnode }
+      })
+      console.log('PASS YouTube wrapper ' + JSON.stringify(isolation))
+      assert.equal(isolation.origin, 'gnode-player://org.gnode.desktop')
+      assert(isolation.isolated && !isolation.bridge)
+      await frm.locator('iframe').waitFor()
+      const inner = await (
+        await frm.locator('iframe').elementHandle()
+      ).contentFrame()
+      await inner.waitForFunction(
+        () => location.hostname === 'www.youtube-nocookie.com',
+      )
+      const state = await inner.evaluate(() => {
+        let storage = false,
+          isolated = false
+        try {
+          storage = !!window.localStorage
+        } catch {}
+        try {
+          void top.document
+        } catch {
+          isolated = true
+        }
+        return {
+          origin: window.origin,
+          storage,
+          isolated,
+          bridge: !!window.gnode,
+        }
+      })
+      console.log('PASS YouTube nested frame ' + JSON.stringify(state))
+      assert.equal(state.origin, 'https://www.youtube-nocookie.com')
+      assert(state.storage && state.isolated && !state.bridge)
+      await frm.waitForFunction(
+        () => typeof player?.getPlayerState === 'function',
+      )
+      await frm.evaluate(() => {
+        Object.defineProperty(window, 'playing', {
+          get: () => player.getPlayerState(),
+        })
+      })
+      return frm
+    }
+    await frm.evaluate(() => {
+      window.YT = {
+        Player: class {
+          constructor(_, options) {
+            window.playing = options.videoId === 'abcdefghijk' ? 1 : -1
+            options.events.onReady()
+          }
+          getCurrentTime() {
+            return 10
+          }
+          getDuration() {
+            return 100
+          }
+          getPlayerState() {
+            return window.playing
+          }
+          playVideo() {
+            window.playing = 1
+          }
+          pauseVideo() {
+            window.playing = 2
+          }
+          seekTo() {}
+          mute() {}
+          unMute() {}
+        },
+      }
+      window.onYouTubeIframeAPIReady()
+    })
+    return frm
+  }
+  await a.route(apiURL, (route) => route.abort(), { times: 1 })
+  await start('https://youtu.be/abcdefghijk?si=private-token')
+  await panel.getByText(/Could not load the YouTube player scripts/).waitFor()
+  await click(panel, 'Retry')
+  const leader = await mock(a)
+  await other.getByText(/invited you to YouTube/).waitFor()
+  assert.equal(await b.locator('.gnYTPanel').count(), 0)
+  await click(other, 'Join stream')
+  const viewer = await mock(b)
+  await click(other, 'Pause all')
+  await leader.waitForFunction(() => window.playing === 2)
+  await viewer.waitForFunction(() => window.playing === 2)
+  await click(other, 'Play together')
+  await leader.waitForFunction(() => window.playing === 1)
+  await viewer.waitForFunction(() => window.playing === 1)
+  await click(panel, 'Stop sharing')
+  await other.waitFor({ state: 'detached' })
+  console.log(
+    'PASS YouTube consent and two-way sync using isolated player fixtures',
+  )
+}

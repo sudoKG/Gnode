@@ -8,7 +8,7 @@ for (const [dir, p] of Object.entries(
     !dir ||
     !fs.existsSync(dir) ||
     (p.dev &&
-      !/mediapipe|dannadori|sapphi-red|emoji-mart|sodium|scrypt-js|buffer|events|base64-js|ieee754|react|fontsource|lucide|remark|markdown|rehype|micromark|unified|unist|mdast|hast/.test(
+      !/hls\.js|mediapipe|dannadori|sapphi-red|emoji-mart|sodium|scrypt-js|buffer|events|base64-js|ieee754|react|fontsource|lucide|remark|markdown|rehype|micromark|unified|unist|mdast|hast/.test(
         dir,
       ))
   )

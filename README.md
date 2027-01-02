@@ -6,10 +6,10 @@
 
 Start a Network on your computer or phone. Invite friends, give each project a channel and jump into a call without leaving the conversation. Your identity lives on your devices. You can join multiple communities without giving a central service your email or message history.
 
-**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-Setup-0.4.35.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-Android-0.4.35.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-0.4.35-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.35/gnode-desktop-0.4.35-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.35](https://github.com/sudoKG/Gnode/releases/tag/v0.4.35) · [Build from source](#build-from-source)
+**[Download for Windows x64](https://github.com/sudoKG/Gnode/releases/download/v0.4.36/gnode-Setup-0.4.36.exe)** · **[Download for Android](https://github.com/sudoKG/Gnode/releases/download/v0.4.36/gnode-Android-0.4.36.apk)** · **[Linux AppImage](https://github.com/sudoKG/Gnode/releases/download/v0.4.36/gnode-0.4.36-x86_64.AppImage)** · **[Linux DEB](https://github.com/sudoKG/Gnode/releases/download/v0.4.36/gnode-desktop-0.4.36-amd64.deb)** · **[Open Gnode Web](https://gnode.chat/app/)** · [Release v0.4.36](https://github.com/sudoKG/Gnode/releases/tag/v0.4.36) · [Build from source](#build-from-source)
 
 > [!IMPORTANT]
-> Gnode 0.4.35 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
+> Gnode 0.4.36 is experimental. The Windows installer is unsigned and the Android APK uses a development certificate. Gnode hasn't had an independent security audit. Use test content and review the [release limits](KNOWN_LIMITATIONS.md) before sharing sensitive information.
 
 ![Gnode for Windows showing Leo and Maya in the Lounge voice channel while the team votes in #general](docs/screenshots/windows-call.png)
 
@@ -26,7 +26,15 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 [Windows troubleshooting](TROUBLESHOOTING.md) · [Android setup](ANDROID.md) · [Internet invites and relays](INTERNET.md)
 
-## New in 0.4.35
+## New in 0.4.36
+
+**Watch Together** has a new picker for local files, YouTube and live IPTV. Share an authorized HTTPS .m3u8 stream from desktop or web. Android users can join. [Playback requirements and privacy](docs/network-tools.md)
+
+**Playing status** works on all platforms. Windows users can opt into automatic detection for supported games under Settings → Profile.
+
+**Network owners** can propose changes to their [directory listing](https://gnode.chat/servers/) using a short-lived owner code. The current page stays public until a moderator approves the changes.
+
+## Mesh 3.0 and linked devices
 
 **Mesh 3.0** selects volunteer routes based on available resources. Desktop and Android members can resume encrypted downloads up to 2 GiB and get chunks from two eligible volunteer caches.
 
@@ -72,7 +80,7 @@ Start a Network on your computer or phone. Invite friends, give each project a c
 
 Watch Together appears alongside participants in the call. In Network voice channels, viewers can play, pause and seek together. Owners can limit playback with **Network settings → Roles → Control Watch Together**. The message box also has an **Aa** toolbar for formatting, attachments and a one-message timer.
 
-**Watch Together** has a dedicated clapperboard button next to the soundboard on desktop, Android and web. Start sharing a video or return to a stream in one tap. Only the person sharing needs the file.
+**Watch Together** has a dedicated clapperboard button next to the soundboard on desktop, Android and web. Start sharing a video or return to a stream in one tap. For local videos, only the person sharing needs the file. YouTube uses a separate player for each viewer. Live IPTV has no group seeking.
 
 Use the **Movie volume** slider to turn down the video without turning down your friends. Your device remembers the level. Muting the movie locally keeps it playing for everyone else. See the [Network tools guide](docs/network-tools.md) for controls and connection requirements.
 
@@ -227,7 +235,7 @@ Link Windows and Android to appear as one member. The second device loads author
 <details>
 <summary>Pair a second device</summary>
 
-1. Install 0.4.35 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
+1. Install 0.4.36 on both devices. Use the same Wi-Fi or enable **Allow Internet pairing** on both.
 2. On the original device, open **Settings → Linked devices → Link another device → Create device link**.
 3. On the second device, choose **Use an existing account** at startup or in **Linked devices**. Scan the QR code on Android or paste the temporary link. It expires in three minutes.
 4. Enter the eight digits shown on the second device into the original one. Approve the transfer, check the account on the new device and choose **Sign in**.

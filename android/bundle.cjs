@@ -53,6 +53,7 @@ async function build() {
     external: ['*.woff2'],
     define: { 'process.env.NODE_ENV': '"production"' },
   })
+  fs.copyFileSync('ui/youtube.html', out + '/youtube.html')
   fs.copyFileSync('android/index.html', out + '/index.html')
   fs.copyFileSync('assets/mark.svg', out + '/mark.svg')
   for (const font of ['inter', 'manrope'])

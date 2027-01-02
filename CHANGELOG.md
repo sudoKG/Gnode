@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.36 | Watch Together, game statuses and directory edits
+
+- **Watch Together.** Use the clapperboard in a call to choose a local file, YouTube or live IPTV. YouTube viewers opt in and connect to YouTube individually. Use an embeddable video. Browser restrictions, ads and buffering can affect playback or sync.
+- **Share live IPTV.** Start a compatible HTTPS .m3u8 stream from desktop or web. Android can join. Your link stays on the sharing device. Use streams you have permission to share. The source must allow cross-origin requests and work without cookies, redirects or DRM.
+- **Playing status.** Set a game manually on desktop, Android or web. Windows users can opt into local detection in Settings → Profile. Only a recognized game title is sent to connected Networks with updated hosts. Detection pauses while invisible or outside Standard mode.
+- **Edit your Network listing.** Owners connected to the updated primary host can copy a short-lived owner code from Network settings → Public page → Directory listing. Choose Edit my listing in the [directory](https://gnode.chat/servers/). The old listing stays visible until a moderator approves the changes.
+
 ## 0.4.35 | Mesh balancing, device sync and large files
 
 - **Mesh 3.0** weighs available slots, load and resource limits when selecting volunteer routes. Native devices also consider latency and avoid rebalancing during an active call.

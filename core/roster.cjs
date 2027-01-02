@@ -4,10 +4,12 @@ const capacity = require('./capacity.cjs')
 // Build these once per broadcast. Never cache a recipient's private view on
 // another socket. The cache stores revision identities, not shared permissions.
 function index(host) {
-  const live = new Map()
+  const live = new Map(),
+    games = new Map()
   for (const socket of host.clients) {
     if (!socket.user) continue
     if (!live.has(socket.user)) live.set(socket.user, [])
+    if (socket.game) games.set(socket.user, socket.game)
     if (socket.voice) live.get(socket.user).push(socket.voice)
   }
   const versions = new Map(),
@@ -30,7 +32,7 @@ function index(host) {
     versions.set(id, old?.text === text ? old : { text })
   }
   host.memberVersions = versions
-  return { live, versions, profiles, testAccounts }
+  return { live, games, versions, profiles, testAccounts }
 }
 
 // The initial signed snapshot is unchanged. Each subsequent signed update
@@ -47,12 +49,13 @@ function packet(host, socket, state, versions, proof) {
   for (const [id, person] of Object.entries(state.members)) {
     const previous = old?.rows.get(id)
     const version = versions.get(id)
-    const { voice, presence } = person
-    rows.set(id, { version, voice, presence })
+    const { voice, presence, game } = person
+    rows.set(id, { version, voice, presence, game })
     if (
       !previous ||
       previous.version !== version ||
       previous.voice !== voice ||
+      previous.game !== game ||
       previous.presence !== presence
     )
       changed[id] = person

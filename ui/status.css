@@ -21,3 +21,20 @@
   min-width: 100px;
   flex: 1;
 }
+
+.gnStatus .gnGameModes button[aria-pressed='true'] {
+  color: var(--accent, #5ce2fc);
+  background: #48cde51c;
+}
+.gnGameShare {
+  padding: 12px;
+  border: 1px solid #889bb438;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.gnGameShare small {
+  display: block;
+  opacity: 0.8;
+  line-height: 1.5;
+  margin-top: 7px;
+}

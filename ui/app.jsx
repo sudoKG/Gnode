@@ -650,7 +650,10 @@ function App() {
                 <div className="grow">
                   <strong>{s.profile.name}</strong>
                   <small>
-                    <Status person={s.profile} fallback={s.profile.presence} />
+                    <Status
+                      person={{ ...s.profile, game: s.gameActivity?.title }}
+                      fallback={s.profile.presence}
+                    />
                   </small>
                 </div>
               </button>

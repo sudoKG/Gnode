@@ -27,3 +27,9 @@ The launcher stages selected runtime files and tests on a read-only ISO, rejects
 For this workstation the offline QA template contains a boot agent in a powered-off, clean Windows snapshot. To prepare a new lab once, run `pwsh -File scripts/vm-prepare.ps1 -Template <path-to-offline-QA-vmx>` using that authorized template. This creates a full, independent clone. The boot agent expects the existing DOTRPA_TEST disc label and serial protocol. A generic Windows image without this boot agent will not work. The first run creates the Gnode baseline.
 
 After an interruption, use VMware's CLI to check the list of running guests and inspect the Gnode serial log. Never reset another project's VM. The lock is an exclusive file handle, so a leftover lock file by itself does not block a run.
+
+## Watch Together playback checks
+
+The desktop suite tests the source picker at several widths and verifies that retrying a blocked YouTube startup preserves the call. It uses a simulated player by default. For an additional check of YouTube's actual IFrame API bootstrap, the lab runner can include a temporary `.cache/youtube-api-lab.json` containing the public bootstrap script in `api`, its exact HTTPS widget script URL in `src`, and that script in `widget`. Only stage the official scripts. Keep this file out of application bundles and remove it after testing.
+
+In this mode the guest still has no network. It serves a test document in place of the remote video and checks the origins, account isolation, player storage and two-way controls. These checks cannot verify live provider delivery or a particular video's embedding policy.

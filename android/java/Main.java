@@ -230,6 +230,7 @@ public final class Main extends Activity {
         Engine.post("{\"op\":\"leaveCalls\"}");
         ready=false;
         Engine.detach(this);
+        closeYoutube();
         web.destroy();
         RecoveryFiles.detach(this);
         super.onDestroy();
@@ -267,7 +268,56 @@ public final class Main extends Activity {
         protectedCall=false;
         stopService(new Intent(this,CallService.class));
     }
+    // YouTube runs in a separate browser surface, never the account WebView.
+    // Do not attach Phone or any other JavascriptInterface to this view.
+    private WebView youtubeView;
+    private void closeYoutube(){
+        if(youtubeView==null)return;
+        ((android.view.ViewGroup)web.getParent()).removeView(youtubeView);
+        youtubeView.destroy();
+        youtubeView=null;
+    }
+    private void player(String payload,int x,int y,int width,int height,boolean hidden){
+        if(payload.isEmpty()){closeYoutube();return;}
+        if(!ready||isDestroyed()||payload.length()>256)return;
+        if(youtubeView==null){
+            try(InputStream in=getAssets().open("youtube.html")){
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                byte[] buffer=new byte[4096];
+                for(int n;(n=in.read(buffer))!=-1;)bytes.write(buffer,0,n);
+                youtubeView=new WebView(this);
+                WebSettings settings=youtubeView.getSettings();
+                settings.setJavaScriptEnabled(true);
+                settings.setDomStorageEnabled(true);
+                settings.setAllowContentAccess(false);
+                settings.setAllowFileAccess(false);
+                settings.setMediaPlaybackRequiresUserGesture(true);
+                youtubeView.setWebViewClient(new WebViewClient(){
+                    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+                        return r.isForMainFrame()||!"https".equals(r.getUrl().getScheme());
+                    }
+                });
+                ((android.view.ViewGroup)web.getParent()).addView(youtubeView);
+                youtubeView.loadDataWithBaseURL("https://org.gnode.mobile/",bytes.toString("UTF-8"),"text/html","UTF-8",null);
+            }catch(IOException err){closeYoutube();return;}
+        }
+        WebView view=youtubeView;
+        view.setVisibility(hidden||!visible?View.INVISIBLE:View.VISIBLE);
+        android.widget.FrameLayout.LayoutParams params=new android.widget.FrameLayout.LayoutParams(
+          Math.min(web.getWidth(),Math.max(1,width)),Math.min(web.getHeight(),Math.max(1,height)));
+        params.leftMargin=Math.max(0,x);
+        params.topMargin=Math.max(0,y);
+        view.setLayoutParams(params);
+        view.evaluateJavascript("typeof control==='function'?control(JSON.parse("+JSONObject.quote(payload)+")):null",value->{
+            if(view!=youtubeView||value==null||value.length()>1024||!value.startsWith("{")||!ready)return;
+            web.evaluateJavascript("window.gnodeYoutubeUpdate?.(JSON.parse("+JSONObject.quote(value)+"))",null);
+        });
+    }
+
     private final class Bridge {
+        @JavascriptInterface public void youtube(String payload,int x,int y,int width,int height,boolean hidden){
+            if(payload!=null)runOnUiThread(()->player(payload,x,y,width,height,hidden));
+        }
         @JavascriptInterface public synchronized void cancelPart(String id){
             if(!pickingFile && exportParts!=null && id.equals(exportId)){
                 exportParts.delete(); exportParts=null;

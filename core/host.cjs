@@ -755,6 +755,9 @@ class Host {
       const voice = live.get(u)?.find((room) => this.allowed(user, room))
       people[u] = {
         ...p,
+        ...(p.presence !== 'invisible' &&
+          live.has(u) &&
+          index.games.get(u) && { game: index.games.get(u) }),
         presence:
           live.has(u) && (p.presence !== 'invisible' || u === user)
             ? p.presence
@@ -901,6 +904,18 @@ class Host {
       return item?.event.data.boxes[u] && this.allowed(u, item.event.data.room)
         ? item
         : false
+    }
+    if (op === 'gameActivity') {
+      check(
+        typeof r.game === 'string' &&
+          r.game.length <= 56 &&
+          !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(r.game),
+      )
+      if (s.game !== r.game) {
+        s.game = r.game
+        this.presence()
+      }
+      return
     }
     if (op === 'pageProof')
       return require('./page-alias.cjs').authorize(this, s, r)

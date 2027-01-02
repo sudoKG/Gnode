@@ -2,6 +2,12 @@
 
 Windows 10 x64 host, Node 22.17.1, Electron 45.7.0 and Playwright. Linux tests used Ubuntu 24.04 under WSL2 with Node 24.24.0. Results apply to this machine.
 
+## 0.4.36 | Watch Together, game status and listing edits
+
+The isolated Windows guest upgraded from 0.4.35 using Update now, verified the release signature and restarted. The upgraded package passed desktop, web, Android interface and hosting tests plus 132 automated tests. Checks included the manual game status, opt-in default, game activity on reconnect, source picker layout, retry, two-person playback and host failover.
+
+The Watch Together test used a synthetic HLS stream and YouTube’s public IFrame API scripts with a simulated video endpoint. It verified audio, video, isolation, consent and two-way controls. Live provider playback and a physical phone still need testing. Both Linux archives contained the same app archive as the Windows release. The APK passed its signature check with the previous development certificate.
+
 ## 0.4.35 | Mesh balancing, linked devices and directory
 
 The isolated Windows VM upgraded 0.4.34 through Update now and verified the publisher signature, silent installation and restart. A clean installation of 0.4.35 passed the packaged web, desktop, Android UI and hosting suites and all 129 automated tests. Checks included Network folders, balanced Mesh delivery, voice failover to a volunteer and return to the primary.

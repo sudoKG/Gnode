@@ -11,6 +11,7 @@ const {
   Notification,
   clipboard,
   session,
+  protocol,
   shell,
 } = require('electron')
 const path = require('node:path'),
@@ -35,6 +36,14 @@ const direct = require('../core/direct.cjs')
 const directory = require('../core/directory.cjs')
 const accounts = require('../core/accounts.cjs')
 const Linking = require('../core/link.cjs')
+// A separate standard origin lets the nested YouTube embed use its own
+// storage without giving the remote player scripts access to file: or Gnode.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'gnode-player',
+    privileges: { standard: true, secure: true },
+  },
+])
 const page = pathToFileURL(path.join(__dirname, '../dist/index.html')).href
 const icon = path.join(__dirname, '../dist/icon.png')
 const GifSearch = require('../core/gifs.cjs')
@@ -71,6 +80,17 @@ let win,
   version = 0
 const clients = new Map(),
   hosts = new Map()
+const gameMonitor = require('./game-activity.cjs').monitor(clients, update)
+let shareGame = false
+function applyGame() {
+  gameMonitor.enable(
+    shareGame &&
+      !!identity &&
+      identity.profile.presence !== 'invisible' &&
+      prefs.mode === 'standard' &&
+      !isolated,
+  )
+}
 const testEndpoint =
   isolated &&
   process.env.GNODE_DISC &&
@@ -144,6 +164,10 @@ function state() {
     groupInvites: friends?.groups.list(),
     mail: friends?.mail.state,
     profile: identity?.profile,
+    gameActivity:
+      process.platform === 'win32'
+        ? { enabled: shareGame, title: gameMonitor.current() }
+        : undefined,
     prefs,
     deepLink,
     version,
@@ -183,6 +207,7 @@ function state() {
   }
 }
 function load() {
+  gameMonitor.enable(false)
   db = accounts.active(vault)
   accountChoices = accounts.list(vault)
   lastDM = db.get('lastDM')
@@ -197,6 +222,8 @@ function load() {
   }
   // Existing profiles without a preference inherit the default. Preserve explicit opt-outs.
   prefs.webMembers ??= true
+  shareGame = process.platform === 'win32' && db.get('gameSharing') === true
+  applyGame()
   access.endpoint = testEndpoint || WebAccess.gateway(prefs.gateway)
   networks = db.get('networks') || []
   applyWindowTheme()
@@ -257,6 +284,7 @@ function connect(n) {
   c.on('profile', (p, revision) => {
     if (clients.get(key) === c && revision > (identity.revision || 0)) {
       accounts.update(db, identity, clients, p, revision)
+      applyGame()
       update()
     }
   })
@@ -274,6 +302,7 @@ function connect(n) {
 function watch(c) {
   const key = c.key
   c.on('change', () => {
+    if (clients.get(c.key) === c) gameMonitor.refresh(c)
     version++
     update()
   })
@@ -635,8 +664,20 @@ async function command(_event, op, a = {}) {
       }
       update()
       return state()
+    case 'gameSharing':
+      check(
+        identity &&
+          process.platform === 'win32' &&
+          typeof a.enabled === 'boolean',
+      )
+      shareGame = a.enabled
+      db.set('gameSharing', shareGame)
+      applyGame()
+      update()
+      return
     case 'profile':
       accounts.update(db, identity, clients, a)
+      applyGame()
       update()
       return
     case 'create': {
@@ -840,6 +881,7 @@ async function command(_event, op, a = {}) {
         access.endpoint = endpoint
       }
       prefs = next
+      applyGame()
       friends?.configure(friendPrefs())
       if (reset || !prefs.webMembers) access.clear()
       for (const host of hosts.values())
@@ -1040,7 +1082,11 @@ async function command(_event, op, a = {}) {
           types: ['window', 'screen'],
           thumbnailSize: { width: 240, height: 135 },
         })
-      ).map((x) => ({ name: x.name, id: x.id, thumb: x.thumbnail.toDataURL() }))
+      ).map((x) => ({
+        name: x.name,
+        id: x.id,
+        thumb: x.thumbnail.toDataURL(),
+      }))
     case 'pick':
       capture = { ...a, expires: Date.now() + 10000 }
       return
@@ -1336,9 +1382,41 @@ async function launch() {
   win.webContents.on('render-process-gone', recoverView)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
-  session.defaultSession.setPermissionRequestHandler((wc, p, cb) =>
+  protocol.handle('gnode-player', (request) => {
+    if (
+      request.method !== 'GET' ||
+      request.url !== 'gnode-player://org.gnode.desktop/youtube.html'
+    )
+      return new Response(null, { status: 404 })
+    return new Response(
+      fs.readFileSync(path.join(__dirname, '../dist/youtube.html')),
+      {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      },
+    )
+  })
+  // Identify the packaged app for the YouTube embed only. The privileged app
+  // renderer never loads third-party scripts.
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        'https://www.youtube-nocookie.com/embed/*',
+        'https://www.youtube.com/embed/*',
+      ],
+    },
+    (details, done) => {
+      if (details.resourceType === 'subFrame')
+        details.requestHeaders.Referer = 'https://org.gnode.desktop/'
+      done({ requestHeaders: details.requestHeaders })
+    },
+  )
+  session.defaultSession.setPermissionRequestHandler((wc, p, cb, details) =>
     cb(
       wc === win.webContents &&
+        (details.isMainFrame !== false || p === 'fullscreen') &&
         [
           'media',
           'display-capture',

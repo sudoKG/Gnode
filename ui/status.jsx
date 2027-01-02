@@ -20,9 +20,19 @@ export function Status({ person, fallback = null, as: Tag = 'span' }) {
     if (until && until > Date.now()) expire()
     return () => clearTimeout(timer)
   }, [until])
-  const value = editingProfile(person)?.status
+  const detected =
+    person?.game && !['offline', 'invisible'].includes(person.presence)
+  const value = detected
+    ? '🎮 Playing ' + person.game
+    : editingProfile(person)?.status
   return value ? (
-    <Tag title={until ? 'Clears ' + new Date(until).toLocaleString() : value}>
+    <Tag
+      title={
+        !detected && until
+          ? 'Clears ' + new Date(until).toLocaleString()
+          : value
+      }
+    >
       {value}
     </Tag>
   ) : (
@@ -38,26 +48,67 @@ export function StatusEditor({ value, set, user }) {
       statusUntil:
         text.trim() && old.statusUntil > Date.now() ? old.statusUntil : 0,
     }))
+  const prefix = '🎮 Playing '
+  const [playing, setPlaying] = useState(
+    () => value.status?.startsWith(prefix) || false,
+  )
   const text = value.status || ''
+  const game =
+    playing && text.startsWith(prefix) ? text.slice(prefix.length) : ''
   return (
     <div className="gnStatus">
-      <label>
-        Custom status
-        <input
-          maxLength={64}
-          value={text}
-          placeholder="What are you up to?"
-          onChange={(e) => change(e.target.value)}
-        />
-      </label>
-      <div>
+      <div className="gnGameModes">
         <button
           type="button"
-          onClick={() => show(true)}
-          aria-label="Add status emoji"
+          aria-pressed={!playing}
+          onClick={() => {
+            setPlaying(false)
+            if (game) change('')
+          }}
         >
-          ☺ Emoji
+          Status
         </button>
+        <button
+          type="button"
+          aria-pressed={playing}
+          onClick={() => setPlaying(true)}
+        >
+          🎮 Playing
+        </button>
+      </div>
+      {playing ? (
+        <label>
+          Game title
+          <input
+            maxLength={64 - prefix.length}
+            placeholder="What are you playing?"
+            value={game}
+            onChange={(e) =>
+              change(e.target.value.trim() ? prefix + e.target.value : '')
+            }
+          />
+        </label>
+      ) : (
+        <label>
+          Custom status
+          <input
+            maxLength={64}
+            value={text}
+            placeholder="What are you up to?"
+            onChange={(e) => change(e.target.value)}
+          />
+        </label>
+      )}
+      <div>
+        {!playing && (
+          <button
+            type="button"
+            onClick={() => show(true)}
+            aria-label="Add status emoji"
+          >
+            ☺ Emoji
+          </button>
+        )}
         <select
           aria-label="Clear status after"
           disabled={!text.trim()}

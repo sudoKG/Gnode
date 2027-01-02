@@ -142,6 +142,20 @@ async function test() {
   await click(a, 'Create Network')
   await checkWindowTheme(a)
   await click(a, 'Settings')
+  if (process.platform === 'win32')
+    assert(!(await a.getByLabel('Show detected games on this PC').isChecked()))
+  await click(a, '🎮 Playing')
+  await a.getByLabel('Game title').fill('Space Quest')
+  await click(a, 'Save changes')
+  await waitForIPC(
+    a,
+    async () =>
+      (await gnode.call('state')).profile.status === '🎮 Playing Space Quest',
+  )
+  await click(a, 'Settings')
+  assert.equal(await a.getByLabel('Game title').inputValue(), 'Space Quest')
+  await a.locator('.gnGameModes').getByText('Status', { exact: true }).click()
+  console.log('PASS game status editor, persistence and opt-in default')
   await a
     .getByText('Gnode ' + require('../package.json').version, { exact: true })
     .waitFor()
@@ -1105,6 +1119,7 @@ async function test() {
   await watchStream.frame(b, true)
   await click(moviePanel, 'Stop sharing')
   await viewerPanel.waitFor({ state: 'detached' })
+  if (process.env.GNODE_DISC) await watchStream.links(a, b)
   console.log(
     'PASS inline Watch Together, shared playback, live role changes, local volume and rejoin',
   )

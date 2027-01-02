@@ -191,3 +191,200 @@
     display: none;
   }
 }
+
+.tiles .tile.gnWatch.gnChooser {
+  container: gnSources / inline-size;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 0 0 100%;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 1px solid #ffffff14;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at top left, #1a354544, transparent 70%), #151a23;
+}
+.gnSourcePanel {
+  display: grid;
+  gap: 13px;
+  width: min(100%, 610px);
+  padding: 15px 20px 18px;
+}
+.gnSourceHeader,
+.gnSourceEntry,
+.gnSourceEntry > div,
+.gnSourceHint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.gnSourceHeader > svg {
+  color: #57dcff;
+  width: 21px;
+  height: 21px;
+}
+.gnSourceHeader strong {
+  font:
+    750 17px Manrope,
+    Inter,
+    sans-serif;
+  letter-spacing: -0.035em;
+}
+.tile.gnChooser .gnSourceHeader button {
+  margin-left: auto;
+  color: #bcc6d5;
+}
+.gnSourceButtons {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 12px;
+  background: #0c1017;
+}
+.tile.gnChooser .gnSourceButtons button {
+  min-height: 37px;
+  font-weight: 600;
+  color: #b9c5d7;
+  border-radius: 8px;
+}
+.tile.gnChooser .gnSourceButtons button[aria-pressed='true'] {
+  color: #6de0ff;
+  box-shadow: inset 0 0 0 1px #53dbff40;
+  background: #19303e;
+}
+.gnSourceEntry > div {
+  flex: 1;
+  background: #0e131b;
+  color: #99a8ba;
+  border: 1px solid #363f50;
+  border-radius: 11px;
+  padding: 0 12px;
+}
+.gnSourceEntry > div:focus-within {
+  color: #57dcff;
+  border-color: currentColor;
+}
+.gnChooser .gnSourceEntry input[type='url'] {
+  color: #f4f8ff;
+  font:
+    14px Inter,
+    system-ui;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  height: 42px;
+  padding: 0;
+  outline: none;
+  box-shadow: none;
+}
+.gnSourceEntry input::placeholder {
+  color: #99a8ba;
+}
+.tile.gnChooser .gnSourceEntry button {
+  padding: 0 18px;
+  min-height: 44px;
+  color: #051b25;
+  background: #57dcff;
+  font-weight: 700;
+}
+.tile.gnChooser .gnSourceEntry button:disabled {
+  background: #293744;
+  color: #9fb2c5;
+  cursor: default;
+  opacity: 1;
+}
+.tile.gnChooser .gnSourceEntry button:enabled:hover {
+  background: #92ebff;
+}
+.gnSourceEntry button svg {
+  width: 12px;
+}
+.gnSourceHint {
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #acbacd;
+}
+.gnSourceHint svg {
+  width: 14px;
+}
+.gnSourceHint[role='alert'] {
+  color: #ffaf9f;
+}
+@container gnSources (max-width: 394px) {
+  .gnSourcePanel {
+    padding: 10px 12px 14px;
+    gap: 10px;
+  }
+  .tile.gnChooser .gnSourceButtons button {
+    flex-direction: column;
+    font-size: 12px;
+    min-height: 52px;
+  }
+  .gnSourceEntry {
+    gap: 7px;
+  }
+  .gnSourceEntry > div {
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .tile.gnChooser .gnSourceEntry button {
+    padding: 0 12px;
+  }
+  .gnSourceEntry svg {
+    display: none;
+  }
+}
+.gnYTInfo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.tile.gnWatch .gnYTInfo button,
+.tile.gnWatch .gnStopYoutube {
+  background: #213746;
+  color: #e4f8ff;
+  border: 1px solid #355367;
+  border-radius: 9px;
+  padding: 7px 10px;
+  white-space: nowrap;
+  font: inherit;
+}
+.tiles .gnWatch:has(.gnYouTube) {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1/-1;
+  min-height: 288px;
+  min-width: min(100%, 214px);
+  padding: 0;
+  overflow: auto;
+}
+.gnYouTube {
+  width: 100%;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.gnYTPanel {
+  display: block;
+  width: 100%;
+  border: 0;
+  min-height: 200px;
+  flex: 1;
+}
+.gnYTInfo {
+  padding: 6px 10px;
+  min-height: 30px;
+}
+.gnStopYoutube {
+  margin: 4px 8px 8px;
+}
